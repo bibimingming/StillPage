@@ -3,21 +3,19 @@ package com.stillpage.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.stillpage.app.editor.ProseTextFieldPrototype
 import com.stillpage.app.theme.StillpageTheme
 
 /**
- * SP-0101 主题实验页。
+ * SP-0102 输入法验证入口。
  *
- * 只验证 Compose 接入、深色主题与真机运行链路，不包含任何产品功能：
- * 没有作品库、目录、编辑器，也不引入导航或图标库。
+ * 当前只显示原生 EditText 原型，用于验证中文输入法与编辑行为。
+ * 不包含作品库、目录、保存或任何产品功能。
  */
 class MainActivity : ComponentActivity() {
 
@@ -25,27 +23,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             StillpageTheme {
-                ThemeExperimentPage()
+                InputPrototypePage()
             }
         }
     }
 }
 
 @Composable
-private fun ThemeExperimentPage() {
+private fun InputPrototypePage() {
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "静页",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
+        ProseTextFieldPrototype()
     }
 }

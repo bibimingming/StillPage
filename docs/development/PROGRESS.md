@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P01 进行中
-- 当前任务：SP-0102 — 验证 EditText 中文输入与 IME
-- 最近完成任务：SP-0101（2026-12-11）
+- 当前任务：SP-0103 — 验证长文本编辑性能
+- 最近完成任务：SP-0102（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -32,7 +32,8 @@
 ### P01 · 关键技术预研与风险验证（进行中）
 - [x] SP-0101 — DONE — 验证 Compose 基础页面与主题
   - 证据：Compose BOM 2025.12.01（ui 1.10.0 + material3 1.4.0）与 activity-compose 1.10.1 接入；`assembleDebug` BUILD SUCCESSFUL；真机 HONOR RMO-AN00 冷启动 1091 ms、无崩溃；系统深色与浅色模式下均保持深色；字体缩放 1.3× / 0.85× 布局稳定；Token 初稿见 `docs/design/TOKENS.md`。
-- [ ] SP-0102 — NOT_STARTED — 验证 EditText 中文输入与 IME
+- [x] SP-0102 — DONE — 验证 EditText 中文输入与 IME
+  - 证据：Compose `AndroidView` 内嵌原生 EditText 原型；真机 HONOR RMO-AN00 / Android 13 / 搜狗输入法验证拼音组合输入、候选显示、中英文切换、大小写、光标、复制粘贴、删除均正常；记录见 `docs/development/evidence/SP-0102-验证记录.md`。未验证：选区拖动、撤销重做、切后台、百度输入法。
 - [ ] SP-0103 — NOT_STARTED — 验证长文本编辑性能
 - [ ] SP-0104 — NOT_STARTED — 验证 SAF 目录选择与持久权限
 - [ ] SP-0105 — NOT_STARTED — 验证项目元数据序列化
@@ -109,6 +110,8 @@
 | 2026-12-11 | SP-0101 | Compose BOM 采用 `2025.12.01`：最新 `2026.12.00` 解析出的 ui 1.13.1 / material3 1.5.0 / core-ktx 1.19.0 要求 AGP 9.1，按「不擅自升级到未经验证的最新版」保持 AGP 8.13.2 | 依据已记录 |
 | 2026-12-11 | SP-0101 | 深色模式策略暂定「固定深色、不跟随系统」；是否增加浅色主题属于 UNDECIDED | 待用户确认 |
 | 2026-12-11 | SP-0101 | 本机 HTTP 代理端口 `7890` 已关闭，构建改为直连；已移除全局 Gradle 代理配置（保留超时） | 无需确认 |
+| 2026-12-11 | SP-0102 | 原生 EditText 在 Compose `AndroidView` 中工作正常，编辑器技术路线继续沿用「Compose 外壳 + EditText 正文」 | 依据真机验证 |
+| 2026-12-11 | SP-0102 | 未验证项：选区拖动、撤销重做、切后台、百度输入法；撤销重做属于编辑器质量门槛，须在后续编辑器任务中补测 | 待后续任务 |
 
 ## 会话交接记录
 
@@ -127,3 +130,11 @@
 - 验证证据：`research/evidence/SP-0101-*.png`（系统深色、系统浅色、字体 1.3×、字体 0.85×）。
 - 尚未解决：浅色主题是否支持待确认；正文字体与排版参数待后续任务。
 - 下一步最小动作：执行 SP-0102「验证 EditText 中文输入与 IME」。
+
+### 2026-12-11 · SP-0102 完成
+- 当前任务与状态：SP-0102 DONE，下一任务 SP-0103（长文本编辑性能）。
+- 已完成修改：新增 `editor/ProseTextFieldPrototype.kt`（AndroidView + EditText）；`MainActivity` 改为输入原型页；修正 AGENTS.md 与 TOOLCHAIN.md 中过时的代理说明；新增 `docs/development/evidence/SP-0102-验证记录.md`。
+- 实际运行命令：`./gradlew :androidApp:assembleDebug`（BUILD SUCCESSFUL）；真机 `adb install` / `am start -W`；`dumpsys input_method` 确认键盘弹出与客户端绑定。
+- 验证证据：用户真机确认输入、粘贴、光标、中英文与大小写切换正常；截图 `research/evidence/SP-0102-*.png`。
+- 尚未解决：选区拖动、撤销重做、切后台、百度输入法未验证。
+- 下一步最小动作：执行 SP-0103「验证长文本编辑性能」。

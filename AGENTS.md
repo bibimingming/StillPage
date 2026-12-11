@@ -58,9 +58,9 @@
 - JDK：`~/.jdks/jdk-17.0.21+9`
 - Android SDK：`~/Android/Sdk`（通过 `local.properties` 指定，不入库）
 - 构建工具：AGP 8.13.2、Gradle 8.14、Kotlin 2.3.21（见 `gradle/libs.versions.toml`）
-- 代理：本机经 `127.0.0.1:7890` 访问外网。代理与超时配置位于
-  `~/.gradle/gradle.properties`（不在仓库内）；关闭代理时需删除其中的
-  `systemProp.*proxy*` 配置。
+- 网络：当前直连 Google Maven / Maven Central 可通，构建不需要代理。
+  `~/.gradle/gradle.properties`（不在仓库内）只保留 HTTP 超时配置；
+  网络环境变化需要代理时再按需添加 `systemProp.*proxy*`，代理关闭后必须移除。
 - 仓库：`settings.gradle.kts` 优先使用阿里云镜像，并保留 google / mavenCentral 回退。
 
 命令行构建前需要 JDK 在 PATH 中：

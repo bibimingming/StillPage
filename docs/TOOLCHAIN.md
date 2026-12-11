@@ -50,12 +50,13 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 ## 4. 本机环境说明
 
-- 外网访问经本机代理 `127.0.0.1:7890`；代理与超时配置位于 `~/.gradle/gradle.properties`（不在仓库内）。
+- 当前网络下直连 Google Maven / Maven Central 可通，构建不需要代理。
+- `~/.gradle/gradle.properties`（不在仓库内）只保留 HTTP 超时与重试配置；如需代理再另行添加，代理关闭后必须移除对应 `systemProp.*proxy*`。
 - `settings.gradle.kts` 优先使用阿里云镜像，失败时回退 google / mavenCentral。
 - `ANDROID_HOME`、`ANDROID_SDK_ROOT` 与工具 PATH 已写入 `~/.bashrc`（交互终端生效）。
-- 关闭代理时，需要删除 `~/.gradle/gradle.properties` 中的 `systemProp.*proxy*` 配置，否则依赖下载失败。
+- 若曾添加过代理，代理不可用时构建会连接失败，需先移除代理配置再构建。
 
 ## 5. 已知限制
 
 - 尚未安装 Android 模拟器系统镜像；SP-0004 的「模拟器可启动应用」目前由真机验证替代，需在 PROGRESS 中记录并由用户确认。
-- 可复现性依赖本机 SDK 位置与代理可用性；跨机器重建时需要重新执行 `sdkmanager` 安装对应包。
+- 可复现性依赖本机 SDK 位置与网络可达性；跨机器重建时需要重新执行 `sdkmanager` 安装对应包。
