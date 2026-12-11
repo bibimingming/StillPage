@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,13 +29,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import com.stillpage.app.data.library.LibraryRootRepository
+import com.stillpage.app.data.library.LibraryScanResult
+import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.presentation.theme.StillpageSpacing
+import com.stillpage.core.domain.LibraryProject
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 作品库加载状态。 */
+private sealed interface ScanState {
+    data object Idle : ScanState
+    data object Loading : ScanState
+    data class Ready(val result: LibraryScanResult) : ScanState
+    data class Failed(val message: String) : ScanState
+}
+
+private val updatedAtFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
 
 /**
- * 作品库页面（SP-0302）。
+ * 作品库页面（SP-0302 / SP-0303）。
  *
- * 当前只实现小说库根目录的选择与记忆，作品列表在后续任务实现。
+ * 当前实现：库根目录选择与记忆、作品列表只读展示、加载与错误状态。
+ * 新建/删除作品、字数统计等留到后续任务。
  */
 @Composable
 fun LibraryScreen(
@@ -42,19 +63,38 @@ fun LibraryScreen(
     onOpenPrototype: () -> Unit,
 ) {
     val context = LocalContext.current
-    val repository = remember { LibraryRootRepository(context) }
+    val rootRepository = remember { LibraryRootRepository(context) }
+    val scanner = remember { LibraryScanner(context) }
     val scope = rememberCoroutineScope()
 
     var rootUri by remember { mutableStateOf<Uri?>(null) }
     var permissionValid by remember { mutableStateOf(true) }
     var loaded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var scanState by remember { mutableStateOf<ScanState>(ScanState.Idle) }
 
     LaunchedEffect(Unit) {
-        val saved = repository.savedRoot()
+        val saved = rootRepository.savedRoot()
         rootUri = saved
-        permissionValid = saved?.let { repository.isPermissionValid(it) } ?: true
+        permissionValid = saved?.let { rootRepository.isPermissionValid(it) } ?: true
         loaded = true
+    }
+
+    LaunchedEffect(rootUri, permissionValid) {
+        val uri = rootUri
+        when {
+            uri == null -> scanState = ScanState.Idle
+            !permissionValid -> scanState = ScanState.Failed("目录授权已失效，请重新选择")
+            else -> {
+                scanState = ScanState.Loading
+                scanState = try {
+                    val result = withContext(Dispatchers.IO) { scanner.scan(uri) }
+                    ScanState.Ready(result)
+                } catch (error: Exception) {
+                    ScanState.Failed("读取作品库失败：${error.message ?: "未知错误"}")
+                }
+            }
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -63,11 +103,11 @@ fun LibraryScreen(
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            val saved = repository.saveRoot(uri)
+            val saved = rootRepository.saveRoot(uri)
             if (saved) {
                 rootUri = uri
                 permissionValid = true
-                message = "已选择小说库目录：${repository.readablePath(uri)}"
+                message = "已选择小说库目录：${rootRepository.readablePath(uri)}"
             } else {
                 message = "无法保存目录授权，请重试或换一个目录"
             }
@@ -94,8 +134,6 @@ fun LibraryScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(StillpageSpacing.md))
-
         Column(verticalArrangement = Arrangement.spacedBy(StillpageSpacing.xs)) {
             Text(
                 "小说库目录",
@@ -111,7 +149,7 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.error,
                 )
                 else -> Text(
-                    repository.readablePath(rootUri!!),
+                    rootRepository.readablePath(rootUri!!),
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
@@ -129,24 +167,23 @@ fun LibraryScreen(
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(StillpageSpacing.md))
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(StillpageSpacing.md),
-        ) {
-            Text("还没有作品", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "作品库与创建流程将在后续任务实现",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Button(onClick = onOpenEditor) { Text("打开示例编辑器") }
+        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (val state = scanState) {
+                ScanState.Idle -> LibraryHint("请先选择小说库目录")
+                ScanState.Loading -> LibraryHint("正在读取作品库…")
+                is ScanState.Failed -> Text(
+                    state.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                is ScanState.Ready -> LibraryProjectList(
+                    result = state.result,
+                    onOpenEditor = onOpenEditor,
+                )
+            }
         }
-
-        Spacer(modifier = Modifier.weight(1f))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -156,5 +193,72 @@ fun LibraryScreen(
                 Text("作品管理", style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+}
+
+@Composable
+private fun LibraryHint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun LibraryProjectList(
+    result: LibraryScanResult,
+    onOpenEditor: () -> Unit,
+) {
+    if (result.projects.isEmpty()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(StillpageSpacing.md),
+        ) {
+            Text("还没有作品", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "在小说库目录中创建作品的功能将在后续任务实现",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Button(onClick = onOpenEditor) { Text("打开示例编辑器") }
+        }
+        return
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        items(result.projects) { project ->
+            ProjectRow(project)
+        }
+        if (result.problems.isNotEmpty()) {
+            item {
+                Text(
+                    "有 ${result.problems.size} 个项目无法读取：${result.problems.first()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectRow(project: LibraryProject) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = StillpageSpacing.sm),
+    ) {
+        Text(
+            project.title.ifBlank { "未命名作品" },
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            project.updatedAt?.let { "更新于 ${updatedAtFormatter.format(it)}" } ?: "无更新时间记录",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
