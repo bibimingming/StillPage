@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P01 已完成；下一阶段 P02
-- 当前任务：SP-0203 — 建立导航与空白页面骨架
-- 最近完成任务：SP-0202（2026-12-11）
+- 当前任务：SP-0204 — 定义 Domain 基础模型
+- 最近完成任务：SP-0203（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -50,7 +50,8 @@
   - 证据：原型与主题代码收敛到 `presentation/`，Data 层保留 `data/db`、`data/prefs`；`core:domain` 无 Android 引用（grep 验证）；包结构与依赖方向见 `docs/ARCHITECTURE.md`。
 - [x] SP-0202 — DONE — 建立主题、排版与基础组件
   - 证据：颜色/排版/间距 token 进入 StillpageTheme；ComponentsPreview 展示标题、正文、辅助信息、按钮、输入框、错误态；真机验证竖屏、1.3 倍字体、横屏；1.3 倍字体下标签换行问题已修复；记录见 `docs/development/evidence/SP-0202-主题组件记录.md`。
-- [ ] SP-0203 — NOT_STARTED — 建立导航与空白页面骨架
+- [x] SP-0203 — DONE — 建立导航与空白页面骨架
+  - 证据：library/editor/works/prototype 四个路由；按钮与系统返回键均可往返；编辑器默认纯净画布、目录按需呼出；导航库降级到 2.9.8 以兼容 AGP 8.13；记录见 `docs/development/evidence/SP-0203-导航记录.md`。
 - [ ] SP-0204 — NOT_STARTED — 定义 Domain 基础模型
 - [ ] SP-0205 — NOT_STARTED — 建立测试基线与 CI 可执行命令
 - [ ] SP-0401 — NOT_STARTED — 冻结项目文件格式 v1
@@ -126,6 +127,7 @@
 | 2026-12-11 | P01 | 技术路线冻结：Compose 外壳 + EditText 正文、SAF 文件访问、kotlinx.serialization 元数据、Room + DataStore 辅助数据；详见 `docs/TECHNICAL_DECISIONS.md` | 未决事项待用户确认 |
 | 2026-12-11 | SP-0201 | 单模块分包：`presentation/`（主题、原型）、`data/`（db、prefs）、`core/domain` 纯 JVM；Application 层尚未建立，正式功能前必须引入 | 依据架构文档 |
 | 2026-12-11 | SP-0202 | 深色视觉基线：颜色/排版/间距 token + 基础组件；1.3 倍字体下标签换行问题已修复（横向滚动） | 依据真机验证 |
+| 2026-12-11 | SP-0203 | 导航采用 navigation-compose 2.9.8（2.10.x 依赖 lifecycle 2.11 要求 AGP 9.1）；编辑器默认纯净画布、目录覆盖层按需呼出 | 依据真机验证 |
 
 ## 会话交接记录
 
@@ -208,3 +210,11 @@
 - 验证证据：`research/evidence/SP-0202-*.png`；1.3 倍字体标签换行问题已修复。
 - 尚未解决：0.85 倍字体、平板布局、其他语言排版未测。
 - 下一步最小动作：执行 SP-0203「建立导航与空白页面骨架」。
+
+### 2026-12-11 · SP-0203 完成
+- 当前任务与状态：SP-0203 DONE，下一任务 SP-0204（定义 Domain 基础模型）。
+- 已完成修改：引入 navigation-compose 2.9.8；新增 NavHost、LibraryScreen、EditorScreen、WorksScreen、PrototypeScreen；MainActivity 改为 NavHost 入口。
+- 实际运行命令：`./gradlew :androidApp:assembleDebug`（BUILD SUCCESSFUL）；真机验证四条导航路径与系统返回键。
+- 验证证据：`research/evidence/SP-0203-*.png`。
+- 尚未解决：深链接、转场动画、未保存确认、横屏导航布局未验证。
+- 下一步最小动作：执行 SP-0204「定义 Domain 基础模型」。
