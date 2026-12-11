@@ -3,19 +3,28 @@ package com.stillpage.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.stillpage.app.editor.ProseTextFieldPrototype
+import com.stillpage.app.saf.SafPrototype
 import com.stillpage.app.theme.StillpageTheme
 
 /**
- * SP-0102 输入法验证入口。
+ * 技术验证入口。
  *
- * 当前只显示原生 EditText 原型，用于验证中文输入法与编辑行为。
- * 不包含作品库、目录、保存或任何产品功能。
+ * 当前只承载两个原型页：文本输入/性能原型（SP-0102、SP-0103）与
+ * SAF 目录原型（SP-0104）。不包含作品库、目录、保存或任何产品功能。
  */
 class MainActivity : ComponentActivity() {
 
@@ -23,18 +32,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             StillpageTheme {
-                InputPrototypePage()
+                PrototypeHost()
             }
         }
     }
 }
 
 @Composable
-private fun InputPrototypePage() {
+private fun PrototypeHost() {
+    var page by remember { mutableStateOf(0) }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
-        ProseTextFieldPrototype()
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row {
+                TextButton(onClick = { page = 0 }) { Text("输入原型") }
+                TextButton(onClick = { page = 1 }) { Text("SAF 原型") }
+            }
+            when (page) {
+                0 -> ProseTextFieldPrototype()
+                else -> SafPrototype()
+            }
+        }
     }
 }

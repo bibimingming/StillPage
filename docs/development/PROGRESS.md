@@ -36,7 +36,7 @@
   - 证据：Compose `AndroidView` 内嵌原生 EditText 原型；真机 HONOR RMO-AN00 / Android 13 / 搜狗输入法验证拼音组合输入、候选显示、中英文切换、大小写、光标、复制粘贴、删除均正常；记录见 `docs/development/evidence/SP-0102-验证记录.md`。未验证：选区拖动、撤销重做、切后台、百度输入法。
 - [x] SP-0103 — DONE — 验证长文本编辑性能
   - 证据：合成文本 10 万/50 万/100 万字符；100 万滚动 0 janky、99th 11 ms；输入帧数据与文本长度无关；用户体感无延迟卡顿；记录见 `docs/development/evidence/SP-0103-性能记录.md`。
-- [ ] SP-0104 — NOT_STARTED — 验证 SAF 目录选择与持久权限
+- [ ] SP-0104 — REVIEW — 验证 SAF 目录选择与持久权限
 - [ ] SP-0105 — NOT_STARTED — 验证项目元数据序列化
 - [ ] SP-0106 — NOT_STARTED — 验证 Room 与 DataStore 基础接入
 - [ ] SP-0107 — NOT_STARTED — 完成技术预研结论与路线冻结
