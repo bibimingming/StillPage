@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P01 已完成；下一阶段 P02
-- 当前任务：SP-0205 — 建立测试基线与 CI 可执行命令
-- 最近完成任务：SP-0204（2026-12-11）
+- 当前任务：SP-0401 — 冻结项目文件格式 v1
+- 最近完成任务：SP-0205（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -54,7 +54,8 @@
   - 证据：library/editor/works/prototype 四个路由；按钮与系统返回键均可往返；编辑器默认纯净画布、目录按需呼出；导航库降级到 2.9.8 以兼容 AGP 8.13；记录见 `docs/development/evidence/SP-0203-导航记录.md`。
 - [x] SP-0204 — DONE — 定义 Domain 基础模型
   - 证据：ProjectId/VolumeId/ChapterId、Volume/Chapter/Project 与不变量；排序规则明确；8 个模型测试通过（领域层共 18 个测试）；验收时补测「重复章节 ID」缺口；记录见 `docs/development/evidence/SP-0204-领域模型记录.md`。
-- [ ] SP-0205 — NOT_STARTED — 建立测试基线与 CI 可执行命令
+- [x] SP-0205 — DONE — 建立测试基线与 CI 可执行命令
+  - 证据：`docs/TESTING.md` 记录测试分层、命令清单（来自 `tasks --all` 实际输出）与运行记录；`:core:domain:test` 18 个用例通过；`:androidApp:testDebugUnitTest` 可执行但无测试源码。
 - [ ] SP-0401 — NOT_STARTED — 冻结项目文件格式 v1
 
 ### P03 · 作品库与小说项目生命周期
@@ -130,6 +131,7 @@
 | 2026-12-11 | SP-0202 | 深色视觉基线：颜色/排版/间距 token + 基础组件；1.3 倍字体下标签换行问题已修复（横向滚动） | 依据真机验证 |
 | 2026-12-11 | SP-0203 | 导航采用 navigation-compose 2.9.8（2.10.x 依赖 lifecycle 2.11 要求 AGP 9.1）；编辑器默认纯净画布、目录覆盖层按需呼出 | 依据真机验证 |
 | 2026-12-11 | SP-0204 | 领域模型采用稳定 UUID 值对象与明确排序字段；无卷章节暂排最前、Chapter.file 暂可空，均标注待确认；验收补测重复章节 ID | 用户已验收通过 |
+| 2026-12-11 | SP-0205 | 测试基线：命令必须来自真实 Gradle task；androidApp 暂无自动化测试，connectedDebugAndroidTest 未执行；不搭建 CI | 用户已验收通过 |
 
 ## 会话交接记录
 
@@ -228,3 +230,11 @@
 - 验证证据：`docs/development/evidence/SP-0204-领域模型记录.md`。
 - 尚未解决：无卷章节位置、Chapter.file 必填性、编号规则、空标题规则。
 - 下一步最小动作：执行 SP-0205「建立测试基线与 CI 可执行命令」。
+
+### 2026-12-11 · SP-0205 完成
+- 当前任务与状态：SP-0205 DONE，下一任务 SP-0401（冻结项目文件格式 v1）。
+- 已完成修改：新增 `docs/TESTING.md`；无代码改动。
+- 实际运行命令：`./gradlew :core:domain:test`、`:androidApp:testDebugUnitTest`、`:androidApp:assembleDebug`（均 BUILD SUCCESSFUL）。
+- 验证证据：`docs/TESTING.md` 第 3 节运行记录。
+- 尚未解决：androidApp 无自动化测试、无 UI 测试、无 CI。
+- 下一步最小动作：执行 SP-0401「冻结项目文件格式 v1」。
