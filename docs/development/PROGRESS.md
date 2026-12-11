@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P02 已完成；下一阶段 P03
-- 当前任务：SP-0302 — 实现小说总目录选择与记忆
-- 最近完成任务：SP-0301（2026-12-11）
+- 当前任务：SP-0303 — 实现作品库列表读取
+- 最近完成任务：SP-0302（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -62,7 +62,8 @@
 ### P03 · 作品库与小说项目生命周期（进行中）
 - [x] SP-0301 — DONE — 设计作品库索引模型
   - 证据：`Library`/`LibraryEntry`/`LibraryRebuilder`/`LibraryMapper`；按 project_id 定位与重建（去重、保留打开时间）；7 个用例通过（领域层共 28 个测试）；职责划分见 `docs/ARCHITECTURE.md` 第 7 节。
-- [ ] SP-0302 — NOT_STARTED — 实现小说总目录选择与记忆
+- [x] SP-0302 — DONE — 实现小说总目录选择与记忆
+  - 证据：`LibraryRootRepository` + `AppPreferences.library_root_uri`；真机选择目录、持久授权、重启后恢复显示；失效提示与重新选择入口已实现（撤权未实测）。
 - [ ] SP-0303 — NOT_STARTED — 实现作品库列表读取
 - [ ] SP-0304 — NOT_STARTED — 实现创建小说项目
 - [ ] SP-0305 — NOT_STARTED — 实现打开与最近作品状态
@@ -136,6 +137,7 @@
 | 2026-12-11 | SP-0205 | 测试基线：命令必须来自真实 Gradle task；androidApp 暂无自动化测试，connectedDebugAndroidTest 未执行；不搭建 CI | 用户已验收通过 |
 | 2026-12-11 | SP-0401 | 格式 v1 冻结：章节文件用稳定 ID 命名、无卷章节 volume_id=null 且排最前、library.json 仅为可重建缓存、快照首发项目级、时间字段 ISO8601 UTC、snake_case、未知字段按树合并保留（含嵌套） | 用户已确认 |
 | 2026-12-11 | SP-0301 | 作品标题不进入 library.json（避免双重事实来源），列表显示时读 project.json；重复 project_id 重建时保留第一条 | 用户已确认 |
+| 2026-12-11 | SP-0302 | 库根目录用 SAF 持久权限 + DataStore 记忆；只使用系统选择器，不擅自创建目录 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -258,3 +260,11 @@
 - 验证证据：目录改名后按 project_id 识别、索引重建保留打开时间、library.json 往返。
 - 尚未解决：扫描目录与 library.json 读写实现（SP-0302/0303）；重复 project_id 冲突未上报。
 - 下一步最小动作：执行 SP-0302「实现小说总目录选择与记忆」。
+
+### 2026-12-11 · SP-0302 完成
+- 当前任务与状态：SP-0302 DONE，下一任务 SP-0303（实现作品库列表读取）。
+- 已完成修改：`AppPreferences` 增加库根 URI；新增 `LibraryRootRepository`；`LibraryScreen` 显示库根状态与选择入口。
+- 实际运行命令：`./gradlew :androidApp:assembleDebug`；真机选择目录、重启验证。
+- 验证证据：`research/evidence/SP-0302-库根已选择.png`。
+- 尚未解决：撤权、只读目录、目录被删除场景未实测。
+- 下一步最小动作：执行 SP-0303「实现作品库列表读取」。
