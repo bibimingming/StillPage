@@ -3,9 +3,9 @@
 > 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
 
 ## 当前焦点
-- 当前阶段：P00 已完成；下一阶段 P01
-- 当前任务：SP-0101 — 验证 Compose 基础页面与主题
-- 最近完成任务：SP-0001、SP-0002、SP-0003、SP-0004（2026-12-11）
+- 当前阶段：P01 进行中
+- 当前任务：SP-0102 — 验证 EditText 中文输入与 IME
+- 最近完成任务：SP-0101（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -29,8 +29,9 @@
 - [x] SP-0004 — DONE — 建立 Android 空工程并记录工具链
   - 证据：Gradle 8.14 / AGP 8.13.2 / Kotlin 2.3.21 / compileSdk 36；`./gradlew :core:domain:test` 5 个测试 0 失败；`assembleDebug` 产出 853 KB APK；真机 HONOR RMO-AN00（Android 13）安装成功、冷启动 416 ms、无崩溃日志；版本记录见 `docs/TOOLCHAIN.md`。
 
-### P01 · 关键技术预研与风险验证
-- [ ] SP-0101 — NOT_STARTED — 验证 Compose 基础页面与主题
+### P01 · 关键技术预研与风险验证（进行中）
+- [x] SP-0101 — DONE — 验证 Compose 基础页面与主题
+  - 证据：Compose BOM 2025.12.01（ui 1.10.0 + material3 1.4.0）与 activity-compose 1.10.1 接入；`assembleDebug` BUILD SUCCESSFUL；真机 HONOR RMO-AN00 冷启动 1091 ms、无崩溃；系统深色与浅色模式下均保持深色；字体缩放 1.3× / 0.85× 布局稳定；Token 初稿见 `docs/design/TOKENS.md`。
 - [ ] SP-0102 — NOT_STARTED — 验证 EditText 中文输入与 IME
 - [ ] SP-0103 — NOT_STARTED — 验证长文本编辑性能
 - [ ] SP-0104 — NOT_STARTED — 验证 SAF 目录选择与持久权限
@@ -105,6 +106,9 @@
 | 2026-12-11 | SP-0004 | 未安装模拟器系统镜像，「模拟器可启动应用」以真机 HONOR RMO-AN00 / Android 13 验证替代 | 待用户确认 |
 | 2026-12-11 | SP-0004 | `minSdk 26` 为当前技术假设，不是已确认的产品决策 | 待确认 |
 | 2026-12-11 | 环境 | 构建依赖本机代理 `127.0.0.1:7890` 与阿里云镜像；关闭代理需移除 `~/.gradle/gradle.properties` 中的 proxy 配置 | 无需确认 |
+| 2026-12-11 | SP-0101 | Compose BOM 采用 `2025.12.01`：最新 `2026.12.00` 解析出的 ui 1.13.1 / material3 1.5.0 / core-ktx 1.19.0 要求 AGP 9.1，按「不擅自升级到未经验证的最新版」保持 AGP 8.13.2 | 依据已记录 |
+| 2026-12-11 | SP-0101 | 深色模式策略暂定「固定深色、不跟随系统」；是否增加浅色主题属于 UNDECIDED | 待用户确认 |
+| 2026-12-11 | SP-0101 | 本机 HTTP 代理端口 `7890` 已关闭，构建改为直连；已移除全局 Gradle 代理配置（保留超时） | 无需确认 |
 
 ## 会话交接记录
 
@@ -115,3 +119,11 @@
 - 实际运行命令：`./gradlew clean :core:domain:test :androidApp:assembleDebug`（BUILD SUCCESSFUL）、`./gradlew projects`、`git check-ignore`、真机 `adb install` 与冷启动验证。
 - 尚未解决：模拟器验证以真机替代（待用户确认）；`minSdk 26` 待产品确认。
 - 下一步最小动作：执行 SP-0101「验证 Compose 基础页面与主题」。
+
+### 2026-12-11 · SP-0101 完成
+- 当前任务与状态：SP-0101 DONE，下一任务 SP-0102（EditText 中文输入与 IME）。
+- 已完成修改：新增 `theme/StillpageTheme.kt`；`MainActivity` 改为 Compose 单页；`libs.versions.toml` 增加 Compose 依赖与 kotlin-compose 插件；`androidApp/build.gradle.kts` 启用 compose；新增 `docs/design/TOKENS.md`。
+- 实际运行命令：`./gradlew :androidApp:assembleDebug`（BUILD SUCCESSFUL，1m54s）；真机 `adb install` / `am start -W`；`cmd uimode night` 切换；`settings put system font_scale` 1.3 与 0.85 并恢复。
+- 验证证据：`research/evidence/SP-0101-*.png`（系统深色、系统浅色、字体 1.3×、字体 0.85×）。
+- 尚未解决：浅色主题是否支持待确认；正文字体与排版参数待后续任务。
+- 下一步最小动作：执行 SP-0102「验证 EditText 中文输入与 IME」。
