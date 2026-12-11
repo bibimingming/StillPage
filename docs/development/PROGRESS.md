@@ -3,9 +3,9 @@
 > 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
 
 ## 当前焦点
-- 当前阶段：P01 已完成；下一阶段 P02
-- 当前任务：SP-0401 — 冻结项目文件格式 v1
-- 最近完成任务：SP-0205（2026-12-11）
+- 当前阶段：P02 已完成；下一阶段 P03
+- 当前任务：SP-0301 — 设计作品库索引模型
+- 最近完成任务：SP-0401（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -45,7 +45,7 @@
 - [x] SP-0107 — DONE — 完成技术预研结论与路线冻结
   - 证据：`docs/TECHNICAL_DECISIONS.md` 汇总 6 项 Spike 结论、风险清单、被否决方案与未决事项；每项技术选择均有实测依据或明确标注待验证。
 
-### P02 · 应用骨架与领域基础
+### P02 · 应用骨架与领域基础（已完成）
 - [x] SP-0201 — DONE — 建立基础包结构与模块边界
   - 证据：原型与主题代码收敛到 `presentation/`，Data 层保留 `data/db`、`data/prefs`；`core:domain` 无 Android 引用（grep 验证）；包结构与依赖方向见 `docs/ARCHITECTURE.md`。
 - [x] SP-0202 — DONE — 建立主题、排版与基础组件
@@ -56,7 +56,8 @@
   - 证据：ProjectId/VolumeId/ChapterId、Volume/Chapter/Project 与不变量；排序规则明确；8 个模型测试通过（领域层共 18 个测试）；验收时补测「重复章节 ID」缺口；记录见 `docs/development/evidence/SP-0204-领域模型记录.md`。
 - [x] SP-0205 — DONE — 建立测试基线与 CI 可执行命令
   - 证据：`docs/TESTING.md` 记录测试分层、命令清单（来自 `tasks --all` 实际输出）与运行记录；`:core:domain:test` 18 个用例通过；`:androidApp:testDebugUnitTest` 可执行但无测试源码。
-- [ ] SP-0401 — NOT_STARTED — 冻结项目文件格式 v1
+- [x] SP-0401 — DONE — 冻结项目文件格式 v1
+  - 证据：`docs/DATA_FORMAT_SPEC.md` 定义目录结构、library/project schema、章节文件命名、备份结构、format_version 与迁移规则、未知字段策略；`docs/format-example/` 提供完整示例项目；模型与编解码升级到 v1 并保留嵌套未知字段；21 个领域测试通过。
 
 ### P03 · 作品库与小说项目生命周期
 - [ ] SP-0301 — NOT_STARTED — 设计作品库索引模型
@@ -132,6 +133,7 @@
 | 2026-12-11 | SP-0203 | 导航采用 navigation-compose 2.9.8（2.10.x 依赖 lifecycle 2.11 要求 AGP 9.1）；编辑器默认纯净画布、目录覆盖层按需呼出 | 依据真机验证 |
 | 2026-12-11 | SP-0204 | 领域模型采用稳定 UUID 值对象与明确排序字段；无卷章节暂排最前、Chapter.file 暂可空，均标注待确认；验收补测重复章节 ID | 用户已验收通过 |
 | 2026-12-11 | SP-0205 | 测试基线：命令必须来自真实 Gradle task；androidApp 暂无自动化测试，connectedDebugAndroidTest 未执行；不搭建 CI | 用户已验收通过 |
+| 2026-12-11 | SP-0401 | 格式 v1 冻结：章节文件用稳定 ID 命名、无卷章节 volume_id=null 且排最前、library.json 仅为可重建缓存、快照首发项目级、时间字段 ISO8601 UTC、snake_case、未知字段按树合并保留（含嵌套） | 用户已确认 |
 
 ## 会话交接记录
 
@@ -238,3 +240,11 @@
 - 验证证据：`docs/TESTING.md` 第 3 节运行记录。
 - 尚未解决：androidApp 无自动化测试、无 UI 测试、无 CI。
 - 下一步最小动作：执行 SP-0401「冻结项目文件格式 v1」。
+
+### 2026-12-11 · SP-0401 完成 / P02 完成
+- 当前任务与状态：SP-0401 DONE；P02 全部完成，下一阶段 P03，首任务 SP-0301。
+- 已完成修改：新增 `docs/DATA_FORMAT_SPEC.md`、`docs/format-example/`；升级 `ProjectMetadata`/`ProjectMetadataCodec`（v1 schema、树合并保留嵌套未知字段、LibraryIndex）；重写编解码测试为 8 个用例。
+- 实际运行命令：`./gradlew :core:domain:test`（BUILD SUCCESSFUL，21 个测试 0 失败）。
+- 验证证据：21 个领域测试；示例项目目录；`docs/DATA_FORMAT_SPEC.md`。
+- 尚未解决：Project 领域模型与 ProjectMetadata 序列化模型尚未映射（P04 实现 Repository 时必须补）；章节文件存在性校验未实现；批量迁移未实现（任务明确不做）。
+- 下一步最小动作：执行 SP-0301「设计作品库索引模型」。
