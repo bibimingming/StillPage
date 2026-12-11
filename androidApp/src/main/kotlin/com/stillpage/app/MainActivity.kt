@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.stillpage.app.editor.ProseTextFieldPrototype
 import com.stillpage.app.saf.SafPrototype
+import com.stillpage.app.ui.StoragePrototype
 import com.stillpage.app.theme.StillpageTheme
 
 /**
@@ -50,10 +51,12 @@ private fun PrototypeHost() {
             Row {
                 TextButton(onClick = { page = 0 }) { Text("输入原型") }
                 TextButton(onClick = { page = 1 }) { Text("SAF 原型") }
+                TextButton(onClick = { page = 2 }) { Text("存储原型") }
             }
             when (page) {
                 0 -> ProseTextFieldPrototype()
-                else -> SafPrototype()
+                1 -> SafPrototype()
+                else -> StoragePrototype()
             }
         }
     }

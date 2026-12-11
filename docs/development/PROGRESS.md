@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P01 进行中
-- 当前任务：SP-0106 — 验证 Room 与 DataStore 基础接入
-- 最近完成任务：SP-0105（2026-12-11）
+- 当前任务：SP-0107 — 完成技术预研结论与路线冻结
+- 最近完成任务：SP-0106（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -40,7 +40,8 @@
   - 证据：选择目录、持久权限、列目录、写入、读取、重启后列目录与写入均成功；`createDocument` 误传 tree URI 的 bug 已修复；记录见 `docs/development/evidence/SP-0104-SAF验证记录.md`。未验证：权限撤销场景、第三方 DocumentProvider。
 - [x] SP-0105 — DONE — 验证项目元数据序列化
   - 证据：kotlinx.serialization 1.13.0；5 个序列化用例（往返、未知字段保留、缺字段、非法 JSON、空章节）全部通过；`format_version` 字段名问题与 prettyPrint 问题已修正；记录见 `docs/development/evidence/SP-0105-序列化记录.md`。
-- [ ] SP-0106 — NOT_STARTED — 验证 Room 与 DataStore 基础接入
+- [x] SP-0106 — DONE — 验证 Room 与 DataStore 基础接入
+  - 证据：Room 2.8.5 + KSP 2.3.15 + DataStore 1.3.0 编译通过；真机验证 Room 写入读取、重启后 count=2、DataStore last=chapter-42；记录见 `docs/development/evidence/SP-0106-存储记录.md`。
 - [ ] SP-0107 — NOT_STARTED — 完成技术预研结论与路线冻结
 
 ### P02 · 应用骨架与领域基础
@@ -118,6 +119,7 @@
 | 2026-12-11 | SP-0103 | 百万字滚动客观流畅、用户体感输入无卡顿；但未做长时间输入与内存/GC 测量，不宣称支持更大规模或所有设备 | 用户已确认体感 |
 | 2026-12-11 | SP-0104 | SAF 持久权限在进程重启后有效；`createDocument` 必须使用 document URI；权限撤销场景与第三方 provider 未实测 | 用户确认正常 |
 | 2026-12-11 | SP-0105 | JSON 采用 kotlinx.serialization；`format_version` 必须用 snake_case 与 `@SerialName`；未知字段默认丢弃，需手动保留；正式 schema 待 SP-0401 冻结 | 依据规范与实测 |
+| 2026-12-11 | SP-0106 | Room 2.8.5 + KSP 2.3.15 + DataStore 1.3.0 可用；正式实现需开启 Room schema 导出与迁移策略 | 依据实测 |
 
 ## 会话交接记录
 
@@ -168,3 +170,11 @@
 - 验证证据：往返、未知字段保留、缺字段、非法 JSON、空章节五类用例通过。
 - 尚未解决：正式 schema 字段名与默认值待 SP-0401 冻结；未知字段与已知字段冲突规则待定。
 - 下一步最小动作：执行 SP-0106「验证 Room 与 DataStore 基础接入」。
+
+### 2026-12-11 · SP-0106 完成
+- 当前任务与状态：SP-0106 DONE，下一任务 SP-0107（技术预研结论与路线冻结）。
+- 已完成修改：引入 Room 2.8.5 + KSP 2.3.15 + DataStore 1.3.0；新增章节索引实体/DAO/数据库与 AppPreferences；新增 StoragePrototype 验证页。
+- 实际运行命令：`./gradlew :androidApp:assembleDebug`（BUILD SUCCESSFUL）；真机 Room 写入读取、重启后 count=2、DataStore last=chapter-42。
+- 验证证据：`research/evidence/SP-0106-存储验证.png`。
+- 尚未解决：Room schema 导出与迁移、instrumentation 测试、并发与损坏恢复未验证。
+- 下一步最小动作：执行 SP-0107「完成技术预研结论与路线冻结」。
