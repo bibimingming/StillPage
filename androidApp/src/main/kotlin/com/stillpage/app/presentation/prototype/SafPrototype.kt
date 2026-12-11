@@ -1,4 +1,4 @@
-package com.stillpage.app.saf
+package com.stillpage.app.presentation.prototype
 
 import android.content.Context
 import android.content.Intent

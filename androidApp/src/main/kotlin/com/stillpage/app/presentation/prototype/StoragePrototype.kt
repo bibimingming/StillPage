@@ -1,4 +1,4 @@
-package com.stillpage.app.ui
+package com.stillpage.app.presentation.prototype
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

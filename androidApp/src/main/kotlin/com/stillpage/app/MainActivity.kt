@@ -16,10 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.stillpage.app.editor.ProseTextFieldPrototype
-import com.stillpage.app.saf.SafPrototype
-import com.stillpage.app.ui.StoragePrototype
-import com.stillpage.app.theme.StillpageTheme
+import com.stillpage.app.presentation.prototype.ProseTextFieldPrototype
+import com.stillpage.app.presentation.prototype.SafPrototype
+import com.stillpage.app.presentation.prototype.StoragePrototype
+import com.stillpage.app.presentation.theme.StillpageTheme
 
 /**
  * 技术验证入口。

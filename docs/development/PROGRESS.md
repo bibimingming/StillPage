@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P01 已完成；下一阶段 P02
-- 当前任务：SP-0201 — 建立基础包结构与模块边界
-- 最近完成任务：SP-0107（2026-12-11）
+- 当前任务：SP-0202 — 建立主题、排版与基础组件
+- 最近完成任务：SP-0201（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -46,7 +46,8 @@
   - 证据：`docs/TECHNICAL_DECISIONS.md` 汇总 6 项 Spike 结论、风险清单、被否决方案与未决事项；每项技术选择均有实测依据或明确标注待验证。
 
 ### P02 · 应用骨架与领域基础
-- [ ] SP-0201 — NOT_STARTED — 建立基础包结构与模块边界
+- [x] SP-0201 — DONE — 建立基础包结构与模块边界
+  - 证据：原型与主题代码收敛到 `presentation/`，Data 层保留 `data/db`、`data/prefs`；`core:domain` 无 Android 引用（grep 验证）；包结构与依赖方向见 `docs/ARCHITECTURE.md`。
 - [ ] SP-0202 — NOT_STARTED — 建立主题、排版与基础组件
 - [ ] SP-0203 — NOT_STARTED — 建立导航与空白页面骨架
 - [ ] SP-0204 — NOT_STARTED — 定义 Domain 基础模型
@@ -122,6 +123,7 @@
 | 2026-12-11 | SP-0105 | JSON 采用 kotlinx.serialization；`format_version` 必须用 snake_case 与 `@SerialName`；未知字段默认丢弃，需手动保留；正式 schema 待 SP-0401 冻结 | 依据规范与实测 |
 | 2026-12-11 | SP-0106 | Room 2.8.5 + KSP 2.3.15 + DataStore 1.3.0 可用；正式实现需开启 Room schema 导出与迁移策略 | 依据实测 |
 | 2026-12-11 | P01 | 技术路线冻结：Compose 外壳 + EditText 正文、SAF 文件访问、kotlinx.serialization 元数据、Room + DataStore 辅助数据；详见 `docs/TECHNICAL_DECISIONS.md` | 未决事项待用户确认 |
+| 2026-12-11 | SP-0201 | 单模块分包：`presentation/`（主题、原型）、`data/`（db、prefs）、`core/domain` 纯 JVM；Application 层尚未建立，正式功能前必须引入 | 依据架构文档 |
 
 ## 会话交接记录
 
@@ -188,3 +190,11 @@
 - 验证证据：P01 各任务证据记录齐备，见 `docs/development/evidence/`。
 - 尚未解决：未决事项列表（浅色主题、minSdk、排版参数、格式字段、备份策略、Markdown 地位、桌面路线、内存策略）。
 - 下一步最小动作：执行 SP-0201「建立基础包结构与模块边界」。
+
+### 2026-12-11 · SP-0201 完成
+- 当前任务与状态：SP-0201 DONE，下一任务 SP-0202（建立主题、排版与基础组件）。
+- 已完成修改：原型页与主题移入 `presentation/`，更新包名与 import；新增 `docs/ARCHITECTURE.md`。
+- 实际运行命令：`./gradlew :core:domain:test :androidApp:assembleDebug`（BUILD SUCCESSFUL）；`grep -rn "android\." core/domain/src/main` 无结果。
+- 验证证据：编译通过；领域层无 Android 引用。
+- 尚未解决：Application 层未建立；正式功能前补齐。
+- 下一步最小动作：执行 SP-0202「建立主题、排版与基础组件」。

@@ -1,0 +1,73 @@
+# 架构与包结构
+
+> 对应任务：SP-0201 建立基础包结构与模块边界。
+> 当前阶段：P02 初期，只有一个 Android 模块与一个纯 JVM 领域模块，未拆分更多 Gradle 模块。
+
+## 1. 分层与依赖方向
+
+```
+Presentation  →  Application  →  Domain
+                     ↑
+                    Data（实现 Application/Domain 定义的接口）
+```
+
+规则：
+
+- **Domain** 不依赖 Android、Compose、Data 或任何平台 API。
+- **Application** 编排用例，只依赖 Domain 与接口；不直接持有 Android UI。
+- **Data** 实现文件、数据库、备份等存储；通过接口向上暴露，不反向依赖 UI。
+- **Presentation**（Compose 页面、Activity、编辑器适配）只调用 Application/Data 的接口，不解析项目文件格式、不实现备份策略。
+
+当前处于 P02 初期，Application 层尚未建立，原型页面暂时直接调用 Data 层。这是过渡状态，正式功能（作品库、编辑器、保存）实现前必须先引入 Application 层，不允许 UI 直接写文件或操作数据库。
+
+## 2. 当前包结构
+
+```
+core/domain/                        纯 JVM 模块（无 Android 依赖）
+└── com.stillpage.core.domain
+    ├── ChapterId.kt                稳定章节 ID 值对象
+    ├── ProjectMetadata.kt          元数据模型（format_version 等）
+    └── ProjectMetadataCodec.kt     JSON 编解码 + 未知字段保留
+
+androidApp/                         Android 模块
+└── com.stillpage.app
+    ├── MainActivity.kt             入口 Activity，仅承载原型页面切换
+    ├── presentation/
+    │   ├── theme/StillpageTheme.kt         深色主题
+    │   └── prototype/                      技术验证原型页（非正式功能）
+    │       ├── ProseTextFieldPrototype.kt  EditText 输入与长文本性能
+    │       ├── SafPrototype.kt             SAF 目录与持久权限
+    │       └── StoragePrototype.kt         Room / DataStore 验证
+    └── data/
+        ├── db/                      Room：章节索引、数据库单例
+        └── prefs/                   DataStore：界面偏好
+```
+
+## 3. 各层职责
+
+| 层 | 当前内容 | 后续规划 |
+|---|---|---|
+| Domain | 稳定 ID、元数据模型与编解码 | 作品/卷/章节实体、排序与编号规则、写作会话 |
+| Application | 暂无 | 项目创建/打开、章节管理、保存协调、备份恢复 |
+| Data | Room 索引、DataStore 偏好、SAF 原型 | TXT/Markdown 仓库、SAF 文件访问适配、备份存储 |
+| Presentation | Compose 主题、原型页 | 作品库、编辑器、目录、设置 |
+
+## 4. 依赖检查方式
+
+- 编译命令：`./gradlew :androidApp:assembleDebug`
+- 领域层不得出现 Android 引用：`grep -rn "android\." core/domain/src/main` 应无结果。
+- 编译通过即说明模块依赖方向未被破坏（`core:domain` 未依赖 `androidApp`）。
+
+## 5. 原型代码说明
+
+`presentation/prototype/` 下的三个页面是 P01 技术验证的产物，不是产品功能：
+
+- 它们不保存用户正文，不接入项目格式。
+- 正式功能开发时，这些页面可以被替换或删除，不应被产品代码引用。
+- 原型页面直接调用 Data 层属于验证便利，正式实现必须经过 Application 层。
+
+## 6. 不做过早抽象
+
+- 暂不拆分 `core:application`、`data:file` 等额外 Gradle 模块，保持单模块分包。
+- 只有当真实需求（跨平台共享、构建时间、依赖冲突）出现时才拆模块。
+- 不为「架构漂亮」增加空接口、空类或未使用的抽象。

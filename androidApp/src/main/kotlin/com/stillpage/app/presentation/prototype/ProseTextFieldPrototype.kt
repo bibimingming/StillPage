@@ -1,4 +1,4 @@
-package com.stillpage.app.editor
+package com.stillpage.app.presentation.prototype
 
 import android.text.InputType
 import android.util.TypedValue
