@@ -1,0 +1,74 @@
+# AGENTS.md
+
+本文件是静页（Stillpage）仓库的协作约定，供人与 AI 助手共同遵守。
+完整产品与工程规范见 [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md)。
+开发行为规范见 [.dsh/skills/SKILL.md](.dsh/skills/SKILL.md)。
+
+## 产品定位（摘要）
+
+静页是一款本地优先、专注长篇小说创作的写作工具。
+
+- 用户正文归用户所有，以普通 UTF-8 TXT / Markdown 文件为主要持久化载体。
+- 核心写作功能离线可用，不依赖账号、云服务或联网激活。
+- 深色、极简、低干扰；正文始终是界面中心，目录与管理工具按需呼出。
+- 不加入 AI 续写、账号、会员、广告、社区、社交、复杂世界观数据库等功能。
+
+## 不可违反的底线
+
+1. 不得把正文仅存入数据库；数据库只能保存索引、统计和缓存。
+2. 不得吞掉保存错误，也不得在写入未成功时提示保存成功。
+3. 不得静默覆盖外部修改；必须进入冲突保护流程。
+4. 项目、卷、章节必须有稳定且唯一的 ID，不得由标题或文件名推导。
+5. 项目格式必须有 `format_version`；格式变更需迁移、备份与回滚方案。
+6. 自动备份与手动快照是两种功能，不能互相替代。
+7. 恢复前先保护当前版本，校验失败不得恢复。
+8. 应用卸载不得删除用户小说库。
+9. 编辑器行为优先于视觉效果：中文输入、光标、选区、撤销重做、长文本性能必须实测。
+10. 不得用空实现、硬编码假数据或 TODO 冒充已完成功能。
+
+## 分层边界
+
+- `core/domain`：纯 Kotlin，不依赖 Android SDK 或 Compose。
+- 后续 `core/application`、`data/*`：通过接口访问文件与数据库。
+- `androidApp`：Compose 外壳、原生 `EditText` 编辑器适配、SAF 文件访问。
+- 文件读写与数据库操作必须异步执行，不得阻塞主线程。
+- 避免巨型 ViewModel、巨型 Compose 页面和无关抽象。
+
+## 开发流程
+
+1. 先读规范相关章节和现有代码，再提出计划。
+2. 一次只做一个小任务，并给出验收标准。
+3. 修改前列出将改动的文件；修改后列出真实改动。
+4. 运行真实存在的 Gradle 任务与测试，未运行就明确写"未运行"。
+5. 汇报区分"已实现 / 已编译 / 已测试 / 已在真机验证"。
+6. 不经授权不提交 Git，不执行 `reset --hard`、`clean -fd`、强制推送。
+
+## 本地环境（本机）
+
+- JDK：`~/.jdks/jdk-17.0.21+9`
+- Android SDK：`~/Android/Sdk`（通过 `local.properties` 指定，不入库）
+- 构建工具：AGP 8.13.2、Gradle 8.14、Kotlin 2.3.21（见 `gradle/libs.versions.toml`）
+- 代理：本机经 `127.0.0.1:7890` 访问外网。代理与超时配置位于
+  `~/.gradle/gradle.properties`（不在仓库内）；关闭代理时需删除其中的
+  `systemProp.*proxy*` 配置。
+- 仓库：`settings.gradle.kts` 优先使用阿里云镜像，并保留 google / mavenCentral 回退。
+
+命令行构建前需要 JDK 在 PATH 中：
+
+```bash
+export JAVA_HOME="$HOME/.jdks/jdk-17.0.21+9"
+export PATH="$JAVA_HOME/bin:$PATH"
+```
+
+## 常用命令
+
+```bash
+./gradlew :core:domain:test      # 领域层单元测试
+./gradlew :androidApp:assembleDebug   # 构建 Debug APK
+./gradlew projects               # 查看模块
+```
+
+## 当前阶段
+
+阶段 0（产品与技术冻结）向阶段 1 过渡：工程骨架与领域基础刚刚建立，
+尚无作品库、编辑器、保存、备份、统计等产品功能。
