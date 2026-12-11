@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P02 已完成；下一阶段 P03
-- 当前任务：SP-0301 — 设计作品库索引模型
-- 最近完成任务：SP-0401（2026-12-11）
+- 当前任务：SP-0302 — 实现小说总目录选择与记忆
+- 最近完成任务：SP-0301（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -59,8 +59,9 @@
 - [x] SP-0401 — DONE — 冻结项目文件格式 v1
   - 证据：`docs/DATA_FORMAT_SPEC.md` 定义目录结构、library/project schema、章节文件命名、备份结构、format_version 与迁移规则、未知字段策略；`docs/format-example/` 提供完整示例项目；模型与编解码升级到 v1 并保留嵌套未知字段；21 个领域测试通过。
 
-### P03 · 作品库与小说项目生命周期
-- [ ] SP-0301 — NOT_STARTED — 设计作品库索引模型
+### P03 · 作品库与小说项目生命周期（进行中）
+- [x] SP-0301 — DONE — 设计作品库索引模型
+  - 证据：`Library`/`LibraryEntry`/`LibraryRebuilder`/`LibraryMapper`；按 project_id 定位与重建（去重、保留打开时间）；7 个用例通过（领域层共 28 个测试）；职责划分见 `docs/ARCHITECTURE.md` 第 7 节。
 - [ ] SP-0302 — NOT_STARTED — 实现小说总目录选择与记忆
 - [ ] SP-0303 — NOT_STARTED — 实现作品库列表读取
 - [ ] SP-0304 — NOT_STARTED — 实现创建小说项目
@@ -134,6 +135,7 @@
 | 2026-12-11 | SP-0204 | 领域模型采用稳定 UUID 值对象与明确排序字段；无卷章节暂排最前、Chapter.file 暂可空，均标注待确认；验收补测重复章节 ID | 用户已验收通过 |
 | 2026-12-11 | SP-0205 | 测试基线：命令必须来自真实 Gradle task；androidApp 暂无自动化测试，connectedDebugAndroidTest 未执行；不搭建 CI | 用户已验收通过 |
 | 2026-12-11 | SP-0401 | 格式 v1 冻结：章节文件用稳定 ID 命名、无卷章节 volume_id=null 且排最前、library.json 仅为可重建缓存、快照首发项目级、时间字段 ISO8601 UTC、snake_case、未知字段按树合并保留（含嵌套） | 用户已确认 |
+| 2026-12-11 | SP-0301 | 作品标题不进入 library.json（避免双重事实来源），列表显示时读 project.json；重复 project_id 重建时保留第一条 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -248,3 +250,11 @@
 - 验证证据：21 个领域测试；示例项目目录；`docs/DATA_FORMAT_SPEC.md`。
 - 尚未解决：Project 领域模型与 ProjectMetadata 序列化模型尚未映射（P04 实现 Repository 时必须补）；章节文件存在性校验未实现；批量迁移未实现（任务明确不做）。
 - 下一步最小动作：执行 SP-0301「设计作品库索引模型」。
+
+### 2026-12-11 · SP-0301 完成
+- 当前任务与状态：SP-0301 DONE，下一任务 SP-0302（实现小说总目录选择与记忆）。
+- 已完成修改：新增 `Library.kt`（索引模型、重建、DTO 映射）；新增 `LibraryTest`（7 个用例）；`docs/ARCHITECTURE.md` 补充第 7 节索引职责。
+- 实际运行命令：`./gradlew :core:domain:test`（BUILD SUCCESSFUL，28 个测试 0 失败）。
+- 验证证据：目录改名后按 project_id 识别、索引重建保留打开时间、library.json 往返。
+- 尚未解决：扫描目录与 library.json 读写实现（SP-0302/0303）；重复 project_id 冲突未上报。
+- 下一步最小动作：执行 SP-0302「实现小说总目录选择与记忆」。

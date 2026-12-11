@@ -71,3 +71,23 @@ androidApp/                         Android 模块
 - 暂不拆分 `core:application`、`data:file` 等额外 Gradle 模块，保持单模块分包。
 - 只有当真实需求（跨平台共享、构建时间、依赖冲突）出现时才拆模块。
 - 不为「架构漂亮」增加空接口、空类或未使用的抽象。
+
+## 7. 作品库索引的职责划分（SP-0301）
+
+避免同一事实出现多个来源，明确三者的职责：
+
+| 数据 | 位置 | 职责 | 是否权威 |
+|---|---|---|---|
+| 项目结构 | 各项目目录的 `project.json` | 项目/卷/章节 ID、标题、文件相对路径、排序 | **是** |
+| 库索引 | 库根 `library.json` | `project_id`、目录名、最近打开时间 | 否，可重建缓存 |
+| 运行时索引 | Room（`stillpage-index.db`） | 章节索引、统计与搜索缓存 | 否，可重建 |
+
+规则：
+
+1. **项目定位以 `project_id` 为准**：目录名只用于找到文件，改名后仍通过 `project.json` 的 `project_id` 识别。
+2. **标题、字数不进入 `library.json`**：显示时读取 `project.json`，避免缓存与项目文件不一致。
+3. **索引丢失可重建**：扫描库根下含 `project.json` 的目录，读取 `project_id` 与目录名重建；重建时按 `project_id` 保留上次的最近打开时间。
+4. **重复 `project_id`**：重建时只保留第一条扫描结果，并记录异常，不因重复目录导致索引失败。
+5. **删除或损坏 `library.json` / Room** 不应导致作品不可访问。
+
+对应实现：`core/domain/Library.kt`（`Library`、`LibraryEntry`、`LibraryRebuilder`、`LibraryMapper`）。
