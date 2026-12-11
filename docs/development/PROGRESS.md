@@ -34,7 +34,7 @@
   - 证据：Compose BOM 2025.12.01（ui 1.10.0 + material3 1.4.0）与 activity-compose 1.10.1 接入；`assembleDebug` BUILD SUCCESSFUL；真机 HONOR RMO-AN00 冷启动 1091 ms、无崩溃；系统深色与浅色模式下均保持深色；字体缩放 1.3× / 0.85× 布局稳定；Token 初稿见 `docs/design/TOKENS.md`。
 - [x] SP-0102 — DONE — 验证 EditText 中文输入与 IME
   - 证据：Compose `AndroidView` 内嵌原生 EditText 原型；真机 HONOR RMO-AN00 / Android 13 / 搜狗输入法验证拼音组合输入、候选显示、中英文切换、大小写、光标、复制粘贴、删除均正常；记录见 `docs/development/evidence/SP-0102-验证记录.md`。未验证：选区拖动、撤销重做、切后台、百度输入法。
-- [ ] SP-0103 — NOT_STARTED — 验证长文本编辑性能
+- [ ] SP-0103 — REVIEW — 验证长文本编辑性能
 - [ ] SP-0104 — NOT_STARTED — 验证 SAF 目录选择与持久权限
 - [ ] SP-0105 — NOT_STARTED — 验证项目元数据序列化
 - [ ] SP-0106 — NOT_STARTED — 验证 Room 与 DataStore 基础接入
