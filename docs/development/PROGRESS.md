@@ -1,0 +1,117 @@
+# 静页开发进度跟踪
+
+> 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
+
+## 当前焦点
+- 当前阶段：P00 已完成；下一阶段 P01
+- 当前任务：SP-0101 — 验证 Compose 基础页面与主题
+- 最近完成任务：SP-0001、SP-0002、SP-0003、SP-0004（2026-12-11）
+- 阻塞事项：无
+- 最近更新：2026-12-11
+
+## 状态定义
+- `NOT_STARTED`：未开始
+- `IN_PROGRESS`：进行中
+- `BLOCKED`：被依赖/决策/环境阻塞
+- `REVIEW`：实现完成，等待审查/验收
+- `DONE`：证据齐全且验收通过
+- `DEFERRED`：用户明确延期
+
+## 任务状态
+
+### P00 · 项目接入与基线勘察（已完成）
+- [x] SP-0001 — DONE — 建立仓库与目录基线
+  - 证据：Git 仓库已建立（首个提交 `6601157`）；`.gitignore` 覆盖 `.gradle/`、`build/`、`local.properties`、`research/`、`.kotlin/`；`git ls-files` 无密钥、签名或小说数据；README 与目录说明见根 `README.md`。
+- [x] SP-0002 — DONE — 接入 DeepSeek Harness 与 Skill
+  - 证据：`.dsh/skills/SKILL.md` 已安装并在本会话通过 skill 工具加载；`AGENTS.md` 作为工作区指令注入；加载方式与复述记录见 `docs/development/HARNESS_SETUP.md`。
+- [x] SP-0003 — DONE — 建立 AGENTS.md 项目规则
+  - 证据：`AGENTS.md` 含产品定位、10 条数据安全红线、分层边界、开发流程、Git 约束、规则来源与更新策略；与 `SKILL.md` 为摘要引用关系，未复制出冲突规则。
+- [x] SP-0004 — DONE — 建立 Android 空工程并记录工具链
+  - 证据：Gradle 8.14 / AGP 8.13.2 / Kotlin 2.3.21 / compileSdk 36；`./gradlew :core:domain:test` 5 个测试 0 失败；`assembleDebug` 产出 853 KB APK；真机 HONOR RMO-AN00（Android 13）安装成功、冷启动 416 ms、无崩溃日志；版本记录见 `docs/TOOLCHAIN.md`。
+
+### P01 · 关键技术预研与风险验证
+- [ ] SP-0101 — NOT_STARTED — 验证 Compose 基础页面与主题
+- [ ] SP-0102 — NOT_STARTED — 验证 EditText 中文输入与 IME
+- [ ] SP-0103 — NOT_STARTED — 验证长文本编辑性能
+- [ ] SP-0104 — NOT_STARTED — 验证 SAF 目录选择与持久权限
+- [ ] SP-0105 — NOT_STARTED — 验证项目元数据序列化
+- [ ] SP-0106 — NOT_STARTED — 验证 Room 与 DataStore 基础接入
+- [ ] SP-0107 — NOT_STARTED — 完成技术预研结论与路线冻结
+
+### P02 · 应用骨架与领域基础
+- [ ] SP-0201 — NOT_STARTED — 建立基础包结构与模块边界
+- [ ] SP-0202 — NOT_STARTED — 建立主题、排版与基础组件
+- [ ] SP-0203 — NOT_STARTED — 建立导航与空白页面骨架
+- [ ] SP-0204 — NOT_STARTED — 定义 Domain 基础模型
+- [ ] SP-0205 — NOT_STARTED — 建立测试基线与 CI 可执行命令
+- [ ] SP-0401 — NOT_STARTED — 冻结项目文件格式 v1
+
+### P03 · 作品库与小说项目生命周期
+- [ ] SP-0301 — NOT_STARTED — 设计作品库索引模型
+- [ ] SP-0302 — NOT_STARTED — 实现小说总目录选择与记忆
+- [ ] SP-0303 — NOT_STARTED — 实现作品库列表读取
+- [ ] SP-0304 — NOT_STARTED — 实现创建小说项目
+- [ ] SP-0305 — NOT_STARTED — 实现打开与最近作品状态
+- [ ] SP-0306 — NOT_STARTED — 实现重命名与安全删除项目
+
+### P04 · 项目文件格式与文件访问
+- [ ] SP-0402 — NOT_STARTED — 实现 Project Metadata Repository
+- [ ] SP-0403 — NOT_STARTED — 实现平台文件访问抽象与 SAF Adapter
+- [ ] SP-0404 — NOT_STARTED — 实现章节正文 TXT/Markdown 仓库
+- [ ] SP-0405 — NOT_STARTED — 实现项目结构校验与缺失文件诊断
+
+### P05 · 正文编辑器
+- [ ] SP-0501 — NOT_STARTED — 建立 EditorScreen 与 EditText 容器
+- [ ] SP-0502 — NOT_STARTED — 建立编辑状态与单向数据流
+- [ ] SP-0503 — NOT_STARTED — 实现编辑器排版设置
+- [ ] SP-0504 — NOT_STARTED — 实现章节光标与滚动位置记忆
+- [ ] SP-0505 — NOT_STARTED — 实现编辑器基础快捷交互
+
+### P06 · 保存、恢复与版本保护
+- [ ] SP-0601 — NOT_STARTED — 实现单文档串行保存协调器
+- [ ] SP-0602 — NOT_STARTED — 实现安全写入与失败恢复
+- [ ] SP-0603 — NOT_STARTED — 实现自动保存触发策略
+- [ ] SP-0604 — NOT_STARTED — 实现自动备份保留策略
+- [ ] SP-0605 — NOT_STARTED — 实现手动快照及备注
+- [ ] SP-0606 — NOT_STARTED — 实现快照恢复与恢复前保护
+- [ ] SP-0607 — NOT_STARTED — 实现外部修改检测与冲突保护
+
+### P07 · 卷章管理
+- [ ] SP-0701 — NOT_STARTED — 实现卷与章节 CRUD
+- [ ] SP-0702 — NOT_STARTED — 实现章节排序与跨卷移动
+- [ ] SP-0703 — NOT_STARTED — 实现章节批量选择与批量操作
+- [ ] SP-0704 — NOT_STARTED — 实现自动编号与自定义编号规则
+
+### P08 · 统计与搜索
+- [ ] SP-0801 — NOT_STARTED — 定义并实现统一字数统计规则
+- [ ] SP-0802 — NOT_STARTED — 实现章节/作品字数汇总
+- [ ] SP-0803 — NOT_STARTED — 实现活跃写作会话计时
+- [ ] SP-0804 — NOT_STARTED — 实现单部小说统计页面
+- [ ] SP-0805 — NOT_STARTED — 实现全局统计页面
+- [ ] SP-0806 — NOT_STARTED — 实现全文搜索与结果定位
+
+### P09 · 质量加固、迁移与首发交付
+- [ ] SP-0901 — NOT_STARTED — 实现数据健康检查与诊断报告
+- [ ] SP-0902 — NOT_STARTED — 实现项目导入与导出
+- [ ] SP-0903 — NOT_STARTED — 执行大项目性能测试
+- [ ] SP-0904 — NOT_STARTED — 执行 Android 设备与生命周期验收
+- [ ] SP-0905 — NOT_STARTED — 整理发布配置与隐私权限
+- [ ] SP-0906 — NOT_STARTED — 首发候选版本回归与签收
+
+## 决策与风险日志
+| 日期 | 任务 | 决策/风险 | 负责人确认 |
+|---|---|---|---|
+| 2026-12-11 | P00 | 任务书由仓库根 `Taskbook/` 合并到 `docs/development/`；删除根 `references/` 与任务书内 `references/` 副本；产品架构唯一权威为 `docs/PRODUCT_ARCHITECTURE.md`，Skill 唯一权威为 `.dsh/skills/SKILL.md`；任务文件路径引用已批量修正 | 用户要求整理工作区 |
+| 2026-12-11 | SP-0004 | 未安装模拟器系统镜像，「模拟器可启动应用」以真机 HONOR RMO-AN00 / Android 13 验证替代 | 待用户确认 |
+| 2026-12-11 | SP-0004 | `minSdk 26` 为当前技术假设，不是已确认的产品决策 | 待确认 |
+| 2026-12-11 | 环境 | 构建依赖本机代理 `127.0.0.1:7890` 与阿里云镜像；关闭代理需移除 `~/.gradle/gradle.properties` 中的 proxy 配置 | 无需确认 |
+
+## 会话交接记录
+
+### 2026-12-11 · P00 完成
+- 当前任务与状态：P00 全部完成（SP-0001–SP-0004 均为 DONE），下一任务 SP-0101。
+- 已检查文件：`README.md`、`AGENTS.md`、`docs/PRODUCT_ARCHITECTURE.md`、`.dsh/skills/SKILL.md`、`docs/development/**`、Gradle 配置、`core/domain`、`androidApp`。
+- 已完成修改：任务书合并到 `docs/development/`；删除 3 份重复的产品架构副本与 2 份重复 Skill 副本；批量修正 113 处文档路径引用；新增根 `README.md`、`docs/TOOLCHAIN.md`、`docs/development/HARNESS_SETUP.md`；`AGENTS.md` 补充规则来源与更新策略；`.gitignore` 忽略 `.kotlin/`。
+- 实际运行命令：`./gradlew clean :core:domain:test :androidApp:assembleDebug`（BUILD SUCCESSFUL）、`./gradlew projects`、`git check-ignore`、真机 `adb install` 与冷启动验证。
+- 尚未解决：模拟器验证以真机替代（待用户确认）；`minSdk 26` 待产品确认。
+- 下一步最小动作：执行 SP-0101「验证 Compose 基础页面与主题」。

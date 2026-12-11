@@ -15,7 +15,7 @@ description: Mandatory development, planning, implementation, debugging, testing
 
 开始任何工作前：
 
-1. 阅读本 Skill 和 `references/PRODUCT_ARCHITECTURE.md` 中与任务相关的部分；涉及整体架构或数据格式时阅读全文。
+1. 阅读本 Skill 和 `docs/PRODUCT_ARCHITECTURE.md` 中与任务相关的部分；涉及整体架构或数据格式时阅读全文。
 2. 检查仓库状态、目录结构、`AGENTS.md`（如存在）、README、Gradle 配置、相关源代码和测试。
 3. 确认当前分支和未提交修改。不得覆盖用户已有的未提交工作。
 4. 将需求分为：
@@ -85,7 +85,7 @@ description: Mandatory development, planning, implementation, debugging, testing
 
 ## 4. 项目文件与正文数据规则
 
-当前基线以 `references/PRODUCT_ARCHITECTURE.md` 为准。基本方向：一个统一小说库目录，每部小说一个项目目录；项目元数据与正文分离；章节正文以独立 TXT 或 Markdown 文件保存。
+当前基线以 `docs/PRODUCT_ARCHITECTURE.md` 为准。基本方向：一个统一小说库目录，每部小说一个项目目录；项目元数据与正文分离；章节正文以独立 TXT 或 Markdown 文件保存。
 
 必须遵守：
 
@@ -171,7 +171,7 @@ Android 编辑器至少验证：
 任务开始时，确保模型能访问：
 
 1. 本 Skill。
-2. `references/PRODUCT_ARCHITECTURE.md` 的相关部分。
+2. `docs/PRODUCT_ARCHITECTURE.md` 的相关部分。
 3. 仓库根目录 `AGENTS.md`（若已建立）。
 4. 本次涉及的源代码、接口和测试。
 5. 最近一次任务交接记录/技术决策（若存在）。

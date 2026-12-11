@@ -3,6 +3,16 @@
 本文件是静页（Stillpage）仓库的协作约定，供人与 AI 助手共同遵守。
 完整产品与工程规范见 [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md)。
 开发行为规范见 [.dsh/skills/SKILL.md](.dsh/skills/SKILL.md)。
+分阶段任务书与进度见 [docs/development/PROGRESS.md](docs/development/PROGRESS.md)。
+工具链与构建记录见 [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md)。
+
+## 规则来源与更新策略
+
+1. 产品与数据格式基线：`docs/PRODUCT_ARCHITECTURE.md`（唯一权威副本）。
+2. 开发行为规范：`.dsh/skills/SKILL.md`（Harness 加载）。
+3. 本文件只提炼必须常驻的红线与流程，不复制完整规则，避免出现第二份会分叉的规范。
+4. 三者冲突时以用户最新确认的决策为准，并同步更新相关文件。
+5. 每次规则变更记录到 `docs/development/PROGRESS.md` 的决策日志。
 
 ## 产品定位（摘要）
 
