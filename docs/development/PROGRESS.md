@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P01 进行中
-- 当前任务：SP-0104 — 验证 SAF 目录选择与持久权限
-- 最近完成任务：SP-0103（2026-12-11）
+- 当前任务：SP-0106 — 验证 Room 与 DataStore 基础接入
+- 最近完成任务：SP-0105（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -36,8 +36,10 @@
   - 证据：Compose `AndroidView` 内嵌原生 EditText 原型；真机 HONOR RMO-AN00 / Android 13 / 搜狗输入法验证拼音组合输入、候选显示、中英文切换、大小写、光标、复制粘贴、删除均正常；记录见 `docs/development/evidence/SP-0102-验证记录.md`。未验证：选区拖动、撤销重做、切后台、百度输入法。
 - [x] SP-0103 — DONE — 验证长文本编辑性能
   - 证据：合成文本 10 万/50 万/100 万字符；100 万滚动 0 janky、99th 11 ms；输入帧数据与文本长度无关；用户体感无延迟卡顿；记录见 `docs/development/evidence/SP-0103-性能记录.md`。
-- [ ] SP-0104 — REVIEW — 验证 SAF 目录选择与持久权限
-- [ ] SP-0105 — NOT_STARTED — 验证项目元数据序列化
+- [x] SP-0104 — DONE — 验证 SAF 目录选择与持久权限
+  - 证据：选择目录、持久权限、列目录、写入、读取、重启后列目录与写入均成功；`createDocument` 误传 tree URI 的 bug 已修复；记录见 `docs/development/evidence/SP-0104-SAF验证记录.md`。未验证：权限撤销场景、第三方 DocumentProvider。
+- [x] SP-0105 — DONE — 验证项目元数据序列化
+  - 证据：kotlinx.serialization 1.13.0；5 个序列化用例（往返、未知字段保留、缺字段、非法 JSON、空章节）全部通过；`format_version` 字段名问题与 prettyPrint 问题已修正；记录见 `docs/development/evidence/SP-0105-序列化记录.md`。
 - [ ] SP-0106 — NOT_STARTED — 验证 Room 与 DataStore 基础接入
 - [ ] SP-0107 — NOT_STARTED — 完成技术预研结论与路线冻结
 
@@ -114,6 +116,8 @@
 | 2026-12-11 | SP-0102 | 原生 EditText 在 Compose `AndroidView` 中工作正常，编辑器技术路线继续沿用「Compose 外壳 + EditText 正文」 | 依据真机验证 |
 | 2026-12-11 | SP-0102 | 未验证项：选区拖动、撤销重做、切后台、百度输入法；撤销重做属于编辑器质量门槛，须在后续编辑器任务中补测 | 待后续任务 |
 | 2026-12-11 | SP-0103 | 百万字滚动客观流畅、用户体感输入无卡顿；但未做长时间输入与内存/GC 测量，不宣称支持更大规模或所有设备 | 用户已确认体感 |
+| 2026-12-11 | SP-0104 | SAF 持久权限在进程重启后有效；`createDocument` 必须使用 document URI；权限撤销场景与第三方 provider 未实测 | 用户确认正常 |
+| 2026-12-11 | SP-0105 | JSON 采用 kotlinx.serialization；`format_version` 必须用 snake_case 与 `@SerialName`；未知字段默认丢弃，需手动保留；正式 schema 待 SP-0401 冻结 | 依据规范与实测 |
 
 ## 会话交接记录
 
@@ -148,3 +152,19 @@
 - 验证证据：100 万字符滚动 0 janky、99th 11 ms；输入帧数据与文本长度无关；用户体感无卡顿。
 - 尚未解决：长时间输入、内存/GC、大段粘贴未测量。
 - 下一步最小动作：执行 SP-0104「验证 SAF 目录选择与持久权限」。
+
+### 2026-12-11 · SP-0104 完成
+- 当前任务与状态：SP-0104 DONE，下一任务 SP-0105（验证项目元数据序列化）。
+- 已完成修改：新增 `saf/SafPrototype.kt`；MainActivity 增加原型切换；修复 `createDocument` tree URI bug；新增 SAF 验证记录。
+- 实际运行命令：`./gradlew :androidApp:assembleDebug`；真机选择目录、写入、读取、force-stop 重启后复测。
+- 验证证据：重启后列目录（1 项）与写入均成功；截图 `research/evidence/SP-0104-持久权限验证.png`。
+- 尚未解决：权限撤销场景、第三方 DocumentProvider 未测。
+- 下一步最小动作：执行 SP-0105「验证项目元数据序列化」。
+
+### 2026-12-11 · SP-0105 完成
+- 当前任务与状态：SP-0105 DONE，下一任务 SP-0106（验证 Room 与 DataStore 基础接入）。
+- 已完成修改：`core/domain` 增加 kotlinx.serialization 插件与依赖；新增 `ProjectMetadata`、`ProjectMetadataCodec`、`ProjectMetadataCodecTest`。
+- 实际运行命令：`./gradlew :core:domain:test`（BUILD SUCCESSFUL，10 个测试 0 失败）。
+- 验证证据：往返、未知字段保留、缺字段、非法 JSON、空章节五类用例通过。
+- 尚未解决：正式 schema 字段名与默认值待 SP-0401 冻结；未知字段与已知字段冲突规则待定。
+- 下一步最小动作：执行 SP-0106「验证 Room 与 DataStore 基础接入」。
