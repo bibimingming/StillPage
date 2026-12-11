@@ -3,9 +3,9 @@
 > 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
 
 ## 当前焦点
-- 当前阶段：P01 进行中
-- 当前任务：SP-0107 — 完成技术预研结论与路线冻结
-- 最近完成任务：SP-0106（2026-12-11）
+- 当前阶段：P01 已完成；下一阶段 P02
+- 当前任务：SP-0201 — 建立基础包结构与模块边界
+- 最近完成任务：SP-0107（2026-12-11）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -29,7 +29,7 @@
 - [x] SP-0004 — DONE — 建立 Android 空工程并记录工具链
   - 证据：Gradle 8.14 / AGP 8.13.2 / Kotlin 2.3.21 / compileSdk 36；`./gradlew :core:domain:test` 5 个测试 0 失败；`assembleDebug` 产出 853 KB APK；真机 HONOR RMO-AN00（Android 13）安装成功、冷启动 416 ms、无崩溃日志；版本记录见 `docs/TOOLCHAIN.md`。
 
-### P01 · 关键技术预研与风险验证（进行中）
+### P01 · 关键技术预研与风险验证（已完成）
 - [x] SP-0101 — DONE — 验证 Compose 基础页面与主题
   - 证据：Compose BOM 2025.12.01（ui 1.10.0 + material3 1.4.0）与 activity-compose 1.10.1 接入；`assembleDebug` BUILD SUCCESSFUL；真机 HONOR RMO-AN00 冷启动 1091 ms、无崩溃；系统深色与浅色模式下均保持深色；字体缩放 1.3× / 0.85× 布局稳定；Token 初稿见 `docs/design/TOKENS.md`。
 - [x] SP-0102 — DONE — 验证 EditText 中文输入与 IME
@@ -42,7 +42,8 @@
   - 证据：kotlinx.serialization 1.13.0；5 个序列化用例（往返、未知字段保留、缺字段、非法 JSON、空章节）全部通过；`format_version` 字段名问题与 prettyPrint 问题已修正；记录见 `docs/development/evidence/SP-0105-序列化记录.md`。
 - [x] SP-0106 — DONE — 验证 Room 与 DataStore 基础接入
   - 证据：Room 2.8.5 + KSP 2.3.15 + DataStore 1.3.0 编译通过；真机验证 Room 写入读取、重启后 count=2、DataStore last=chapter-42；记录见 `docs/development/evidence/SP-0106-存储记录.md`。
-- [ ] SP-0107 — NOT_STARTED — 完成技术预研结论与路线冻结
+- [x] SP-0107 — DONE — 完成技术预研结论与路线冻结
+  - 证据：`docs/TECHNICAL_DECISIONS.md` 汇总 6 项 Spike 结论、风险清单、被否决方案与未决事项；每项技术选择均有实测依据或明确标注待验证。
 
 ### P02 · 应用骨架与领域基础
 - [ ] SP-0201 — NOT_STARTED — 建立基础包结构与模块边界
@@ -120,6 +121,7 @@
 | 2026-12-11 | SP-0104 | SAF 持久权限在进程重启后有效；`createDocument` 必须使用 document URI；权限撤销场景与第三方 provider 未实测 | 用户确认正常 |
 | 2026-12-11 | SP-0105 | JSON 采用 kotlinx.serialization；`format_version` 必须用 snake_case 与 `@SerialName`；未知字段默认丢弃，需手动保留；正式 schema 待 SP-0401 冻结 | 依据规范与实测 |
 | 2026-12-11 | SP-0106 | Room 2.8.5 + KSP 2.3.15 + DataStore 1.3.0 可用；正式实现需开启 Room schema 导出与迁移策略 | 依据实测 |
+| 2026-12-11 | P01 | 技术路线冻结：Compose 外壳 + EditText 正文、SAF 文件访问、kotlinx.serialization 元数据、Room + DataStore 辅助数据；详见 `docs/TECHNICAL_DECISIONS.md` | 未决事项待用户确认 |
 
 ## 会话交接记录
 
@@ -178,3 +180,11 @@
 - 验证证据：`research/evidence/SP-0106-存储验证.png`。
 - 尚未解决：Room schema 导出与迁移、instrumentation 测试、并发与损坏恢复未验证。
 - 下一步最小动作：执行 SP-0107「完成技术预研结论与路线冻结」。
+
+### 2026-12-11 · P01 完成
+- 当前任务与状态：P01 全部完成（SP-0101–SP-0107 均 DONE），下一阶段 P02，首任务 SP-0201。
+- 已完成修改：新增 `docs/TECHNICAL_DECISIONS.md`（技术决策、风险清单、被否决方案、未决事项、证据索引）。
+- 实际运行命令：`./gradlew :core:domain:test`（BUILD SUCCESSFUL）、`./gradlew :androidApp:assembleDebug`（BUILD SUCCESSFUL）。
+- 验证证据：P01 各任务证据记录齐备，见 `docs/development/evidence/`。
+- 尚未解决：未决事项列表（浅色主题、minSdk、排版参数、格式字段、备份策略、Markdown 地位、桌面路线、内存策略）。
+- 下一步最小动作：执行 SP-0201「建立基础包结构与模块边界」。
