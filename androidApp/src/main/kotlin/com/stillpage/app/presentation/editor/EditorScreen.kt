@@ -24,25 +24,40 @@ import androidx.compose.ui.text.style.TextAlign
 import com.stillpage.app.data.library.LibraryRootRepository
 import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.data.library.OpenProjectUseCase
+import com.stillpage.app.data.library.ProjectMetadataRepository
 import com.stillpage.app.presentation.theme.StillpageSpacing
+import com.stillpage.core.domain.ChapterContentRepository
+import com.stillpage.core.domain.ChapterId
+import com.stillpage.core.domain.ChapterTextError
+import com.stillpage.core.domain.ChapterTextResult
 import com.stillpage.core.domain.LibraryProject
+import com.stillpage.core.domain.ProjectFileAccess
 import com.stillpage.core.domain.ProjectId
+import com.stillpage.core.domain.ProjectMetadataError
+import com.stillpage.core.domain.ProjectMetadataResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 打开项目的状态。 */
-private sealed interface EditorOpenState {
-    data object Loading : EditorOpenState
-    data class Opened(val project: LibraryProject) : EditorOpenState
-    data class Failed(val message: String) : EditorOpenState
+/** 编辑页状态（SP-0501）。 */
+private sealed interface EditorScreenState {
+    data object Loading : EditorScreenState
+
+    data class Editing(
+        val project: LibraryProject,
+        val chapterTitle: String,
+        val chapterId: ChapterId,
+        val text: String,
+    ) : EditorScreenState
+
+    data class Failed(val message: String) : EditorScreenState
 }
 
 /**
- * 正文编辑器页面（SP-0203 骨架 / SP-0305 打开项目）。
+ * 正文编辑器页面（SP-0501）。
  *
- * 根据稳定项目 ID 打开作品并显示标题；正文编辑在 P05 实现。
- * 打开失败时显示可诊断原因与返回入口（失效修复路径）。
+ * 打开作品 → 读取第一个章节正文 → 用原生 EditText 显示与编辑。
+ * 不做自动保存（SP-0603）、不保存旋转状态（SP-0502）。
  */
 @Composable
 fun EditorScreen(
@@ -52,40 +67,34 @@ fun EditorScreen(
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
-    var state by remember { mutableStateOf<EditorOpenState>(EditorOpenState.Loading) }
+
+    var state by remember { mutableStateOf<EditorScreenState>(EditorScreenState.Loading) }
     var showChapters by remember { mutableStateOf(false) }
 
     LaunchedEffect(projectId) {
         val id = runCatching { ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
-            state = EditorOpenState.Failed("项目标识非法：$projectId")
+            state = EditorScreenState.Failed("项目标识非法：$projectId")
             return@LaunchedEffect
         }
-
         val access = rootRepository.openFileAccess()
         if (access == null) {
-            state = EditorOpenState.Failed("尚未选择小说库目录，请返回作品库重新选择")
+            state = EditorScreenState.Failed("尚未选择小说库目录，请返回作品库重新选择")
             return@LaunchedEffect
         }
-
-        val result = try {
-            withContext(Dispatchers.IO) { OpenProjectUseCase(LibraryScanner(access)).open(id) }
+        state = try {
+            withContext(Dispatchers.IO) { loadEditorContent(access, id) }
         } catch (error: CancellationException) {
-            // 页面切换导致的取消不是打开失败。
             throw error
         } catch (error: Exception) {
-            Result.failure(error)
+            EditorScreenState.Failed(error.message ?: "打开作品失败")
         }
-        state = result.fold(
-            onSuccess = { project -> EditorOpenState.Opened(project) },
-            onFailure = { error -> EditorOpenState.Failed(error.message ?: "无法打开作品") },
-        )
     }
 
     val title = when (val current = state) {
-        EditorOpenState.Loading -> "正在打开…"
-        is EditorOpenState.Opened -> current.project.title.ifBlank { "未命名作品" }
-        is EditorOpenState.Failed -> "无法打开"
+        EditorScreenState.Loading -> "正在打开…"
+        is EditorScreenState.Editing -> current.project.title.ifBlank { "未命名作品" }
+        is EditorScreenState.Failed -> "无法打开"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -106,7 +115,7 @@ fun EditorScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(
-                    enabled = state is EditorOpenState.Opened,
+                    enabled = state is EditorScreenState.Editing,
                     onClick = { showChapters = true },
                 ) {
                     Text("目录", style = MaterialTheme.typography.bodyMedium)
@@ -116,39 +125,12 @@ fun EditorScreen(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = StillpageSpacing.lg),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth(),
             ) {
                 when (val current = state) {
-                    EditorOpenState.Loading -> Text(
-                        "正在打开作品…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    is EditorOpenState.Failed -> Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(StillpageSpacing.md),
-                    ) {
-                        Text(
-                            current.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            "作品可能被移动或删除；返回作品库重新扫描，或检查小说库目录授权。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    is EditorOpenState.Opened -> Text(
-                        "正文编辑区\n\n编辑器在 P05 实现，这里只验证打开与标题",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    EditorScreenState.Loading -> CenteredHint("正在读取章节…")
+                    is EditorScreenState.Failed -> CenteredError(current.message)
+                    is EditorScreenState.Editing -> EditorHost(initialText = current.text)
                 }
             }
 
@@ -161,6 +143,11 @@ fun EditorScreen(
                 TextButton(onClick = onOpenWorks) {
                     Text("作品管理", style = MaterialTheme.typography.bodyMedium)
                 }
+                Text(
+                    (state as? EditorScreenState.Editing)?.chapterTitle.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -186,6 +173,89 @@ fun EditorScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun loadEditorContent(access: ProjectFileAccess, projectId: ProjectId): EditorScreenState {
+    val project = OpenProjectUseCase(LibraryScanner(access)).open(projectId).getOrElse { error ->
+        return EditorScreenState.Failed(error.message ?: "无法打开作品")
+    }
+
+    val metadata = when (val read = ProjectMetadataRepository(access).read(project.folder)) {
+        is ProjectMetadataResult.Success -> read.metadata
+        is ProjectMetadataResult.Failure -> return EditorScreenState.Failed(
+            describeMetadataError(read.error),
+        )
+    }
+
+    val chapter = metadata.chapters.firstOrNull()
+        ?: return EditorScreenState.Failed("这个作品还没有章节，章节创建将在后续任务实现")
+
+    val chapterId = runCatching { ChapterId.fromPersisted(chapter.id) }.getOrNull()
+        ?: return EditorScreenState.Failed("章节 ID 非法：${chapter.id}")
+
+    val text = when (val read = ChapterContentRepository(access).read(project.folder, chapterId)) {
+        is ChapterTextResult.Success -> read.text
+        is ChapterTextResult.Failure -> return EditorScreenState.Failed(
+            describeChapterError(read.error),
+        )
+    }
+
+    return EditorScreenState.Editing(
+        project = project,
+        chapterTitle = chapter.title,
+        chapterId = chapterId,
+        text = text,
+    )
+}
+
+private fun describeMetadataError(error: ProjectMetadataError): String = when (error) {
+    ProjectMetadataError.Missing -> "项目缺少 project.json"
+    is ProjectMetadataError.Corrupted -> "元数据损坏：${error.message}"
+    is ProjectMetadataError.UnsupportedVersion -> "不支持的格式版本：${error.version}"
+    is ProjectMetadataError.PermissionDenied -> "权限被拒绝：${error.message}"
+    is ProjectMetadataError.WriteFailed -> "写入失败：${error.message}"
+}
+
+private fun describeChapterError(error: ChapterTextError): String = when (error) {
+    is ChapterTextError.NotFound -> "章节正文缺失：${error.path}"
+    is ChapterTextError.EncodingError -> "编码错误：${error.message}"
+    is ChapterTextError.PermissionDenied -> "权限被拒绝：${error.message}"
+    is ChapterTextError.IoError -> "读取失败：${error.message}"
+    is ChapterTextError.WriteFailed -> "写入失败：${error.message}"
+}
+
+@Composable
+private fun CenteredHint(text: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CenteredError(message: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(StillpageSpacing.md),
+        ) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                "返回作品库检查小说库目录与项目结构",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
