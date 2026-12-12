@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P04 进行中
-- 当前任务：SP-0404 — 实现章节正文 TXT/Markdown 仓库
-- 最近完成任务：SP-0403（2026-12-12）
+- 当前任务：SP-0405 — 实现项目结构校验与缺失文件诊断
+- 最近完成任务：SP-0404（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -78,7 +78,8 @@
   - 证据：`ProjectMetadataResult`（5 类错误）、`ProjectMetadataParser`、`ProjectMetadataMapper`（处理两套模型映射的技术债）、`ProjectMetadataRepository`（.bak + 读回校验）；51 个领域测试通过；真机读取与写回验证；记录见 `docs/development/evidence/SP-0402-元数据仓库记录.md`。
 - [x] SP-0403 — DONE — 实现平台文件访问抽象与 SAF Adapter
   - 证据：`ProjectFileAccess` 接口 + `SafProjectFileAccess`；6 个 data 类与 3 个 UI 文件迁移到接口；修复 MIME 导致 `project.json.txt` 的缺陷；删除被取代的 `SafLibraryDocuments`；架构文档第 8 节；真机回归（扫描/创建/重命名/删除/打开/元数据）通过。
-- [ ] SP-0404 — NOT_STARTED — 实现章节正文 TXT/Markdown 仓库
+- [x] SP-0404 — DONE — 实现章节正文 TXT/Markdown 仓库
+  - 证据：`ChapterTextCodec`（UTF-8 无 BOM、严格解码、BOM 去除）、`ChapterContentRepository`（稳定 ID 路径）、`ProjectFileAccess.readBytes`；67 个领域测试通过；真机读取「星海之下 · 第一章 雨夜」成功；记录见 `docs/development/evidence/SP-0404-章节仓库记录.md`。
 - [ ] SP-0405 — NOT_STARTED — 实现项目结构校验与缺失文件诊断
 
 ### P05 · 正文编辑器
@@ -150,6 +151,7 @@
 | 2026-12-12 | SP-0306 | 重命名只改标题不改目录；删除为永久删除（勾选确认）；写回前备份 .bak 并读回校验；「移出作品库」待后续 | 用户已确认 |
 | 2026-12-12 | SP-0402 | Project 不加时间字段（由调用方传入）；本任务暂不重构 ProjectRenamer；两套模型映射已补齐 | 用户已确认 |
 | 2026-12-12 | SP-0403 | 文件访问统一为相对路径接口；SAF 能力保守（move=Unsupported）；Adapter 只提供原语，备份/校验策略留在调用方；MIME 必须与扩展名匹配 | 用户已确认 |
+| 2026-12-12 | SP-0404 | 章节正文 UTF-8 无 BOM；BOM 读取时去除；非法编码报错不转换（GBK 留导入任务）；章节扩展名首发固定 .txt；ChapterContentRepository 放 domain（纯 JVM） | 用户已确认 |
 
 ## 会话交接记录
 
@@ -330,3 +332,11 @@
 - 验证证据：`research/evidence/SP-0403-*.png`；`docs/development/evidence/SP-0403-文件访问抽象记录.md`。
 - 尚未解决：权限撤销、move 能力、第三方 provider、写入中断未验证。
 - 下一步最小动作：执行 SP-0404「实现章节正文 TXT/Markdown 仓库」。
+
+### 2026-12-12 · SP-0404 完成
+- 当前任务与状态：SP-0404 DONE，下一任务 SP-0405（实现项目结构校验与缺失文件诊断）。
+- 已完成修改：新增 `ChapterTextCodec`、`ChapterTextResult`、`ChapterContentRepository`（domain）与 `ChapterPrototype`；`ProjectFileAccess` 增加 `readBytes` 并同步 Fake/SAF 实现。
+- 实际运行命令：`./gradlew :core:domain:test`（67 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机读取章节成功。
+- 验证证据：`research/evidence/SP-0404-章节读取.png`。
+- 尚未解决：BOM/非法编码真机路径、写入章节真机验证、大章节性能未测。
+- 下一步最小动作：执行 SP-0405「实现项目结构校验与缺失文件诊断」。

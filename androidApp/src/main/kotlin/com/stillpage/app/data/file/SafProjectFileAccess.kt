@@ -69,6 +69,25 @@ class SafProjectFileAccess(
         }
     }
 
+    override fun readBytes(path: String): FileAccessResult<ByteArray> {
+        val documentId = resolve(path)
+            ?: return FileAccessResult.Failure(FileAccessError.NotFound(path))
+        return try {
+            val bytes = resolver.openInputStream(documentUri(documentId))?.use { input ->
+                input.readBytes()
+            } ?: return FileAccessResult.Failure(FileAccessError.NotFound(path))
+            FileAccessResult.Success(bytes)
+        } catch (error: SecurityException) {
+            FileAccessResult.Failure(
+                FileAccessError.PermissionDenied(error.message ?: "无读取权限"),
+            )
+        } catch (error: Exception) {
+            FileAccessResult.Failure(
+                FileAccessError.IoError(error.message ?: "读取失败"),
+            )
+        }
+    }
+
     override fun writeText(path: String, content: String): FileAccessResult<Unit> {
         val parentPath = path.substringBeforeLast('/', missingDelimiterValue = "")
         val name = path.substringAfterLast('/')

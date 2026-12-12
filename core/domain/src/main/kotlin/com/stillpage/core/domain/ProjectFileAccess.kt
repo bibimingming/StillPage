@@ -48,6 +48,9 @@ interface ProjectFileAccess {
 
     fun readText(path: String): FileAccessResult<String>
 
+    /** 按字节读取，供需要检测编码/BOM 的调用方使用（SP-0404）。 */
+    fun readBytes(path: String): FileAccessResult<ByteArray>
+
     /** 覆盖写文本；文件不存在时创建。 */
     fun writeText(path: String, content: String): FileAccessResult<Unit>
 

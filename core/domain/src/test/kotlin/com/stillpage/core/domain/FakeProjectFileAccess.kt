@@ -57,6 +57,12 @@ class FakeProjectFileAccess(
         return FileAccessResult.Success(content)
     }
 
+    override fun readBytes(path: String): FileAccessResult<ByteArray> {
+        val content = files[path]
+            ?: return FileAccessResult.Failure(FileAccessError.NotFound(path))
+        return FileAccessResult.Success(content.toByteArray(Charsets.UTF_8))
+    }
+
     override fun writeText(path: String, content: String): FileAccessResult<Unit> {
         val parent = path.substringBeforeLast('/', missingDelimiterValue = "")
         if (parent.isNotEmpty() && !exists(parent)) {
