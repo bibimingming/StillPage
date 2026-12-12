@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +56,8 @@ import com.stillpage.core.domain.SaveResult
 import com.stillpage.core.domain.SnapshotInfo
 import com.stillpage.core.domain.SnapshotRepository
 import com.stillpage.core.domain.SnapshotResult
+import com.stillpage.core.domain.RestoreResult
+import com.stillpage.core.domain.RestoreUseCase
 import com.stillpage.core.domain.reduceEditorState
 import com.stillpage.core.domain.LibraryProject
 import com.stillpage.core.domain.ProjectFileAccess
@@ -110,6 +113,9 @@ fun EditorScreen(
     var snapshotNote by remember { mutableStateOf("") }
     var snapshotCreating by remember { mutableStateOf(false) }
     var snapshotError by remember { mutableStateOf<String?>(null) }
+    var restoreTarget by remember { mutableStateOf<SnapshotInfo?>(null) }
+    var restoring by remember { mutableStateOf(false) }
+    var restoreMessage by remember { mutableStateOf<String?>(null) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -174,6 +180,29 @@ fun EditorScreen(
                 loadSnapshots()
             }
             is SnapshotResult.Failed -> snapshotError = result.message
+        }
+    }
+
+    suspend fun restoreSnapshot(snapshot: SnapshotInfo) {
+        val access = rootRepository.openFileAccess()
+        val folder = projectFolder
+        if (access == null || folder == null) {
+            restoreMessage = "尚未打开作品"
+            return
+        }
+        restoring = true
+        restoreMessage = null
+        val result = withContext(Dispatchers.IO) {
+            RestoreUseCase(access, SnapshotRepository(access)).restore(folder, snapshot.path)
+        }
+        restoring = false
+        when (result) {
+            is RestoreResult.Restored -> {
+                restoreTarget = null
+                restoreMessage = "恢复成功，请返回作品库后重新打开作品查看"
+                loadSnapshots()
+            }
+            is RestoreResult.Failed -> restoreMessage = result.message
         }
     }
 
@@ -383,19 +412,31 @@ fun EditorScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(StillpageSpacing.xs)) {
                             snapshots.forEach { snapshot ->
-                                Text(
-                                    text = buildString {
-                                        append(if (snapshot.corrupted) "⚠ 损坏 · " else "")
-                                        append(snapshot.createdAt?.toString() ?: "未知时间")
-                                        if (snapshot.note.isNotBlank()) append(" · ${snapshot.note}")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (snapshot.corrupted) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = buildString {
+                                            append(if (snapshot.corrupted) "⚠ 损坏 · " else "")
+                                            append(snapshot.createdAt?.toString() ?: "未知时间")
+                                            if (snapshot.note.isNotBlank()) append(" · ${snapshot.note}")
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (snapshot.corrupted) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                    TextButton(
+                                        enabled = !snapshot.corrupted,
+                                        onClick = { restoreTarget = snapshot },
+                                    ) {
+                                        Text("恢复", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
                         }
                     }
@@ -419,8 +460,58 @@ fun EditorScreen(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    restoreMessage?.let { message ->
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
+        }
+
+        restoreTarget?.let { snapshot ->
+            AlertDialog(
+                onDismissRequest = { if (!restoring) restoreTarget = null },
+                title = { Text("恢复快照") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(StillpageSpacing.sm)) {
+                        Text(
+                            "即将用「${snapshot.note.ifBlank { "无备注" }}」覆盖整个作品。",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            "恢复前会自动保存当前版本为保护副本。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        restoreMessage?.let { message ->
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !restoring,
+                        onClick = { scope.launch { restoreSnapshot(snapshot) } },
+                    ) {
+                        Text(
+                            if (restoring) "恢复中…" else "确认恢复",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !restoring, onClick = { restoreTarget = null }) {
+                        Text("取消")
+                    }
+                },
+            )
         }
 
         if (showSettings) {
