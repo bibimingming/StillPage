@@ -71,6 +71,8 @@ import com.stillpage.core.domain.VolumeRef
 import com.stillpage.core.domain.FileFingerprint
 import com.stillpage.core.domain.SaveCoordinator
 import com.stillpage.core.domain.SaveResult
+import com.stillpage.core.domain.SearchHit
+import com.stillpage.core.domain.SearchRepository
 import com.stillpage.core.domain.SnapshotInfo
 import com.stillpage.core.domain.SnapshotRepository
 import com.stillpage.core.domain.SnapshotResult
@@ -115,6 +117,9 @@ fun EditorScreen(
     onBack: () -> Unit,
     onOpenWorks: () -> Unit,
     onOpenStatistics: () -> Unit,
+    chapterIdParam: String? = null,
+    cursorParam: Int? = null,
+    onOpenChapter: (String, Int) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
@@ -158,6 +163,10 @@ fun EditorScreen(
     var batchDeleteConfirm by remember { mutableStateOf(false) }
     var batchMoveConfirm by remember { mutableStateOf(false) }
     var numberingMode by remember { mutableStateOf(NumberingMode.VolumeLocal) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchHits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
     var wordCounts by remember { mutableStateOf<ProjectWordCount?>(null) }
     var todaySeconds by remember { mutableStateOf(0L) }
     val sessionTracker = remember { WritingSessionTracker() }
@@ -273,6 +282,23 @@ fun EditorScreen(
             }
             is RestoreResult.Failed -> restoreMessage = result.message
         }
+    }
+
+    suspend fun runSearch(query: String) {
+        val access = rootRepository.openFileAccess() ?: return
+        val folder = projectFolder ?: return
+        searching = true
+        val hits = withContext(Dispatchers.IO) {
+            val metadata = chaptersMetadata
+                ?: ChapterManager(access).readMetadata(folder)
+            if (metadata == null) {
+                emptyList()
+            } else {
+                SearchRepository(access).search(folder, metadata, query)
+            }
+        }
+        searchHits = hits
+        searching = false
     }
 
     suspend fun loadChapters() {
@@ -415,7 +441,7 @@ fun EditorScreen(
             return@LaunchedEffect
         }
         val loaded = try {
-            withContext(Dispatchers.IO) { loadEditorContent(access, id) }
+            withContext(Dispatchers.IO) { loadEditorContent(access, id, chapterIdParam) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -428,7 +454,11 @@ fun EditorScreen(
                 projectFolder = loaded.project.folder
                 baseline = FileFingerprint.of(loaded.text)
                 loadError = null
-                restorePosition = AppPreferences.getEditorPosition(context, loaded.chapterId.value)
+                restorePosition = if (cursorParam != null) {
+                    EditorPosition(cursor = cursorParam, scrollY = 0)
+                } else {
+                    AppPreferences.getEditorPosition(context, loaded.chapterId.value)
+                }
                 editorState = reduceEditorState(
                     editorState,
                     EditorEvent.ContentLoaded(loaded.chapterId, loaded.text),
@@ -480,6 +510,15 @@ fun EditorScreen(
                             },
                         ) {
                             Text("目录", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        TextButton(
+                            onClick = {
+                                showSearch = true
+                                searchHits = emptyList()
+                                searchQuery = ""
+                            },
+                        ) {
+                            Text("搜索", style = MaterialTheme.typography.bodyMedium)
                         }
                         TextButton(
                             enabled = projectFolder != null,
@@ -767,6 +806,84 @@ fun EditorScreen(
                 },
                 dismissButton = { TextButton(onClick = { deleteVolumeTarget = null }) { Text("取消") } },
             )
+        }
+
+        if (showSearch) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(StillpageSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(StillpageSpacing.xs),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("搜索", style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = { showSearch = false }) {
+                            Text("关闭", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { value ->
+                            searchQuery = value
+                            if (value.isNotBlank()) {
+                                scope.launch { runSearch(value) }
+                            } else {
+                                searchHits = emptyList()
+                            }
+                        },
+                        label = { Text("搜索关键词") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (searching) {
+                        Text(
+                            "搜索中…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (searchQuery.isNotBlank() && searchHits.isEmpty()) {
+                        Text(
+                            "没有找到匹配内容",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    searchHits.forEach { hit ->
+                        TextButton(
+                            onClick = {
+                                showSearch = false
+                                val currentChapterId = editorState.chapterId?.value
+                                if (hit.chapterId == currentChapterId) {
+                                    restorePosition = EditorPosition(cursor = hit.offset, scrollY = 0)
+                                    reloadToken += 1
+                                } else {
+                                    onOpenChapter(hit.chapterId, hit.offset)
+                                }
+                            },
+                        ) {
+                            Column {
+                                Text(
+                                    hit.chapterTitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    hit.context,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (showSnapshots) {
@@ -1270,7 +1387,11 @@ fun EditorScreen(
     }
 }
 
-private fun loadEditorContent(access: ProjectFileAccess, projectId: ProjectId): EditorLoadResult {
+private fun loadEditorContent(
+    access: ProjectFileAccess,
+    projectId: ProjectId,
+    chapterIdParam: String?,
+): EditorLoadResult {
     val project = OpenProjectUseCase(LibraryScanner(access)).open(projectId).getOrElse { error ->
         return EditorLoadResult.Failed(error.message ?: "无法打开作品")
     }
@@ -1282,8 +1403,13 @@ private fun loadEditorContent(access: ProjectFileAccess, projectId: ProjectId): 
         )
     }
 
-    val chapter = metadata.chapters.firstOrNull()
-        ?: return EditorLoadResult.Failed("这个作品还没有章节，章节创建将在后续任务实现")
+    val chapter = if (chapterIdParam != null) {
+        metadata.chapters.firstOrNull { it.id == chapterIdParam }
+            ?: return EditorLoadResult.Failed("未找到指定章节")
+    } else {
+        metadata.chapters.firstOrNull()
+            ?: return EditorLoadResult.Failed("这个作品还没有章节，章节创建将在后续任务实现")
+    }
 
     val chapterId = runCatching { ChapterId.fromPersisted(chapter.id) }.getOrNull()
         ?: return EditorLoadResult.Failed("章节 ID 非法：${chapter.id}")

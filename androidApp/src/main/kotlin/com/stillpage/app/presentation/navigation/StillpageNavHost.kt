@@ -22,7 +22,12 @@ object Routes {
     const val STATISTICS = "statistics"
     const val STATISTICS_ALL = "statistics_all"
 
-    fun editor(projectId: String): String = "$EDITOR/$projectId"
+    fun editor(projectId: String, chapterId: String? = null, cursor: Int? = null): String =
+        if (chapterId == null) {
+            "$EDITOR/$projectId"
+        } else {
+            "$EDITOR/$projectId?chapterId=$chapterId&cursor=${cursor ?: 0}"
+        }
 
     fun statistics(projectId: String): String = "$STATISTICS/$projectId"
 }
@@ -43,15 +48,30 @@ fun StillpageNavHost() {
             )
         }
         composable(
-            route = "${Routes.EDITOR}/{projectId}",
-            arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
+            route = "${Routes.EDITOR}/{projectId}?chapterId={chapterId}&cursor={cursor}",
+            arguments = listOf(
+                navArgument("projectId") { type = NavType.StringType },
+                navArgument("chapterId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("cursor") {
+                    type = NavType.IntType
+                    defaultValue = 0
+                },
+            ),
         ) { entry ->
+            val projectId = entry.arguments?.getString("projectId").orEmpty()
             EditorScreen(
-                projectId = entry.arguments?.getString("projectId").orEmpty(),
+                projectId = projectId,
                 onBack = { navController.popBackStack() },
                 onOpenWorks = { navController.navigate(Routes.WORKS) },
-                onOpenStatistics = {
-                    navController.navigate(Routes.statistics(entry.arguments?.getString("projectId").orEmpty()))
+                onOpenStatistics = { navController.navigate(Routes.statistics(projectId)) },
+                chapterIdParam = entry.arguments?.getString("chapterId"),
+                cursorParam = entry.arguments?.getInt("cursor"),
+                onOpenChapter = { chapterId, cursor ->
+                    navController.navigate(Routes.editor(projectId, chapterId, cursor))
                 },
             )
         }
