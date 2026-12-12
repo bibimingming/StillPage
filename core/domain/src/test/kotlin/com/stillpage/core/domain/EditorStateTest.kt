@@ -2,6 +2,7 @@ package com.stillpage.core.domain
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -123,6 +124,43 @@ class EditorStateTest {
 
         assertEquals("内容49", state.editingText)
         assertEquals(EditorStatus.Dirty, state.status)
+    }
+
+    @Test
+    fun `外部修改检测进入 Conflict 并保留双方版本`() {
+        val dirty = reduceEditorState(loadedState(), EditorEvent.TextChanged("我的修改"))
+
+        val conflict = reduceEditorState(dirty, EditorEvent.ExternalChangeDetected("外部版本"))
+
+        assertEquals(EditorStatus.Conflict, conflict.status)
+        assertEquals("外部版本", conflict.externalText)
+        assertEquals("我的修改", conflict.editingText)
+    }
+
+    @Test
+    fun `Conflict 状态下继续输入仍保持 Conflict`() {
+        val conflict = reduceEditorState(
+            reduceEditorState(loadedState(), EditorEvent.TextChanged("我的修改")),
+            EditorEvent.ExternalChangeDetected("外部版本"),
+        )
+
+        val typed = reduceEditorState(conflict, EditorEvent.TextChanged("我的修改继续"))
+
+        assertEquals(EditorStatus.Conflict, typed.status)
+        assertEquals("外部版本", typed.externalText)
+    }
+
+    @Test
+    fun `保存成功后清除冲突版本`() {
+        val conflict = reduceEditorState(
+            reduceEditorState(loadedState(), EditorEvent.TextChanged("我的修改")),
+            EditorEvent.ExternalChangeDetected("外部版本"),
+        )
+
+        val saved = reduceEditorState(conflict, EditorEvent.SaveSucceeded("我的修改"))
+
+        assertEquals(EditorStatus.Saved, saved.status)
+        assertNull(saved.externalText)
     }
 
     @Test

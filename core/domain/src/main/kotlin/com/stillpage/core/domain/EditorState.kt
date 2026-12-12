@@ -8,6 +8,7 @@ enum class EditorStatus {
     Saving,
     Saved,
     Error,
+    Conflict,
 }
 
 /**
@@ -23,6 +24,7 @@ data class EditorState(
     val editingText: String = "",
     val status: EditorStatus = EditorStatus.Loading,
     val errorMessage: String? = null,
+    val externalText: String? = null,
 ) {
     val isDirty: Boolean get() = editingText != savedText
 }
@@ -34,6 +36,9 @@ sealed interface EditorEvent {
 
     /** 用户在编辑器中输入。 */
     data class TextChanged(val text: String) : EditorEvent
+
+    /** 检测到正文在应用外被修改（SP-0607）。 */
+    data class ExternalChangeDetected(val externalText: String) : EditorEvent
 
     data object SaveStarted : EditorEvent
 
@@ -61,13 +66,24 @@ fun reduceEditorState(state: EditorState, event: EditorEvent): EditorState = whe
                 editingText = event.text,
                 status = EditorStatus.Loaded,
                 errorMessage = null,
+                externalText = null,
             )
         }
     }
 
     is EditorEvent.TextChanged -> state.copy(
         editingText = event.text,
-        status = if (event.text == state.savedText) EditorStatus.Saved else EditorStatus.Dirty,
+        status = when {
+            state.status == EditorStatus.Conflict -> EditorStatus.Conflict
+            event.text == state.savedText -> EditorStatus.Saved
+            else -> EditorStatus.Dirty
+        },
+        errorMessage = null,
+    )
+
+    is EditorEvent.ExternalChangeDetected -> state.copy(
+        status = EditorStatus.Conflict,
+        externalText = event.externalText,
         errorMessage = null,
     )
 
@@ -77,6 +93,7 @@ fun reduceEditorState(state: EditorState, event: EditorEvent): EditorState = whe
         savedText = event.savedText,
         status = if (state.editingText == event.savedText) EditorStatus.Saved else EditorStatus.Dirty,
         errorMessage = null,
+        externalText = null,
     )
 
     is EditorEvent.SaveFailed -> state.copy(

@@ -22,7 +22,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +53,7 @@ import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.EditorState
 import com.stillpage.core.domain.EditorStatus
+import com.stillpage.core.domain.FileFingerprint
 import com.stillpage.core.domain.SaveCoordinator
 import com.stillpage.core.domain.SaveResult
 import com.stillpage.core.domain.SnapshotInfo
@@ -116,6 +119,8 @@ fun EditorScreen(
     var restoreTarget by remember { mutableStateOf<SnapshotInfo?>(null) }
     var restoring by remember { mutableStateOf(false) }
     var restoreMessage by remember { mutableStateOf<String?>(null) }
+    var baseline by remember { mutableStateOf<FileFingerprint?>(null) }
+    var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -131,6 +136,24 @@ fun EditorScreen(
             editorState = reduceEditorState(editorState, EditorEvent.SaveFailed("尚未选择小说库目录"))
             return
         }
+
+        // 冲突检测（SP-0607）：文件被外部修改或删除时暂停覆盖。
+        val currentContent = withContext(Dispatchers.IO) {
+            ChapterContentRepository(access).read(folder, chapterId)
+        }
+        val currentText = when (currentContent) {
+            is ChapterTextResult.Success -> currentContent.text
+            is ChapterTextResult.Failure -> {
+                editorState = reduceEditorState(editorState, EditorEvent.ExternalChangeDetected(""))
+                return
+            }
+        }
+        val knownBaseline = baseline
+        if (knownBaseline != null && FileFingerprint.of(currentText) != knownBaseline) {
+            editorState = reduceEditorState(editorState, EditorEvent.ExternalChangeDetected(currentText))
+            return
+        }
+
         editorState = reduceEditorState(editorState, EditorEvent.SaveStarted)
         val coordinator = SaveCoordinator { _, toSave ->
             withContext(Dispatchers.IO) {
@@ -140,6 +163,7 @@ fun EditorScreen(
         val result = coordinator.save(chapterId, text)
         editorState = when (result) {
             is SaveResult.Saved -> {
+                baseline = FileFingerprint.of(text)
                 reduceEditorState(editorState, EditorEvent.SaveSucceeded(text)).also {
                     // 备份基于刚成功保存的文本；备份失败不影响正文与保存状态（SP-0604）。
                     runCatching {
@@ -206,6 +230,43 @@ fun EditorScreen(
         }
     }
 
+    fun reloadExternal() {
+        val external = editorState.externalText ?: return
+        val chapterId = editorState.chapterId ?: return
+        editorState = EditorState(
+            chapterId = chapterId,
+            savedText = external,
+            editingText = external,
+            status = EditorStatus.Loaded,
+        )
+        baseline = FileFingerprint.of(external)
+        reloadToken += 1
+    }
+
+    fun keepMine() {
+        val text = editorState.editingText
+        val chapterId = editorState.chapterId
+        if (chapterId == null) return
+        scope.launch {
+            val folder = projectFolder ?: return@launch
+            val access = rootRepository.openFileAccess() ?: return@launch
+            editorState = reduceEditorState(editorState, EditorEvent.SaveStarted)
+            val result = withContext(Dispatchers.IO) {
+                ChapterContentRepository(access).write(folder, chapterId, text)
+            }
+            editorState = when (result) {
+                is ChapterTextResult.Success -> {
+                    baseline = FileFingerprint.of(text)
+                    reduceEditorState(editorState, EditorEvent.SaveSucceeded(text))
+                }
+                is ChapterTextResult.Failure -> reduceEditorState(
+                    editorState,
+                    EditorEvent.SaveFailed(describeChapterError(result.error)),
+                )
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         preferences = AppPreferences.getEditorPreferences(context)
         experience = AppPreferences.getEditorExperience(context)
@@ -263,6 +324,7 @@ fun EditorScreen(
                 projectTitle = loaded.project.title
                 chapterTitle = loaded.chapterTitle
                 projectFolder = loaded.project.folder
+                baseline = FileFingerprint.of(loaded.text)
                 loadError = null
                 restorePosition = AppPreferences.getEditorPosition(context, loaded.chapterId.value)
                 editorState = reduceEditorState(
@@ -335,7 +397,8 @@ fun EditorScreen(
                 when {
                     loadError != null -> CenteredError(loadError!!)
                     editorState.status == EditorStatus.Loading -> CenteredHint("正在读取章节…")
-                    else -> EditorHost(
+                    else -> key(reloadToken) {
+                        EditorHost(
                         initialText = editorState.savedText,
                         preferences = preferences,
                         initialPosition = restorePosition,
@@ -345,7 +408,8 @@ fun EditorScreen(
                             autoSave.onTextChanged(scope, text) { pending -> performSave(pending) }
                         },
                         onPositionChanged = { position -> latestPosition = position },
-                    )
+                        )
+                    }
                 }
             }
 
@@ -380,6 +444,29 @@ fun EditorScreen(
                     }
                 }
             }
+        }
+
+        if (editorState.status == EditorStatus.Conflict) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("检测到外部修改") },
+                text = {
+                    Text(
+                        "正文在应用外被修改。请选择保留哪个版本：重新加载外部版本，或保留我的版本（覆盖外部）。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { keepMine() }) {
+                        Text("保留我的版本", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { reloadExternal() }) {
+                        Text("重新加载外部版本")
+                    }
+                },
+            )
         }
 
         if (showSnapshots) {
@@ -597,6 +684,7 @@ private fun statusLabel(status: EditorStatus): String = when (status) {
     EditorStatus.Saving -> "保存中…"
     EditorStatus.Saved -> "已保存"
     EditorStatus.Error -> "保存失败"
+    EditorStatus.Conflict -> "外部修改"
 }
 
 private fun describeMetadataError(error: ProjectMetadataError): String = when (error) {
