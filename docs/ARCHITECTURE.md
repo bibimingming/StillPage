@@ -91,3 +91,23 @@ androidApp/                         Android 模块
 5. **删除或损坏 `library.json` / Room** 不应导致作品不可访问。
 
 对应实现：`core/domain/Library.kt`（`Library`、`LibraryEntry`、`LibraryRebuilder`、`LibraryMapper`）。
+
+## 8. 文件访问抽象（SP-0403）
+
+所有项目文件操作通过平台无关接口进行，调用方不接触 URI 或绝对路径：
+
+| 组件 | 位置 | 职责 |
+|---|---|---|
+| `ProjectFileAccess` | `core/domain` | 列目录、读、写、创建目录、删除、move、exists；路径为相对根字符串 |
+| `FileCapabilities` | `core/domain` | 能力检测：`supportsRename`、`supportsAtomicReplace` |
+| `FileAccessError` | `core/domain` | `NotFound / PermissionDenied / Unsupported / IoError` |
+| `SafProjectFileAccess` | `androidApp/data/file` | Android SAF 实现，能力保守（move 返回 Unsupported） |
+| `LibraryRootRepository.openFileAccess()` | `androidApp/data/library` | 由保存的库根 URI 创建接口实例，是 UI 获取文件访问的唯一入口 |
+
+规则：
+
+1. **路径一律相对库根**，例如 `星海之下/project.json`；接口签名中不出现 `Uri`、`File` 或绝对路径。
+2. **能力检测优先于假设**：不支持的能力返回 `Unsupported`，不做静默降级；SAF 的 rename 未验证，标记为不支持。
+3. **Adapter 只提供基础原语**：`.bak` 备份、读回校验等数据安全策略由调用方（Repository / Renamer）负责。
+4. **MIME 必须与扩展名匹配**：用 `text/plain` 创建 `project.json` 会被提供者补成 `.txt`，Adapter 按扩展名推断 MIME。
+5. 未来 Linux 桌面使用 Java NIO 实现同一接口，UI 与用例无需修改。

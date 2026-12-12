@@ -35,8 +35,6 @@ import kotlinx.coroutines.withContext
 fun MetadataPrototype(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
-    val scanner = remember { LibraryScanner(context) }
-    val metadataRepository = remember { ProjectMetadataRepository(context) }
     val scope = rememberCoroutineScope()
 
     var status by remember { mutableStateOf("选择一个项目后读取元数据") }
@@ -58,10 +56,12 @@ fun MetadataPrototype(modifier: Modifier = Modifier) {
                         return@launch
                     }
                     val result = withContext(Dispatchers.IO) {
-                        val scan = scanner.scan(root)
+                        val access = rootRepository.openFileAccess()
+                            ?: return@withContext null
+                        val scan = LibraryScanner(access).scan()
                         val first = scan.projects.firstOrNull()
                             ?: return@withContext null
-                        metadataRepository.read(root, first.folder) to first.folder
+                        ProjectMetadataRepository(access).read(first.folder) to first.folder
                     }
                     status = when {
                         result == null -> "库根下没有项目"
@@ -85,14 +85,17 @@ fun MetadataPrototype(modifier: Modifier = Modifier) {
                         return@launch
                     }
                     val result = withContext(Dispatchers.IO) {
-                        val scan = scanner.scan(root)
+                        val access = rootRepository.openFileAccess()
+                            ?: return@withContext null
+                        val scan = LibraryScanner(access).scan()
                         val first = scan.projects.firstOrNull()
                             ?: return@withContext null
-                        val read = metadataRepository.read(root, first.folder)
+                        val repository = ProjectMetadataRepository(access)
+                        val read = repository.read(first.folder)
                         if (read !is ProjectMetadataResult.Success) {
                             return@withContext "读取失败：${describeError((read as ProjectMetadataResult.Failure).error)}"
                         }
-                        val write = metadataRepository.write(root, first.folder, read.metadata)
+                        val write = repository.write(first.folder, read.metadata)
                         when (write) {
                             is ProjectMetadataResult.Success -> "原样写回成功（${first.folder}），.bak 已清理"
                             is ProjectMetadataResult.Failure -> "写回失败：${describeError(write.error)}"

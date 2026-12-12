@@ -1,8 +1,9 @@
 package com.stillpage.app.data.library
 
-import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
+import com.stillpage.app.data.file.describeFileAccessError
+import com.stillpage.core.domain.FileAccessError
+import com.stillpage.core.domain.FileAccessResult
+import com.stillpage.core.domain.ProjectFileAccess
 import com.stillpage.core.domain.ProjectMetadata
 import com.stillpage.core.domain.ProjectMetadataCodec
 import com.stillpage.core.domain.ProjectMetadataError
@@ -10,57 +11,28 @@ import com.stillpage.core.domain.ProjectMetadataParser
 import com.stillpage.core.domain.ProjectMetadataResult
 
 /**
- * 项目元数据仓库（SP-0402）。
+ * 项目元数据仓库（SP-0402，SP-0403 改为接口访问）。
  *
- * 读取：定位 project.json → 交给 [ProjectMetadataParser] 区分缺失/损坏/版本错误。
+ * 读取：区分缺失/损坏/版本错误。
  * 写入：读原内容 → 写 project.json.bak → 覆盖写 → 读回校验 → 成功删除备份。
- *
- * 数据安全：写入失败不返回成功；失败时保留 .bak 供恢复。
  */
-class ProjectMetadataRepository(private val context: Context) {
+class ProjectMetadataRepository(private val access: ProjectFileAccess) {
 
-    private val resolver get() = context.contentResolver
-
-    fun read(rootUri: Uri, folder: String): ProjectMetadataResult {
-        val projectJsonUri = locateProjectJson(rootUri, folder)
-            ?: return ProjectMetadataResult.Failure(ProjectMetadataError.Missing)
-
-        val text = try {
-            resolver.openInputStream(projectJsonUri)?.use { input ->
-                input.readBytes().toString(Charsets.UTF_8)
-            } ?: return ProjectMetadataResult.Failure(ProjectMetadataError.Missing)
-        } catch (error: SecurityException) {
-            return ProjectMetadataResult.Failure(
-                ProjectMetadataError.PermissionDenied(error.message ?: "无读取权限"),
-            )
-        } catch (error: Exception) {
-            return ProjectMetadataResult.Failure(
-                ProjectMetadataError.Corrupted("读取 project.json 失败：${error.message}"),
-            )
+    fun read(folder: String): ProjectMetadataResult {
+        val path = "$folder/$PROJECT_FILE_NAME"
+        val text = when (val result = access.readText(path)) {
+            is FileAccessResult.Success -> result.value
+            is FileAccessResult.Failure -> return mapError(result.error)
         }
-
         return ProjectMetadataParser.parse(text)
     }
 
-    fun write(rootUri: Uri, folder: String, metadata: ProjectMetadata): ProjectMetadataResult {
-        val projectDirectoryId = SafLibraryDocuments.findChildDirectory(context, rootUri, folder)
-            ?: return ProjectMetadataResult.Failure(ProjectMetadataError.Missing)
-        val projectJsonId = SafLibraryDocuments.findChildDocument(
-            context,
-            rootUri,
-            projectDirectoryId,
-            PROJECT_FILE_NAME,
-        ) ?: return ProjectMetadataResult.Failure(ProjectMetadataError.Missing)
+    fun write(folder: String, metadata: ProjectMetadata): ProjectMetadataResult {
+        val path = "$folder/$PROJECT_FILE_NAME"
 
-        val projectJsonUri = SafLibraryDocuments.documentUri(rootUri, projectJsonId)
-        val original = try {
-            resolver.openInputStream(projectJsonUri)?.use { input ->
-                input.readBytes().toString(Charsets.UTF_8)
-            } ?: return ProjectMetadataResult.Failure(ProjectMetadataError.Missing)
-        } catch (error: SecurityException) {
-            return ProjectMetadataResult.Failure(
-                ProjectMetadataError.PermissionDenied(error.message ?: "无读取权限"),
-            )
+        val original = when (val result = access.readText(path)) {
+            is FileAccessResult.Success -> result.value
+            is FileAccessResult.Failure -> return mapError(result.error)
         }
 
         val updated = runCatching { ProjectMetadataCodec.encode(metadata) }.getOrElse { error ->
@@ -69,37 +41,25 @@ class ProjectMetadataRepository(private val context: Context) {
             )
         }
 
-        val backupUri = runCatching {
-            DocumentsContract.createDocument(
-                resolver,
-                SafLibraryDocuments.documentUri(rootUri, projectDirectoryId),
-                "application/json",
-                "$PROJECT_FILE_NAME.bak",
+        val backupPath = "$folder/$PROJECT_FILE_NAME.bak"
+        when (val backup = access.writeText(backupPath, original)) {
+            is FileAccessResult.Failure -> return ProjectMetadataResult.Failure(
+                ProjectMetadataError.WriteFailed(
+                    "无法创建备份文件，已取消写入：${describeFileAccessError(backup.error)}",
+                ),
             )
-        }.getOrNull() ?: return ProjectMetadataResult.Failure(
-            ProjectMetadataError.WriteFailed("无法创建备份文件，已取消写入"),
-        )
-
-        try {
-            resolver.openOutputStream(backupUri, "wt")?.use { output ->
-                output.write(original.toByteArray(Charsets.UTF_8))
-                output.flush()
-            } ?: error("无法写入备份文件")
-        } catch (error: Exception) {
-            return ProjectMetadataResult.Failure(
-                ProjectMetadataError.WriteFailed("备份写入失败，已取消写入：${error.message}"),
-            )
+            is FileAccessResult.Success -> Unit
         }
 
         try {
-            resolver.openOutputStream(projectJsonUri, "wt")?.use { output ->
-                output.write(updated.toByteArray(Charsets.UTF_8))
-                output.flush()
-            } ?: error("无法写入 project.json")
-
-            val verify = resolver.openInputStream(projectJsonUri)?.use { input ->
-                input.readBytes().toString(Charsets.UTF_8)
-            } ?: error("写入后无法读取 project.json")
+            when (val write = access.writeText(path, updated)) {
+                is FileAccessResult.Failure -> error("写入失败：${describeFileAccessError(write.error)}")
+                is FileAccessResult.Success -> Unit
+            }
+            val verify = when (val read = access.readText(path)) {
+                is FileAccessResult.Success -> read.value
+                is FileAccessResult.Failure -> error("写入后无法读取：${describeFileAccessError(read.error)}")
+            }
             ProjectMetadataCodec.decode(verify)
         } catch (error: Exception) {
             return ProjectMetadataResult.Failure(
@@ -109,21 +69,23 @@ class ProjectMetadataRepository(private val context: Context) {
             )
         }
 
-        runCatching { DocumentsContract.deleteDocument(resolver, backupUri) }
+        runCatching { access.delete(backupPath) }
         return ProjectMetadataResult.Success(metadata)
     }
 
-    private fun locateProjectJson(rootUri: Uri, folder: String): Uri? {
-        val projectDirectoryId = SafLibraryDocuments.findChildDirectory(context, rootUri, folder)
-            ?: return null
-        val projectJsonId = SafLibraryDocuments.findChildDocument(
-            context,
-            rootUri,
-            projectDirectoryId,
-            PROJECT_FILE_NAME,
-        ) ?: return null
-        return SafLibraryDocuments.documentUri(rootUri, projectJsonId)
-    }
+    private fun mapError(error: FileAccessError): ProjectMetadataResult =
+        when (error) {
+            is FileAccessError.NotFound -> ProjectMetadataResult.Failure(ProjectMetadataError.Missing)
+            is FileAccessError.PermissionDenied -> ProjectMetadataResult.Failure(
+                ProjectMetadataError.PermissionDenied(error.message),
+            )
+            is FileAccessError.Unsupported -> ProjectMetadataResult.Failure(
+                ProjectMetadataError.Corrupted("不支持的操作：${error.operation}"),
+            )
+            is FileAccessError.IoError -> ProjectMetadataResult.Failure(
+                ProjectMetadataError.Corrupted("读取失败：${error.message}"),
+            )
+        }
 
     private companion object {
         const val PROJECT_FILE_NAME = "project.json"

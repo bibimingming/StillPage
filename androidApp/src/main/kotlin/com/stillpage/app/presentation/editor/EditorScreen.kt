@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import com.stillpage.app.data.library.LibraryRootRepository
+import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.data.library.OpenProjectUseCase
 import com.stillpage.app.presentation.theme.StillpageSpacing
 import com.stillpage.core.domain.LibraryProject
@@ -51,8 +52,6 @@ fun EditorScreen(
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
-    val openProject = remember { OpenProjectUseCase(context) }
-
     var state by remember { mutableStateOf<EditorOpenState>(EditorOpenState.Loading) }
     var showChapters by remember { mutableStateOf(false) }
 
@@ -63,14 +62,14 @@ fun EditorScreen(
             return@LaunchedEffect
         }
 
-        val root = rootRepository.savedRoot()
-        if (root == null) {
+        val access = rootRepository.openFileAccess()
+        if (access == null) {
             state = EditorOpenState.Failed("尚未选择小说库目录，请返回作品库重新选择")
             return@LaunchedEffect
         }
 
         val result = try {
-            withContext(Dispatchers.IO) { openProject.open(root, id) }
+            withContext(Dispatchers.IO) { OpenProjectUseCase(LibraryScanner(access)).open(id) }
         } catch (error: CancellationException) {
             // 页面切换导致的取消不是打开失败。
             throw error

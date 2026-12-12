@@ -76,8 +76,6 @@ fun LibraryScreen(
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
-    val scanner = remember { LibraryScanner(context) }
-    val creator = remember { ProjectCreator(context) }
     val scope = rememberCoroutineScope()
 
     var rootUri by remember { mutableStateOf<Uri?>(null) }
@@ -99,8 +97,6 @@ fun LibraryScreen(
     var deleteConfirmed by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
-    val renamer = remember { ProjectRenamer(context) }
-    val deleter = remember { ProjectDeleter(context) }
 
     LaunchedEffect(Unit) {
         val saved = rootRepository.savedRoot()
@@ -118,8 +114,13 @@ fun LibraryScreen(
             else -> {
                 scanState = ScanState.Loading
                 scanState = try {
-                    val result = withContext(Dispatchers.IO) { scanner.scan(uri) }
-                    ScanState.Ready(result)
+                    val access = rootRepository.openFileAccess()
+                    if (access == null) {
+                        ScanState.Failed("尚未选择小说库目录")
+                    } else {
+                        val result = withContext(Dispatchers.IO) { LibraryScanner(access).scan() }
+                        ScanState.Ready(result)
+                    }
                 } catch (error: CancellationException) {
                     // 页面切换导致的取消不是失败，交给协程正常结束。
                     throw error
@@ -283,10 +284,16 @@ fun LibraryScreen(
                     TextButton(
                         enabled = !creating,
                         onClick = {
-                            val uri = rootUri ?: return@TextButton
+                            rootUri ?: return@TextButton
                             creating = true
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) { creator.create(uri, newTitle) }
+                                val access = rootRepository.openFileAccess()
+                                if (access == null) {
+                                    creating = false
+                                    createError = "尚未选择小说库目录"
+                                    return@launch
+                                }
+                                val result = withContext(Dispatchers.IO) { ProjectCreator(access).create(newTitle) }
                                 creating = false
                                 if (result.isSuccess) {
                                     showCreateDialog = false
@@ -340,11 +347,17 @@ fun LibraryScreen(
                     TextButton(
                         enabled = !renaming,
                         onClick = {
-                            val root = rootUri ?: return@TextButton
+                            rootUri ?: return@TextButton
                             renaming = true
                             scope.launch {
+                                val access = rootRepository.openFileAccess()
+                                if (access == null) {
+                                    renaming = false
+                                    renameError = "尚未选择小说库目录"
+                                    return@launch
+                                }
                                 val result = withContext(Dispatchers.IO) {
-                                    renamer.rename(root, project.folder, renameTitle)
+                                    ProjectRenamer(access).rename(project.folder, renameTitle)
                                 }
                                 renaming = false
                                 if (result.isSuccess) {
@@ -405,11 +418,17 @@ fun LibraryScreen(
                     TextButton(
                         enabled = deleteConfirmed && !deleting,
                         onClick = {
-                            val root = rootUri ?: return@TextButton
+                            rootUri ?: return@TextButton
                             deleting = true
                             scope.launch {
+                                val access = rootRepository.openFileAccess()
+                                if (access == null) {
+                                    deleting = false
+                                    deleteError = "尚未选择小说库目录"
+                                    return@launch
+                                }
                                 val result = withContext(Dispatchers.IO) {
-                                    deleter.delete(root, project.folder)
+                                    ProjectDeleter(access).delete(project.folder)
                                 }
                                 deleting = false
                                 if (result.isSuccess) {

@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.stillpage.app.data.file.SafProjectFileAccess
 import com.stillpage.app.data.prefs.AppPreferences
+import com.stillpage.core.domain.ProjectFileAccess
 
 /**
  * 小说库根目录的授权与记忆（SP-0302）。
@@ -22,6 +24,16 @@ class LibraryRootRepository(private val context: Context) {
 
     suspend fun savedRoot(): Uri? =
         AppPreferences.getLibraryRootUri(context)?.let(Uri::parse)
+
+    /**
+     * 返回绑定当前库根的文件访问接口（SP-0403）。
+     *
+     * 调用方不应再接触 tree URI；未选择库根时返回 null。
+     */
+    suspend fun openFileAccess(): ProjectFileAccess? {
+        val uri = savedRoot() ?: return null
+        return SafProjectFileAccess(context, uri)
+    }
 
     /**
      * 保存用户选择的目录并申请持久权限。

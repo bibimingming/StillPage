@@ -1,9 +1,9 @@
 package com.stillpage.app.data.library
 
-import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
+import com.stillpage.app.data.file.describeFileAccessError
+import com.stillpage.core.domain.FileAccessResult
 import com.stillpage.core.domain.LibraryProject
+import com.stillpage.core.domain.ProjectFileAccess
 import com.stillpage.core.domain.ProjectId
 import com.stillpage.core.domain.ProjectMetadata
 import com.stillpage.core.domain.ProjectMetadataCodec
@@ -11,27 +11,30 @@ import com.stillpage.core.domain.ProjectName
 import java.time.Instant
 
 /**
- * 在小说库根目录下创建项目（SP-0304）。
+ * 在小说库根目录下创建项目（SP-0304，SP-0403 改为接口访问）。
  *
- * 数据安全约束：
- * - 先创建目录，再写入 project.json；写入失败时删除刚创建的目录，避免留下半成品。
- * - 不覆盖已存在的同名目录（SAF 创建同名目录会失败）。
- * - 名称非法时直接拒绝，不触碰磁盘。
+ * - 名称非法时直接拒绝，不触碰磁盘；
+ * - 同名目录自动追加 ` (N)` 后缀（与格式规范「同名允许、目录后缀区分」一致）；
+ * - 写入失败时删除刚创建的目录，避免留下半成品。
  */
-class ProjectCreator(private val context: Context) {
+class ProjectCreator(private val access: ProjectFileAccess) {
 
-    private val resolver get() = context.contentResolver
-
-    fun create(rootUri: Uri, rawTitle: String): Result<LibraryProject> {
+    fun create(rawTitle: String): Result<LibraryProject> {
         val title = rawTitle.trim()
         ProjectName.validate(title)?.let { reason ->
             return Result.failure(IllegalArgumentException(reason))
         }
 
-        val rootDocument = DocumentsContract.buildDocumentUriUsingTree(
-            rootUri,
-            DocumentsContract.getTreeDocumentId(rootUri),
-        )
+        val folder = uniqueFolderName(title)
+            ?: return Result.failure(IllegalStateException("同名目录过多，请换一个名称"))
+
+        when (val created = access.createDirectory(folder)) {
+            is FileAccessResult.Failure -> return Result.failure(
+                IllegalStateException("无法创建项目目录：${describeFileAccessError(created.error)}"),
+            )
+            is FileAccessResult.Success -> Unit
+        }
+
         val now = Instant.now()
         val metadata = ProjectMetadata(
             formatVersion = 1,
@@ -40,44 +43,44 @@ class ProjectCreator(private val context: Context) {
             createdAt = now.toString(),
             updatedAt = now.toString(),
         )
-        val json = ProjectMetadataCodec.encode(metadata)
 
-        return try {
-            val projectDirectory = DocumentsContract.createDocument(
-                resolver,
-                rootDocument,
-                DocumentsContract.Document.MIME_TYPE_DIR,
-                title,
-            ) ?: return Result.failure(IllegalStateException("无法创建项目目录，可能已存在同名目录"))
-
-            try {
-                val projectFile = DocumentsContract.createDocument(
-                    resolver,
-                    projectDirectory,
-                    "application/json",
-                    "project.json",
-                ) ?: error("无法创建 project.json")
-
-                resolver.openOutputStream(projectFile)?.use { output ->
-                    output.write(json.toByteArray(Charsets.UTF_8))
-                    output.flush()
-                } ?: error("无法写入 project.json")
-
-                Result.success(
-                    LibraryProject(
-                        folder = title,
-                        projectId = ProjectId.fromPersisted(metadata.projectId),
-                        title = title,
-                        updatedAt = now,
-                    ),
-                )
-            } catch (error: Exception) {
-                // 回滚：删除刚创建的目录，避免留下不完整项目。
-                runCatching { DocumentsContract.deleteDocument(resolver, projectDirectory) }
-                Result.failure(error)
-            }
-        } catch (error: Exception) {
-            Result.failure(error)
+        val writeResult = runCatching { ProjectMetadataCodec.encode(metadata) }
+            .mapCatching { json -> access.writeText("$folder/project.json", json) }
+        val writeError = writeResult.getOrNull()
+        if (writeError is FileAccessResult.Failure) {
+            // 回滚：删除刚创建的目录。
+            runCatching { access.delete(folder) }
+            return Result.failure(
+                IllegalStateException("写入 project.json 失败：${describeFileAccessError(writeError.error)}"),
+            )
         }
+        if (writeResult.isFailure) {
+            runCatching { access.delete(folder) }
+            return Result.failure(IllegalStateException("生成元数据失败：${writeResult.exceptionOrNull()?.message}"))
+        }
+
+        return Result.success(
+            LibraryProject(
+                folder = folder,
+                projectId = ProjectId.fromPersisted(metadata.projectId),
+                title = title,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    private fun uniqueFolderName(title: String): String? {
+        var folder = title
+        var suffix = 1
+        while (access.exists(folder)) {
+            folder = "$title ($suffix)"
+            suffix += 1
+            if (suffix > MAX_SUFFIX) return null
+        }
+        return folder
+    }
+
+    private companion object {
+        const val MAX_SUFFIX = 100
     }
 }
