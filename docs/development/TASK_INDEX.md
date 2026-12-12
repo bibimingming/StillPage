@@ -61,7 +61,7 @@
 - [x] [SP-0402](SP-0402.md) — 实现 Project Metadata Repository · 3–5 小时
 - [x] [SP-0403](SP-0403.md) — 实现平台文件访问抽象与 SAF Adapter · 3–5 小时
 - [x] [SP-0404](SP-0404.md) — 实现章节正文 TXT/Markdown 仓库 · 3–5 小时
-- [ ] [SP-0405](SP-0405.md) — 实现项目结构校验与缺失文件诊断 · 2–4 小时
+- [x] [SP-0405](SP-0405.md) — 实现项目结构校验与缺失文件诊断 · 2–4 小时
 
 ### P05 · 正文编辑器
 - [ ] [SP-0501](SP-0501.md) — 建立 EditorScreen 与 EditText 容器 · 2–4 小时

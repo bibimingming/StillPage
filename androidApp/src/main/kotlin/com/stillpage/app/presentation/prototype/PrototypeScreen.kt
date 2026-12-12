@@ -33,6 +33,7 @@ fun PrototypeScreen(onBack: () -> Unit) {
             TextButton(onClick = { page = 3 }) { Text("组件") }
             TextButton(onClick = { page = 4 }) { Text("元数据") }
             TextButton(onClick = { page = 5 }) { Text("章节") }
+            TextButton(onClick = { page = 6 }) { Text("诊断") }
         }
         when (page) {
             0 -> ProseTextFieldPrototype()
@@ -40,7 +41,8 @@ fun PrototypeScreen(onBack: () -> Unit) {
             2 -> StoragePrototype()
             3 -> com.stillpage.app.presentation.components.ComponentsPreview()
             4 -> MetadataPrototype()
-            else -> ChapterPrototype()
+            5 -> ChapterPrototype()
+            else -> DiagnosticsPrototype()
         }
     }
 }
