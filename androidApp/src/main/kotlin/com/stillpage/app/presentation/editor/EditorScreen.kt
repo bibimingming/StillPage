@@ -85,6 +85,8 @@ import com.stillpage.core.domain.ProjectMetadataResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
@@ -158,6 +160,7 @@ fun EditorScreen(
     var wordCounts by remember { mutableStateOf<ProjectWordCount?>(null) }
     var todaySeconds by remember { mutableStateOf(0L) }
     val sessionTracker = remember { WritingSessionTracker() }
+    val saveMutex = remember { Mutex() }
     var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -170,12 +173,14 @@ fun EditorScreen(
             editorState = reduceEditorState(editorState, EditorEvent.SaveFailed("尚未打开作品"))
             return
         }
+
+        // 串行化「冲突检测 + 写入」，避免并发保存误报冲突（SP-0607 修复）。
+        saveMutex.withLock {
         val access = rootRepository.openFileAccess() ?: run {
             editorState = reduceEditorState(editorState, EditorEvent.SaveFailed("尚未选择小说库目录"))
             return
         }
 
-        // 冲突检测（SP-0607）：文件被外部修改或删除时暂停覆盖。
         val currentContent = withContext(Dispatchers.IO) {
             ChapterContentRepository(access).read(folder, chapterId)
         }
@@ -216,6 +221,7 @@ fun EditorScreen(
                 }
             }
             is SaveResult.Failed -> reduceEditorState(editorState, EditorEvent.SaveFailed(result.message))
+        }
         }
     }
 
@@ -317,6 +323,7 @@ fun EditorScreen(
         val chapterId = editorState.chapterId
         if (chapterId == null) return
         scope.launch {
+            saveMutex.withLock {
             val folder = projectFolder ?: return@launch
             val access = rootRepository.openFileAccess() ?: return@launch
             editorState = reduceEditorState(editorState, EditorEvent.SaveStarted)
@@ -332,6 +339,7 @@ fun EditorScreen(
                     editorState,
                     EditorEvent.SaveFailed(describeChapterError(result.error)),
                 )
+            }
             }
         }
     }
