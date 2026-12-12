@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
 import com.stillpage.app.data.library.LibraryRootRepository
 import com.stillpage.app.data.library.LibraryScanner
@@ -32,6 +36,7 @@ import com.stillpage.app.data.library.OpenProjectUseCase
 import com.stillpage.app.data.library.ProjectMetadataRepository
 import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.app.presentation.theme.StillpageSpacing
+import com.stillpage.core.domain.AutoSaveController
 import com.stillpage.core.domain.ChapterContentRepository
 import com.stillpage.core.domain.ChapterId
 import com.stillpage.core.domain.ChapterTextError
@@ -43,6 +48,8 @@ import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.EditorState
 import com.stillpage.core.domain.EditorStatus
+import com.stillpage.core.domain.SaveCoordinator
+import com.stillpage.core.domain.SaveResult
 import com.stillpage.core.domain.reduceEditorState
 import com.stillpage.core.domain.LibraryProject
 import com.stillpage.core.domain.ProjectFileAccess
@@ -92,7 +99,34 @@ fun EditorScreen(
     var experience by remember { mutableStateOf(EditorExperience()) }
     var restorePosition by remember { mutableStateOf<EditorPosition?>(null) }
     var latestPosition by remember { mutableStateOf(EditorPosition.START) }
+    var projectFolder by remember { mutableStateOf<String?>(null) }
+    val autoSave = remember { AutoSaveController() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     val scope = rememberCoroutineScope()
+
+    suspend fun performSave(text: String) {
+        val chapterId = editorState.chapterId ?: return
+        val folder = projectFolder ?: run {
+            editorState = reduceEditorState(editorState, EditorEvent.SaveFailed("尚未打开作品"))
+            return
+        }
+        val access = rootRepository.openFileAccess() ?: run {
+            editorState = reduceEditorState(editorState, EditorEvent.SaveFailed("尚未选择小说库目录"))
+            return
+        }
+        editorState = reduceEditorState(editorState, EditorEvent.SaveStarted)
+        val coordinator = SaveCoordinator { _, toSave ->
+            withContext(Dispatchers.IO) {
+                ChapterContentRepository(access).write(folder, chapterId, toSave)
+            }
+        }
+        val result = coordinator.save(chapterId, text)
+        editorState = when (result) {
+            is SaveResult.Saved -> reduceEditorState(editorState, EditorEvent.SaveSucceeded(text))
+            is SaveResult.Failed -> reduceEditorState(editorState, EditorEvent.SaveFailed(result.message))
+        }
+    }
 
     LaunchedEffect(Unit) {
         preferences = AppPreferences.getEditorPreferences(context)
@@ -116,6 +150,18 @@ fun EditorScreen(
         }
     }
 
+    // 进入后台时保存未保存内容（SP-0603）。
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                scope.launch { autoSave.flush { text -> performSave(text) } }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+
     LaunchedEffect(projectId) {
         val id = runCatching { ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
@@ -138,7 +184,9 @@ fun EditorScreen(
             is EditorLoadResult.Loaded -> {
                 projectTitle = loaded.project.title
                 chapterTitle = loaded.chapterTitle
+                projectFolder = loaded.project.folder
                 loadError = null
+                restorePosition = AppPreferences.getEditorPosition(context, loaded.chapterId.value)
                 editorState = reduceEditorState(
                     editorState,
                     EditorEvent.ContentLoaded(loaded.chapterId, loaded.text),
@@ -205,6 +253,7 @@ fun EditorScreen(
                         typewriterMode = experience.typewriterMode,
                         onTextChanged = { text ->
                             editorState = reduceEditorState(editorState, EditorEvent.TextChanged(text))
+                            autoSave.onTextChanged(scope, text) { pending -> performSave(pending) }
                         },
                         onPositionChanged = { position -> latestPosition = position },
                     )
@@ -226,7 +275,7 @@ fun EditorScreen(
                 }
                     Row(horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.md)) {
                         Text(
-                            statusLabel(editorState.status),
+                            editorState.errorMessage ?: statusLabel(editorState.status),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (editorState.status == EditorStatus.Error) {
                                 MaterialTheme.colorScheme.error

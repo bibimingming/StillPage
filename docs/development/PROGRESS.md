@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P05 已完成；下一阶段 P06
-- 当前任务：SP-0603 — 实现自动保存触发策略
-- 最近完成任务：SP-0602（2026-12-12）
+- 当前任务：SP-0604 — 实现自动备份保留策略
+- 最近完成任务：SP-0603（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -100,7 +100,8 @@
   - 证据：`SaveCoordinator`（Mutex 串行化）+ `SaveResult`；106 个领域测试通过（并发不交错、失败保持 Dirty）；记录见 `docs/development/evidence/SP-0601-保存协调记录.md`。
 - [x] SP-0602 — DONE — 实现安全写入与失败恢复
   - 证据：`SafeWriteStrategy`（按能力分支：原子替换 / 备份副本 + 覆盖写 + 校验）；`ChapterContentRepository` 接入；114 个领域测试通过（8 个故障注入用例）；记录见 `docs/development/evidence/SP-0602-安全写入记录.md`。
-- [ ] SP-0603 — NOT_STARTED — 实现自动保存触发策略
+- [x] SP-0603 — DONE — 实现自动保存触发策略
+  - 证据：`AutoSaveController`（500ms 防抖 + flush）、`EditorScreen` 接入返回/ON_PAUSE 保存；120 个领域测试通过；真机验证自动保存与切后台保存；调试中修复 SAF `.tmp` 命名与保存上下文缺失两个真实缺陷；记录见 `docs/development/evidence/SP-0603-自动保存记录.md`。
 - [ ] SP-0604 — NOT_STARTED — 实现自动备份保留策略
 - [ ] SP-0605 — NOT_STARTED — 实现手动快照及备注
 - [ ] SP-0606 — NOT_STARTED — 实现快照恢复与恢复前保护
@@ -168,6 +169,7 @@
 | 2026-12-12 | SP-0505 | 全屏用系统返回键退出，不加手势；打字机模式接受「手动滚动后会被拉回」的限制 | 用户已确认 |
 | 2026-12-12 | SP-0601 | 保存协调器只做纯逻辑与测试，不接 UI；不做请求合并/防抖（留给 SP-0603）；domain 增加 coroutines 依赖 | 用户已确认 |
 | 2026-12-12 | SP-0602 | 当前 SAF 走备份副本策略（不依赖 rename）；失败保留 .bak、清理 .tmp；真机端到端留 SP-0603 | 用户已确认 |
+| 2026-12-12 | SP-0603 | 防抖 500ms + 返回/ON_PAUSE flush；临时/备份文件用标准扩展名（SAF 限制）；保存失败显示错误详情 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -420,3 +422,11 @@
 - 验证证据：`docs/development/evidence/SP-0602-安全写入记录.md`。
 - 尚未解决：真机端到端（等 SP-0603 接入）；真实空间不足/只读未构造。
 - 下一步最小动作：执行 SP-0603「实现自动保存触发策略」。
+
+### 2026-12-12 · SP-0603 完成
+- 当前任务与状态：SP-0603 DONE，下一任务 SP-0604（实现自动备份保留策略）。
+- 已完成修改：新增 `AutoSaveController`；`EditorScreen` 接入防抖与 flush；`SafeWriteStrategy` 临时/备份文件命名修正；补全加载上下文与位置恢复。
+- 实际运行命令：`./gradlew :core:domain:test`（120 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机验证自动保存与切后台保存。
+- 验证证据：`research/evidence/SP-0603-自动保存.png`。
+- 尚未解决：快速输入写盘次数未真机统计；保存失败 UI 未真机构造。
+- 下一步最小动作：执行 SP-0604「实现自动备份保留策略」。

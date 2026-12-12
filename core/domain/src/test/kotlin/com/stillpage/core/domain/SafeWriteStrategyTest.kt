@@ -35,8 +35,8 @@ class SafeWriteStrategyTest {
 
         assertTrue(result is FileAccessResult.Success)
         assertEquals("新正文", (fake.readText(path) as FileAccessResult.Success).value)
-        assertFalse(fake.exists("$path.tmp"))
-        assertFalse(fake.exists("$path.bak"))
+        assertFalse(fake.exists("$path.tmp.txt"))
+        assertFalse(fake.exists("$path.bak.txt"))
     }
 
     @Test
@@ -55,7 +55,7 @@ class SafeWriteStrategyTest {
         val fake = access(mapOf(path to "旧正文"))
         val strategy = SafeWriteStrategy(
             FailureInjectingAccess(fake) { writtenPath ->
-                if (writtenPath.endsWith(".tmp")) FileAccessError.IoError("磁盘已满") else null
+                if (writtenPath.endsWith(".tmp.txt")) FileAccessError.IoError("磁盘已满") else null
             },
         )
 
@@ -70,7 +70,7 @@ class SafeWriteStrategyTest {
         val fake = access(mapOf(path to "旧正文"))
         val strategy = SafeWriteStrategy(
             FailureInjectingAccess(fake) { writtenPath ->
-                if (writtenPath.endsWith(".bak")) FileAccessError.IoError("只读") else null
+                if (writtenPath.endsWith(".bak.txt")) FileAccessError.IoError("只读") else null
             },
         )
 
@@ -78,7 +78,7 @@ class SafeWriteStrategyTest {
 
         assertTrue(result is FileAccessResult.Failure)
         assertEquals("旧正文", (fake.readText(path) as FileAccessResult.Success).value)
-        assertFalse(fake.exists("$path.bak"))
+        assertFalse(fake.exists("$path.bak.txt"))
     }
 
     @Test
@@ -94,7 +94,7 @@ class SafeWriteStrategyTest {
 
         assertTrue(result is FileAccessResult.Failure)
         assertEquals("旧正文", (fake.readText(path) as FileAccessResult.Success).value)
-        assertEquals("旧正文", (fake.readText("$path.bak") as FileAccessResult.Success).value)
+        assertEquals("旧正文", (fake.readText("$path.bak.txt") as FileAccessResult.Success).value)
     }
 
     @Test
@@ -136,6 +136,6 @@ class SafeWriteStrategyTest {
 
         assertTrue(result is FileAccessResult.Success)
         assertEquals("新正文", (fake.readText(path) as FileAccessResult.Success).value)
-        assertFalse(fake.exists("$path.tmp"))
+        assertFalse(fake.exists("$path.tmp.txt"))
     }
 }

@@ -20,9 +20,14 @@ class SafeWriteStrategy(private val access: ProjectFileAccess) {
         }
     }
 
+    /** 临时/备份文件使用标准扩展名，避免 SAF 提供者按 MIME 改写文件名。 */
+    private fun tempPathOf(path: String): String = "$path.tmp.txt"
+
+    private fun backupPathOf(path: String): String = "$path.bak.txt"
+
     /** 原子替换分支：临时文件 + move 替换。 */
     private fun writeWithReplace(path: String, content: String): FileAccessResult<Unit> {
-        val tempPath = "$path.tmp"
+        val tempPath = tempPathOf(path)
 
         if (!writeAndVerify(tempPath, content)) {
             runCatching { access.delete(tempPath) }
@@ -47,8 +52,8 @@ class SafeWriteStrategy(private val access: ProjectFileAccess) {
 
     /** 备份副本分支：临时文件 + 备份 + 覆盖写 + 校验。 */
     private fun writeWithBackup(path: String, content: String): FileAccessResult<Unit> {
-        val tempPath = "$path.tmp"
-        val backupPath = "$path.bak"
+        val tempPath = tempPathOf(path)
+        val backupPath = backupPathOf(path)
 
         val original = when (val read = access.readText(path)) {
             is FileAccessResult.Success -> read.value
@@ -88,7 +93,7 @@ class SafeWriteStrategy(private val access: ProjectFileAccess) {
         } catch (error: Exception) {
             runCatching { access.delete(tempPath) }
             return fileFailure(
-                FileAccessError.IoError("写入失败，原内容已备份为 .bak：${error.message}"),
+                FileAccessError.IoError("写入失败，原内容已备份为 $backupPath：${error.message}"),
             )
         }
 
