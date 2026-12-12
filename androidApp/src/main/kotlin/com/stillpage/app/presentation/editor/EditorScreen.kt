@@ -53,6 +53,7 @@ import com.stillpage.core.domain.ChapterNumberingPolicy
 import com.stillpage.core.domain.NumberingMode
 import com.stillpage.core.domain.ProjectWordCount
 import com.stillpage.core.domain.WordCountRepository
+import com.stillpage.core.domain.WritingSessionTracker
 import com.stillpage.core.domain.ChapterManager
 import com.stillpage.core.domain.ChapterRef
 import com.stillpage.core.domain.ChapterId
@@ -85,6 +86,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.Locale
 
 /** 加载结果（SP-0501/SP-0502）。 */
@@ -154,6 +156,8 @@ fun EditorScreen(
     var batchMoveConfirm by remember { mutableStateOf(false) }
     var numberingMode by remember { mutableStateOf(NumberingMode.VolumeLocal) }
     var wordCounts by remember { mutableStateOf<ProjectWordCount?>(null) }
+    var todaySeconds by remember { mutableStateOf(0L) }
+    val sessionTracker = remember { WritingSessionTracker() }
     var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -336,6 +340,7 @@ fun EditorScreen(
         preferences = AppPreferences.getEditorPreferences(context)
         experience = AppPreferences.getEditorExperience(context)
         numberingMode = AppPreferences.getNumberingMode(context)
+        todaySeconds = AppPreferences.getWritingSeconds(context, projectId, LocalDate.now())
     }
 
     // 全屏时系统返回键先退出全屏（SP-0505）。
@@ -358,8 +363,30 @@ fun EditorScreen(
     // 进入后台时保存未保存内容（SP-0603）。
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                scope.launch { autoSave.flush { text -> performSave(text) } }
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    scope.launch { autoSave.flush { text -> performSave(text) } }
+                    sessionTracker.onAppBackground()
+                    val seconds = sessionTracker.currentTotal().seconds
+                    sessionTracker.reset()
+                    if (seconds > 0) {
+                        scope.launch {
+                            AppPreferences.addWritingSeconds(
+                                context,
+                                projectId,
+                                LocalDate.now(),
+                                seconds,
+                            )
+                            todaySeconds = AppPreferences.getWritingSeconds(
+                                context,
+                                projectId,
+                                LocalDate.now(),
+                            )
+                        }
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> sessionTracker.onAppForeground()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -473,10 +500,14 @@ fun EditorScreen(
                         initialPosition = restorePosition,
                         typewriterMode = experience.typewriterMode,
                         onTextChanged = { text ->
+                            sessionTracker.onActivity()
                             editorState = reduceEditorState(editorState, EditorEvent.TextChanged(text))
                             autoSave.onTextChanged(scope, text) { pending -> performSave(pending) }
                         },
-                        onPositionChanged = { position -> latestPosition = position },
+                        onPositionChanged = { position ->
+                            sessionTracker.onActivity()
+                            latestPosition = position
+                        },
                         )
                     }
                 }
@@ -504,6 +535,11 @@ fun EditorScreen(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
+                        )
+                        Text(
+                            "今日 ${(todaySeconds + sessionTracker.currentTotal().seconds) / 60} 分钟",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             chapterTitle,

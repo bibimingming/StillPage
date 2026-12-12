@@ -13,6 +13,7 @@ import com.stillpage.core.domain.EditorExperience
 import com.stillpage.core.domain.NumberingMode
 import com.stillpage.core.domain.EditorPosition
 import com.stillpage.core.domain.EditorPreferences
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 
 private val Context.stillpagePrefs by preferencesDataStore(name = "stillpage_prefs")
@@ -128,6 +129,26 @@ object AppPreferences {
             store[NUMBERING_MODE] = mode.name
         }
     }
+
+    private fun writingKey(projectId: String, date: LocalDate) =
+        stringPreferencesKey("writing_seconds_${projectId}_$date")
+
+    suspend fun addWritingSeconds(
+        context: Context,
+        projectId: String,
+        date: LocalDate,
+        seconds: Long,
+    ) {
+        if (seconds <= 0) return
+        context.stillpagePrefs.edit { store ->
+            val key = writingKey(projectId, date)
+            val existing = store[key]?.toLongOrNull() ?: 0L
+            store[key] = (existing + seconds).toString()
+        }
+    }
+
+    suspend fun getWritingSeconds(context: Context, projectId: String, date: LocalDate): Long =
+        context.stillpagePrefs.data.first()[writingKey(projectId, date)]?.toLongOrNull() ?: 0L
 
     suspend fun setEditorExperience(context: Context, experience: EditorExperience) {
         context.stillpagePrefs.edit { store ->
