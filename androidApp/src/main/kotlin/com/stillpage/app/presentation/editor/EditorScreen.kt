@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -136,6 +138,8 @@ fun EditorScreen(
     var copyText by remember { mutableStateOf("") }
     var deleteChapterTarget by remember { mutableStateOf<ChapterRef?>(null) }
     var deleteVolumeTarget by remember { mutableStateOf<VolumeRef?>(null) }
+    var chapterMenuTarget by remember { mutableStateOf<ChapterRef?>(null) }
+    var moveTarget by remember { mutableStateOf<ChapterRef?>(null) }
     var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -595,6 +599,51 @@ fun EditorScreen(
             )
         }
 
+        moveTarget?.let { chapter ->
+            AlertDialog(
+                onDismissRequest = { moveTarget = null },
+                title = { Text("移动章节到卷") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(StillpageSpacing.xs)) {
+                        Text(
+                            "选择「${chapter.title}」的目标卷：",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(
+                            enabled = !chaptersBusy,
+                            onClick = {
+                                val target = chapter
+                                moveTarget = null
+                                scope.launch {
+                                    runChapterAction("移动章节") { access, folder ->
+                                        ChapterManager(access).moveChapter(folder, target.id, null, 0)
+                                    }
+                                }
+                            },
+                        ) { Text("无卷") }
+                        chaptersMetadata?.volumes?.forEach { volume ->
+                            TextButton(
+                                enabled = !chaptersBusy,
+                                onClick = {
+                                    val target = chapter
+                                    moveTarget = null
+                                    scope.launch {
+                                        runChapterAction("移动章节") { access, folder ->
+                                            ChapterManager(access).moveChapter(folder, target.id, volume.id, 0)
+                                        }
+                                    }
+                                },
+                            ) { Text(volume.title) }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { moveTarget = null }) { Text("取消") }
+                },
+            )
+        }
+
         deleteChapterTarget?.let { chapter ->
             AlertDialog(
                 onDismissRequest = { deleteChapterTarget = null },
@@ -867,20 +916,67 @@ fun EditorScreen(
                                             )
                                         }
                                     }
-                                    TextButton(
-                                        onClick = {
-                                            renameTarget = chapter
-                                            renameText = chapter.title
-                                        },
-                                    ) { Text("改名", style = MaterialTheme.typography.bodySmall) }
-                                    TextButton(
-                                        onClick = {
-                                            copyTarget = chapter
-                                            copyText = "${chapter.title} 副本"
-                                        },
-                                    ) { Text("复制", style = MaterialTheme.typography.bodySmall) }
-                                    TextButton(onClick = { deleteChapterTarget = chapter }) {
-                                        Text("删除", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                    Box {
+                                        TextButton(onClick = { chapterMenuTarget = chapter }) {
+                                            Text("操作", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        DropdownMenu(
+                                            expanded = chapterMenuTarget?.id == chapter.id,
+                                            onDismissRequest = { chapterMenuTarget = null },
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("上移") },
+                                                onClick = {
+                                                    chapterMenuTarget = null
+                                                    scope.launch {
+                                                        runChapterAction("上移") { access, folder ->
+                                                            ChapterManager(access).moveChapterUp(folder, chapter.id)
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("下移") },
+                                                onClick = {
+                                                    chapterMenuTarget = null
+                                                    scope.launch {
+                                                        runChapterAction("下移") { access, folder ->
+                                                            ChapterManager(access).moveChapterDown(folder, chapter.id)
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("移动到卷…") },
+                                                onClick = {
+                                                    chapterMenuTarget = null
+                                                    moveTarget = chapter
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("改名") },
+                                                onClick = {
+                                                    chapterMenuTarget = null
+                                                    renameTarget = chapter
+                                                    renameText = chapter.title
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("复制") },
+                                                onClick = {
+                                                    chapterMenuTarget = null
+                                                    copyTarget = chapter
+                                                    copyText = "${chapter.title} 副本"
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("删除") },
+                                                onClick = {
+                                                    chapterMenuTarget = null
+                                                    deleteChapterTarget = chapter
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -136,6 +136,102 @@ class ChapterManagerTest {
     }
 
     @Test
+    fun `卷内上移交换顺序`() {
+        val fake = FakeProjectFileAccess(
+            initialFiles = mapOf("$folder/project.json" to projectJson()),
+        )
+        fake.createDirectory("$folder/chapters")
+        val manager = ChapterManager(fake)
+        val first = manager.createChapter(folder, null, "第一章").getOrThrow()
+        val second = manager.createChapter(folder, null, "第二章").getOrThrow()
+
+        manager.moveChapterUp(folder, second.id).getOrThrow()
+
+        val chapters = manager.readMetadata(folder)!!.chapters.sortedBy { it.order }
+        assertEquals(second.id, chapters[0].id)
+        assertEquals(first.id, chapters[1].id)
+    }
+
+    @Test
+    fun `首位上移无变化`() {
+        val fake = access()
+        val manager = ChapterManager(fake)
+        val first = manager.createChapter(folder, null, "第一章").getOrThrow()
+        manager.createChapter(folder, null, "第二章").getOrThrow()
+
+        manager.moveChapterUp(folder, first.id).getOrThrow()
+
+        val chapters = manager.readMetadata(folder)!!.chapters.sortedBy { it.order }
+        assertEquals(first.id, chapters[0].id)
+        assertEquals(listOf(0, 1), chapters.map { it.order })
+    }
+
+    @Test
+    fun `跨卷移动变更卷引用并重排`() {
+        val fake = access()
+        val manager = ChapterManager(fake)
+        val volume = manager.createVolume(folder, "第一卷").getOrThrow()
+        val chapter = manager.createChapter(folder, null, "无卷章节").getOrThrow()
+
+        manager.moveChapter(folder, chapter.id, volume.id, 0).getOrThrow()
+
+        val metadata = manager.readMetadata(folder)!!
+        val moved = metadata.chapters.first { it.id == chapter.id }
+        assertEquals(volume.id, moved.volumeId)
+        assertEquals(0, moved.order)
+    }
+
+    @Test
+    fun `目标位置越界时放到末尾`() {
+        val fake = access()
+        val manager = ChapterManager(fake)
+        val first = manager.createChapter(folder, null, "第一章").getOrThrow()
+        manager.createChapter(folder, null, "第二章").getOrThrow()
+
+        manager.moveChapter(folder, first.id, null, 99).getOrThrow()
+
+        val chapters = manager.readMetadata(folder)!!.chapters.sortedBy { it.order }
+        assertEquals(first.id, chapters.last().id)
+        assertEquals(listOf(0, 1), chapters.map { it.order })
+    }
+
+    @Test
+    fun `排序持久化后顺序一致`() {
+        val fake = access()
+        val manager = ChapterManager(fake)
+        val a = manager.createChapter(folder, null, "A").getOrThrow()
+        val b = manager.createChapter(folder, null, "B").getOrThrow()
+        val c = manager.createChapter(folder, null, "C").getOrThrow()
+
+        manager.moveChapter(folder, c.id, null, 0).getOrThrow()
+
+        val chapters = manager.readMetadata(folder)!!.chapters.sortedBy { it.order }
+        assertEquals(listOf(c.id, a.id, b.id), chapters.map { it.id })
+    }
+
+    @Test
+    fun `排序写入失败时顺序不变`() {
+        val fake = access()
+        val manager = ChapterManager(fake)
+        val a = manager.createChapter(folder, null, "A").getOrThrow()
+        manager.createChapter(folder, null, "B").getOrThrow()
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> =
+                if (path.endsWith("project.json")) {
+                    FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                } else {
+                    fake.writeText(path, content)
+                }
+        }
+
+        val result = ChapterManager(failing).moveChapter(folder, a.id, null, 1)
+
+        assertTrue(result.isFailure)
+        val chapters = manager.readMetadata(folder)!!.chapters.sortedBy { it.order }
+        assertEquals(a.id, chapters[0].id)
+    }
+
+    @Test
     fun `元数据写入失败返回失败且原数据不变`() {
         val fake = access()
         val failing = object : ProjectFileAccess by fake {

@@ -165,6 +165,67 @@ class ChapterManager(private val access: ProjectFileAccess) {
         else Result.failure(IllegalStateException("写入元数据失败"))
     }
 
+    /**
+     * 移动章节到目标卷与位置（SP-0702）。
+     *
+     * 只改元数据：目标卷内按 order 重排为连续编号；跨卷时原卷也重新编号。
+     */
+    fun moveChapter(
+        folder: String,
+        chapterId: String,
+        targetVolumeId: String?,
+        targetOrder: Int,
+    ): Result<Unit> {
+        val metadata = readMetadata(folder)
+            ?: return Result.failure(IllegalStateException("无法读取 project.json"))
+        val chapter = metadata.chapters.firstOrNull { it.id == chapterId }
+            ?: return Result.failure(IllegalArgumentException("章节不存在"))
+        if (targetVolumeId != null && metadata.volumes.none { it.id == targetVolumeId }) {
+            return Result.failure(IllegalArgumentException("卷不存在"))
+        }
+
+        val others = metadata.chapters.filter { it.id != chapterId }
+        val targetSiblings = others
+            .filter { it.volumeId == targetVolumeId }
+            .sortedBy { it.order }
+        val insertAt = targetOrder.coerceIn(0, targetSiblings.size)
+        val reorderedTarget = targetSiblings.toMutableList()
+        reorderedTarget.add(insertAt, chapter.copy(volumeId = targetVolumeId))
+        val renumberedTarget = reorderedTarget.mapIndexed { index, ref -> ref.copy(order = index) }
+
+        val oldVolumeId = chapter.volumeId
+        val rest = others.filter { it.volumeId != targetVolumeId && it.volumeId != oldVolumeId }
+        val renumberedOld = if (oldVolumeId != targetVolumeId) {
+            others.filter { it.volumeId == oldVolumeId }
+                .sortedBy { it.order }
+                .mapIndexed { index, ref -> ref.copy(order = index) }
+        } else {
+            emptyList()
+        }
+
+        val updated = metadata.copy(chapters = rest + renumberedOld + renumberedTarget)
+        return if (writeMetadata(folder, updated)) Result.success(Unit)
+        else Result.failure(IllegalStateException("写入元数据失败"))
+    }
+
+    /** 上移一位；首位无变化。 */
+    fun moveChapterUp(folder: String, chapterId: String): Result<Unit> {
+        val metadata = readMetadata(folder)
+            ?: return Result.failure(IllegalStateException("无法读取 project.json"))
+        val chapter = metadata.chapters.firstOrNull { it.id == chapterId }
+            ?: return Result.failure(IllegalArgumentException("章节不存在"))
+        return moveChapter(folder, chapterId, chapter.volumeId, chapter.order - 1)
+    }
+
+    /** 下移一位；末位无变化。 */
+    fun moveChapterDown(folder: String, chapterId: String): Result<Unit> {
+        val metadata = readMetadata(folder)
+            ?: return Result.failure(IllegalStateException("无法读取 project.json"))
+        val chapter = metadata.chapters.firstOrNull { it.id == chapterId }
+            ?: return Result.failure(IllegalArgumentException("章节不存在"))
+        return moveChapter(folder, chapterId, chapter.volumeId, chapter.order + 1)
+    }
+
     fun readMetadata(folder: String): ProjectMetadata? {
         val text = (access.readText("$folder/project.json") as? FileAccessResult.Success)?.value
             ?: return null
