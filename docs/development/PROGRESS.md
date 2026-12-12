@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P05 已完成；下一阶段 P06
-- 当前任务：SP-0604 — 实现自动备份保留策略
-- 最近完成任务：SP-0603（2026-12-12）
+- 当前任务：SP-0605 — 实现手动快照及备注
+- 最近完成任务：SP-0604（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -102,7 +102,8 @@
   - 证据：`SafeWriteStrategy`（按能力分支：原子替换 / 备份副本 + 覆盖写 + 校验）；`ChapterContentRepository` 接入；114 个领域测试通过（8 个故障注入用例）；记录见 `docs/development/evidence/SP-0602-安全写入记录.md`。
 - [x] SP-0603 — DONE — 实现自动保存触发策略
   - 证据：`AutoSaveController`（500ms 防抖 + flush）、`EditorScreen` 接入返回/ON_PAUSE 保存；120 个领域测试通过；真机验证自动保存与切后台保存；调试中修复 SAF `.tmp` 命名与保存上下文缺失两个真实缺陷；记录见 `docs/development/evidence/SP-0603-自动保存记录.md`。
-- [ ] SP-0604 — NOT_STARTED — 实现自动备份保留策略
+- [x] SP-0604 — DONE — 实现自动备份保留策略
+  - 证据：`AutoBackupService`（`backups/automatic/<id>/<timestamp>.txt`，数量 10 份/空间 50MB 上限）；保存成功后触发、失败只记日志；126 个领域测试通过；真机生成 3 个备份并验证目录结构；记录见 `docs/development/evidence/SP-0604-自动备份记录.md`。
 - [ ] SP-0605 — NOT_STARTED — 实现手动快照及备注
 - [ ] SP-0606 — NOT_STARTED — 实现快照恢复与恢复前保护
 - [ ] SP-0607 — NOT_STARTED — 实现外部修改检测与冲突保护
@@ -170,6 +171,7 @@
 | 2026-12-12 | SP-0601 | 保存协调器只做纯逻辑与测试，不接 UI；不做请求合并/防抖（留给 SP-0603）；domain 增加 coroutines 依赖 | 用户已确认 |
 | 2026-12-12 | SP-0602 | 当前 SAF 走备份副本策略（不依赖 rename）；失败保留 .bak、清理 .tmp；真机端到端留 SP-0603 | 用户已确认 |
 | 2026-12-12 | SP-0603 | 防抖 500ms + 返回/ON_PAUSE flush；临时/备份文件用标准扩展名（SAF 限制）；保存失败显示错误详情 | 用户已确认 |
+| 2026-12-12 | SP-0604 | 自动备份默认每章节 10 份、单章节 50MB；备份失败静默记录不影响正文；自动备份与手动快照分开 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -430,3 +432,12 @@
 - 验证证据：`research/evidence/SP-0603-自动保存.png`。
 - 尚未解决：快速输入写盘次数未真机统计；保存失败 UI 未真机构造。
 - 下一步最小动作：执行 SP-0604「实现自动备份保留策略」。
+
+### 2026-12-12 · SP-0604 完成
+- 当前任务与状态：SP-0604 DONE，下一任务 SP-0605（实现手动快照及备注）。
+- 已完成修改：新增 `AutoBackupService`/`BackupRetentionPolicy`；`EditorScreen` 保存成功后触发备份。
+- 实际运行命令：`./gradlew :core:domain:test`（126 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机生成 3 个备份。
+- 验证证据：`research/evidence/SP-0604-自动备份.png`。
+- 尚未解决：数量/空间上限真机未验证；备份失败真机未构造。
+- 数据注意：测试时误插入正文的文本已清理，测试产生的 backups 目录已删除。
+- 下一步最小动作：执行 SP-0605「实现手动快照及备注」。

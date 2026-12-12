@@ -36,6 +36,7 @@ import com.stillpage.app.data.library.OpenProjectUseCase
 import com.stillpage.app.data.library.ProjectMetadataRepository
 import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.app.presentation.theme.StillpageSpacing
+import com.stillpage.core.domain.AutoBackupService
 import com.stillpage.core.domain.AutoSaveController
 import com.stillpage.core.domain.ChapterContentRepository
 import com.stillpage.core.domain.ChapterId
@@ -123,7 +124,20 @@ fun EditorScreen(
         }
         val result = coordinator.save(chapterId, text)
         editorState = when (result) {
-            is SaveResult.Saved -> reduceEditorState(editorState, EditorEvent.SaveSucceeded(text))
+            is SaveResult.Saved -> {
+                reduceEditorState(editorState, EditorEvent.SaveSucceeded(text)).also {
+                    // 备份基于刚成功保存的文本；备份失败不影响正文与保存状态（SP-0604）。
+                    runCatching {
+                        rootRepository.openFileAccess()?.let { backupAccess ->
+                            when (val backupResult = AutoBackupService(backupAccess).backup(folder, chapterId, text)) {
+                                is com.stillpage.core.domain.BackupResult.Failed ->
+                                    android.util.Log.w("Stillpage", "备份失败: ${backupResult.message}")
+                                is com.stillpage.core.domain.BackupResult.Created -> Unit
+                            }
+                        }
+                    }.onFailure { android.util.Log.w("Stillpage", "备份异常", it) }
+                }
+            }
             is SaveResult.Failed -> reduceEditorState(editorState, EditorEvent.SaveFailed(result.message))
         }
     }
