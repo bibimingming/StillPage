@@ -31,12 +31,14 @@ fun PrototypeScreen(onBack: () -> Unit) {
             TextButton(onClick = { page = 1 }) { Text("SAF 原型") }
             TextButton(onClick = { page = 2 }) { Text("存储原型") }
             TextButton(onClick = { page = 3 }) { Text("组件") }
+            TextButton(onClick = { page = 4 }) { Text("元数据") }
         }
         when (page) {
             0 -> ProseTextFieldPrototype()
             1 -> SafPrototype()
             2 -> StoragePrototype()
-            else -> com.stillpage.app.presentation.components.ComponentsPreview()
+            3 -> com.stillpage.app.presentation.components.ComponentsPreview()
+            else -> MetadataPrototype()
         }
     }
 }

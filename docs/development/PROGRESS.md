@@ -3,9 +3,9 @@
 > 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
 
 ## 当前焦点
-- 当前阶段：P03 已完成；下一阶段 P04
-- 当前任务：SP-0402 — 实现 Project Metadata Repository
-- 最近完成任务：SP-0306（2026-12-12）
+- 当前阶段：P04 进行中
+- 当前任务：SP-0403 — 实现平台文件访问抽象与 SAF Adapter
+- 最近完成任务：SP-0402（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -74,7 +74,8 @@
   - 证据：`ProjectRenamer` 只改标题（.bak 备份 + 读回校验 + 失败保留）；`ProjectDeleter` 永久删除；删除对话框勾选确认；真机验证重命名、空标题拒绝、勾选删除、重启一致；记录见 `docs/development/evidence/SP-0306-重命名删除记录.md`。
 
 ### P04 · 项目文件格式与文件访问
-- [ ] SP-0402 — NOT_STARTED — 实现 Project Metadata Repository
+- [x] SP-0402 — DONE — 实现 Project Metadata Repository
+  - 证据：`ProjectMetadataResult`（5 类错误）、`ProjectMetadataParser`、`ProjectMetadataMapper`（处理两套模型映射的技术债）、`ProjectMetadataRepository`（.bak + 读回校验）；51 个领域测试通过；真机读取与写回验证；记录见 `docs/development/evidence/SP-0402-元数据仓库记录.md`。
 - [ ] SP-0403 — NOT_STARTED — 实现平台文件访问抽象与 SAF Adapter
 - [ ] SP-0404 — NOT_STARTED — 实现章节正文 TXT/Markdown 仓库
 - [ ] SP-0405 — NOT_STARTED — 实现项目结构校验与缺失文件诊断
@@ -146,6 +147,7 @@
 | 2026-12-12 | SP-0304 | 创建项目遵循「同名允许、目录自动后缀」的格式规范；写入失败回滚删除目录，不留半成品 | 用户已确认 |
 | 2026-12-12 | SP-0305 | 修复两个真实缺陷：协程取消被误判为「读取作品库失败」；快速退出导致最近打开未记录（改为点击即记录 + NonCancellable） | 用户已确认 |
 | 2026-12-12 | SP-0306 | 重命名只改标题不改目录；删除为永久删除（勾选确认）；写回前备份 .bak 并读回校验；「移出作品库」待后续 | 用户已确认 |
+| 2026-12-12 | SP-0402 | Project 不加时间字段（由调用方传入）；本任务暂不重构 ProjectRenamer；两套模型映射已补齐 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -309,3 +311,11 @@
 - 验证证据：`research/evidence/SP-0306-重命名与删除.png`。
 - 尚未解决：写回失败与删除权限失败未构造；「移出作品库」未实现。
 - 下一步最小动作：执行 SP-0402「实现 Project Metadata Repository」。
+
+### 2026-12-12 · SP-0402 完成
+- 当前任务与状态：SP-0402 DONE，下一任务 SP-0403（实现平台文件访问抽象与 SAF Adapter）。
+- 已完成修改：新增 `ProjectMetadataResult`/`Parser`/`Mapper`（domain）与 `ProjectMetadataRepository`（data）；原型区增加元数据验证页。
+- 实际运行命令：`./gradlew :core:domain:test`（51 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机读取与写回验证。
+- 验证证据：`research/evidence/SP-0402-元数据仓库.png`。
+- 尚未解决：权限错误与事务性写入失败未构造；未知版本 UI 未单独验证。
+- 下一步最小动作：执行 SP-0403「实现平台文件访问抽象与 SAF Adapter」。
