@@ -3,6 +3,7 @@ package com.stillpage.app.presentation.library
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import com.stillpage.app.data.library.LibraryRootRepository
+import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.app.data.library.LibraryScanResult
 import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.data.library.ProjectCreator
@@ -39,7 +41,10 @@ import com.stillpage.app.presentation.theme.StillpageSpacing
 import com.stillpage.core.domain.LibraryProject
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -62,7 +67,7 @@ private val updatedAtFormatter: DateTimeFormatter =
  */
 @Composable
 fun LibraryScreen(
-    onOpenEditor: () -> Unit,
+    onOpenEditor: (String) -> Unit,
     onOpenWorks: () -> Unit,
     onOpenPrototype: () -> Unit,
 ) {
@@ -77,6 +82,7 @@ fun LibraryScreen(
     var loaded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var scanState by remember { mutableStateOf<ScanState>(ScanState.Idle) }
+    var recentProjectId by remember { mutableStateOf<String?>(null) }
     var scanVersion by remember { mutableStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
@@ -87,6 +93,7 @@ fun LibraryScreen(
         val saved = rootRepository.savedRoot()
         rootUri = saved
         permissionValid = saved?.let { rootRepository.isPermissionValid(it) } ?: true
+        recentProjectId = AppPreferences.getRecentProjectId(context)
         loaded = true
     }
 
@@ -100,6 +107,9 @@ fun LibraryScreen(
                 scanState = try {
                     val result = withContext(Dispatchers.IO) { scanner.scan(uri) }
                     ScanState.Ready(result)
+                } catch (error: CancellationException) {
+                    // 页面切换导致的取消不是失败，交给协程正常结束。
+                    throw error
                 } catch (error: Exception) {
                     ScanState.Failed("读取作品库失败：${error.message ?: "未知错误"}")
                 }
@@ -199,7 +209,19 @@ fun LibraryScreen(
                 )
                 is ScanState.Ready -> LibraryProjectList(
                     result = state.result,
-                    onOpenEditor = onOpenEditor,
+                    recentProjectId = recentProjectId,
+                    onOpenProject = { projectId ->
+                        // 点击即视为打开：先记录最近打开，且不因随后快速返回而被取消。
+                        scope.launch(NonCancellable) {
+                            AppPreferences.setRecentProject(
+                                context,
+                                projectId.value,
+                                Instant.now().toString(),
+                            )
+                        }
+                        recentProjectId = projectId.value
+                        onOpenEditor(projectId.value)
+                    },
                 )
             }
         }
@@ -279,7 +301,8 @@ private fun LibraryHint(text: String) {
 @Composable
 private fun LibraryProjectList(
     result: LibraryScanResult,
-    onOpenEditor: () -> Unit,
+    recentProjectId: String?,
+    onOpenProject: (com.stillpage.core.domain.ProjectId) -> Unit,
 ) {
     if (result.projects.isEmpty()) {
         Column(
@@ -289,19 +312,22 @@ private fun LibraryProjectList(
         ) {
             Text("还没有作品", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "在小说库目录中创建作品的功能将在后续任务实现",
+                "点击「创建作品」新建一部小说",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Button(onClick = onOpenEditor) { Text("打开示例编辑器") }
         }
         return
     }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(result.projects) { project ->
-            ProjectRow(project)
+            ProjectRow(
+                project = project,
+                isRecent = project.projectId.value == recentProjectId,
+                onClick = { onOpenProject(project.projectId) },
+            )
         }
         if (result.problems.isNotEmpty()) {
             item {
@@ -316,16 +342,30 @@ private fun LibraryProjectList(
 }
 
 @Composable
-private fun ProjectRow(project: LibraryProject) {
+private fun ProjectRow(
+    project: LibraryProject,
+    isRecent: Boolean,
+    onClick: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(vertical = StillpageSpacing.sm),
     ) {
-        Text(
-            project.title.ifBlank { "未命名作品" },
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                project.title.ifBlank { "未命名作品" },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (isRecent) {
+                Text(
+                    "  最近打开",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         if (project.folder != project.title) {
             Text(
                 "目录：${project.folder}",

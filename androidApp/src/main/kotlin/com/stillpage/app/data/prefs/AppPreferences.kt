@@ -17,6 +17,8 @@ object AppPreferences {
 
     private val LAST_CHAPTER_ID = stringPreferencesKey("last_chapter_id")
     private val LIBRARY_ROOT_URI = stringPreferencesKey("library_root_uri")
+    private val RECENT_PROJECT_ID = stringPreferencesKey("recent_project_id")
+    private val RECENT_OPENED_AT = stringPreferencesKey("recent_opened_at")
 
     suspend fun setLastChapterId(context: Context, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -41,4 +43,17 @@ object AppPreferences {
             preferences.remove(LIBRARY_ROOT_URI)
         }
     }
+
+    suspend fun setRecentProject(context: Context, projectId: String, openedAt: String) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[RECENT_PROJECT_ID] = projectId
+            preferences[RECENT_OPENED_AT] = openedAt
+        }
+    }
+
+    suspend fun getRecentProjectId(context: Context): String? =
+        context.stillpagePrefs.data.first()[RECENT_PROJECT_ID]
+
+    suspend fun getRecentOpenedAt(context: Context): String? =
+        context.stillpagePrefs.data.first()[RECENT_OPENED_AT]
 }
