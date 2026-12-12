@@ -43,6 +43,8 @@ import com.stillpage.app.presentation.theme.StillpageSpacing
 import com.stillpage.core.domain.AutoBackupService
 import com.stillpage.core.domain.AutoSaveController
 import com.stillpage.core.domain.ChapterContentRepository
+import com.stillpage.core.domain.ChapterManager
+import com.stillpage.core.domain.ChapterRef
 import com.stillpage.core.domain.ChapterId
 import com.stillpage.core.domain.ChapterTextError
 import com.stillpage.core.domain.ChapterTextResult
@@ -53,6 +55,8 @@ import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.EditorState
 import com.stillpage.core.domain.EditorStatus
+import com.stillpage.core.domain.ProjectMetadata
+import com.stillpage.core.domain.VolumeRef
 import com.stillpage.core.domain.FileFingerprint
 import com.stillpage.core.domain.SaveCoordinator
 import com.stillpage.core.domain.SaveResult
@@ -120,6 +124,18 @@ fun EditorScreen(
     var restoring by remember { mutableStateOf(false) }
     var restoreMessage by remember { mutableStateOf<String?>(null) }
     var baseline by remember { mutableStateOf<FileFingerprint?>(null) }
+    var chaptersMetadata by remember { mutableStateOf<ProjectMetadata?>(null) }
+    var chaptersBusy by remember { mutableStateOf(false) }
+    var chaptersError by remember { mutableStateOf<String?>(null) }
+    var newChapterTitle by remember { mutableStateOf("") }
+    var newVolumeTitle by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<ChapterRef?>(null) }
+    var renameVolumeTarget by remember { mutableStateOf<VolumeRef?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var copyTarget by remember { mutableStateOf<ChapterRef?>(null) }
+    var copyText by remember { mutableStateOf("") }
+    var deleteChapterTarget by remember { mutableStateOf<ChapterRef?>(null) }
+    var deleteVolumeTarget by remember { mutableStateOf<VolumeRef?>(null) }
     var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -228,6 +244,29 @@ fun EditorScreen(
             }
             is RestoreResult.Failed -> restoreMessage = result.message
         }
+    }
+
+    suspend fun loadChapters() {
+        val access = rootRepository.openFileAccess() ?: return
+        val folder = projectFolder ?: return
+        chaptersMetadata = withContext(Dispatchers.IO) { ChapterManager(access).readMetadata(folder) }
+    }
+
+    suspend fun runChapterAction(action: String, block: suspend (access: com.stillpage.core.domain.ProjectFileAccess, folder: String) -> Result<*>) {
+        val access = rootRepository.openFileAccess()
+        val folder = projectFolder
+        if (access == null || folder == null) {
+            chaptersError = "尚未打开作品"
+            return
+        }
+        chaptersBusy = true
+        chaptersError = null
+        val result = withContext(Dispatchers.IO) { block(access, folder) }
+        chaptersBusy = false
+        if (result.isFailure) {
+            chaptersError = "${action}失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
+        }
+        loadChapters()
     }
 
     fun reloadExternal() {
@@ -372,7 +411,10 @@ fun EditorScreen(
                     Row {
                         TextButton(
                             enabled = editorState.status != EditorStatus.Loading && loadError == null,
-                            onClick = { showChapters = true },
+                            onClick = {
+                                showChapters = true
+                                scope.launch { loadChapters() }
+                            },
                         ) {
                             Text("目录", style = MaterialTheme.typography.bodyMedium)
                         }
@@ -466,6 +508,144 @@ fun EditorScreen(
                         Text("重新加载外部版本")
                     }
                 },
+            )
+        }
+
+        renameTarget?.let { chapter ->
+            AlertDialog(
+                onDismissRequest = { renameTarget = null },
+                title = { Text("重命名章节") },
+                text = {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text("章节标题") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = chapter
+                        val title = renameText
+                        renameTarget = null
+                        scope.launch {
+                            runChapterAction("重命名章节") { access, folder ->
+                                ChapterManager(access).renameChapter(folder, target.id, title)
+                            }
+                        }
+                    }) { Text("保存") }
+                },
+                dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("取消") } },
+            )
+        }
+
+        renameVolumeTarget?.let { volume ->
+            AlertDialog(
+                onDismissRequest = { renameVolumeTarget = null },
+                title = { Text("重命名卷") },
+                text = {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text("卷标题") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = volume
+                        val title = renameText
+                        renameVolumeTarget = null
+                        scope.launch {
+                            runChapterAction("重命名卷") { access, folder ->
+                                ChapterManager(access).renameVolume(folder, target.id, title)
+                            }
+                        }
+                    }) { Text("保存") }
+                },
+                dismissButton = { TextButton(onClick = { renameVolumeTarget = null }) { Text("取消") } },
+            )
+        }
+
+        copyTarget?.let { chapter ->
+            AlertDialog(
+                onDismissRequest = { copyTarget = null },
+                title = { Text("复制章节") },
+                text = {
+                    OutlinedTextField(
+                        value = copyText,
+                        onValueChange = { copyText = it },
+                        label = { Text("副本标题") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = chapter
+                        val title = copyText
+                        copyTarget = null
+                        scope.launch {
+                            runChapterAction("复制章节") { access, folder ->
+                                ChapterManager(access).copyChapter(folder, target.id, title)
+                            }
+                        }
+                    }) { Text("复制") }
+                },
+                dismissButton = { TextButton(onClick = { copyTarget = null }) { Text("取消") } },
+            )
+        }
+
+        deleteChapterTarget?.let { chapter ->
+            AlertDialog(
+                onDismissRequest = { deleteChapterTarget = null },
+                title = { Text("删除章节") },
+                text = {
+                    Text(
+                        "将删除「${chapter.title}」的正文文件，无法恢复。确定删除？",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = chapter
+                        deleteChapterTarget = null
+                        scope.launch {
+                            runChapterAction("删除章节") { access, folder ->
+                                ChapterManager(access).deleteChapter(folder, target.id)
+                            }
+                        }
+                    }) {
+                        Text("删除", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { deleteChapterTarget = null }) { Text("取消") } },
+            )
+        }
+
+        deleteVolumeTarget?.let { volume ->
+            AlertDialog(
+                onDismissRequest = { deleteVolumeTarget = null },
+                title = { Text("删除卷") },
+                text = {
+                    Text(
+                        "将删除卷「${volume.title}」，卷内章节会移到无卷，正文保留。确定删除？",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = volume
+                        deleteVolumeTarget = null
+                        scope.launch {
+                            runChapterAction("删除卷") { access, folder ->
+                                ChapterManager(access).deleteVolume(folder, target.id)
+                            }
+                        }
+                    }) {
+                        Text("删除", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { deleteVolumeTarget = null }) { Text("取消") } },
             )
         }
 
@@ -621,21 +801,127 @@ fun EditorScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f)),
-                contentAlignment = Alignment.Center,
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f)),
             ) {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(StillpageSpacing.md),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(StillpageSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(StillpageSpacing.xs),
                 ) {
-                    Text("章节目录（占位）", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "卷章管理在 P07 实现",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = { showChapters = false }) {
-                        Text("关闭目录", style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("章节目录", style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = { showChapters = false }) {
+                            Text("关闭", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    chaptersError?.let { message ->
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    chaptersMetadata?.let { metadata ->
+                        metadata.volumes.forEach { volume ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "卷 · ${volume.title}",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                TextButton(
+                                    onClick = {
+                                        renameVolumeTarget = volume
+                                        renameText = volume.title
+                                    },
+                                ) { Text("改名", style = MaterialTheme.typography.bodySmall) }
+                                TextButton(onClick = { deleteVolumeTarget = volume }) {
+                                    Text("删除", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                        metadata.chapters
+                            .sortedWith(compareBy({ it.volumeId == null }, { it.order }))
+                            .forEach { chapter ->
+                                val volumeName = metadata.volumes
+                                    .firstOrNull { it.id == chapter.volumeId }
+                                    ?.title
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(chapter.title, style = MaterialTheme.typography.bodyMedium)
+                                        if (volumeName != null) {
+                                            Text(
+                                                volumeName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            renameTarget = chapter
+                                            renameText = chapter.title
+                                        },
+                                    ) { Text("改名", style = MaterialTheme.typography.bodySmall) }
+                                    TextButton(
+                                        onClick = {
+                                            copyTarget = chapter
+                                            copyText = "${chapter.title} 副本"
+                                        },
+                                    ) { Text("复制", style = MaterialTheme.typography.bodySmall) }
+                                    TextButton(onClick = { deleteChapterTarget = chapter }) {
+                                        Text("删除", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+
+                        OutlinedTextField(
+                            value = newChapterTitle,
+                            onValueChange = { newChapterTitle = it },
+                            label = { Text("新章节标题") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(
+                            enabled = !chaptersBusy,
+                            onClick = {
+                                scope.launch {
+                                    runChapterAction("创建章节") { access, folder ->
+                                        ChapterManager(access).createChapter(folder, null, newChapterTitle)
+                                    }
+                                    if (chaptersError == null) newChapterTitle = ""
+                                }
+                            },
+                        ) { Text("新建章节（无卷）") }
+
+                        OutlinedTextField(
+                            value = newVolumeTitle,
+                            onValueChange = { newVolumeTitle = it },
+                            label = { Text("新卷标题") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(
+                            enabled = !chaptersBusy,
+                            onClick = {
+                                scope.launch {
+                                    runChapterAction("创建卷") { access, folder ->
+                                        ChapterManager(access).createVolume(folder, newVolumeTitle)
+                                    }
+                                    if (chaptersError == null) newVolumeTitle = ""
+                                }
+                            },
+                        ) { Text("新建卷") }
                     }
                 }
             }
