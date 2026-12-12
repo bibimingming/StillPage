@@ -28,7 +28,8 @@ class AutoSaveController(
             delay(debounceMs)
             val toSave = pendingText ?: return@launch
             pendingText = null
-            save(toSave)
+            // 取消只作用于防抖等待；一旦开始保存，必须完整执行，避免状态卡在 Saving。
+            withContext(NonCancellable) { save(toSave) }
         }
     }
 
