@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P04 已完成；下一阶段 P05
-- 当前任务：SP-0502 — 实现编辑页状态保存与恢复
-- 最近完成任务：SP-0501（2026-12-12）
+- 当前任务：SP-0503 — 建立目录抽屉与章节切换
+- 最近完成任务：SP-0502（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -86,7 +86,8 @@
 ### P05 · 正文编辑器
 - [x] SP-0501 — DONE — 建立 EditorScreen 与 EditText 容器
   - 证据：`EditorHost`（AndroidView + EditText，factory 只设置一次文本）、`EditorScreen` 读取第一章正文；真机验证正文显示、输入、重组后文字与光标保留、未写入文件；记录见 `docs/development/evidence/SP-0501-编辑器记录.md`。
-- [ ] SP-0502 — NOT_STARTED — 建立编辑状态与单向数据流
+- [x] SP-0502 — DONE — 建立编辑状态与单向数据流
+  - 证据：`EditorState`/`EditorEvent`/`reduceEditorState`（六态、Dirty 时忽略外部加载）；底栏状态标记；86 个领域测试通过；真机验证「已保存 → 未保存 → 已保存」与重组保持；记录见 `docs/development/evidence/SP-0502-编辑状态记录.md`。
 - [ ] SP-0503 — NOT_STARTED — 实现编辑器排版设置
 - [ ] SP-0504 — NOT_STARTED — 实现章节光标与滚动位置记忆
 - [ ] SP-0505 — NOT_STARTED — 实现编辑器基础快捷交互
@@ -156,6 +157,7 @@
 | 2026-12-12 | SP-0404 | 章节正文 UTF-8 无 BOM；BOM 读取时去除；非法编码报错不转换（GBK 留导入任务）；章节扩展名首发固定 .txt；ChapterContentRepository 放 domain（纯 JVM） | 用户已确认 |
 | 2026-12-12 | SP-0405 | 结构诊断只读不修复；不纳入编码检查（由章节仓库处理）；忽略隐藏文件与 .bak 的孤立判定 | 用户已确认 |
 | 2026-12-12 | SP-0501 | EditText 初始文本只在 factory 设置一次，update 不 setText；本任务不做保存与旋转恢复（分别属于 SP-0603、SP-0502） | 用户已确认 |
+| 2026-12-12 | SP-0502 | 外部加载在 Dirty/Saving 时被忽略；保存成功后若又输入回到 Dirty；编辑状态放 domain 纯函数便于测试 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -360,3 +362,11 @@
 - 验证证据：`research/evidence/SP-0501-*.png`。
 - 尚未解决：旋转/进程重建会重置文本（SP-0502 处理）；中文输入法与复制粘贴未在本页复测。
 - 下一步最小动作：执行 SP-0502「实现编辑页状态保存与恢复」。
+
+### 2026-12-12 · SP-0502 完成
+- 当前任务与状态：SP-0502 DONE，下一任务 SP-0503（建立目录抽屉与章节切换）。
+- 已完成修改：新增 `EditorState`/`EditorEvent`/`reduceEditorState`；`EditorScreen` 接入单向数据流与状态标记。
+- 实际运行命令：`./gradlew :core:domain:test`（86 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机验证状态切换与重组保持。
+- 验证证据：`research/evidence/SP-0502-状态标记.png`。
+- 尚未解决：保存路径只测单元、多章竞态未实测、旋转恢复未做。
+- 下一步最小动作：执行 SP-0503「建立目录抽屉与章节切换」。

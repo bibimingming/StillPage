@@ -30,6 +30,10 @@ import com.stillpage.core.domain.ChapterContentRepository
 import com.stillpage.core.domain.ChapterId
 import com.stillpage.core.domain.ChapterTextError
 import com.stillpage.core.domain.ChapterTextResult
+import com.stillpage.core.domain.EditorEvent
+import com.stillpage.core.domain.EditorState
+import com.stillpage.core.domain.EditorStatus
+import com.stillpage.core.domain.reduceEditorState
 import com.stillpage.core.domain.LibraryProject
 import com.stillpage.core.domain.ProjectFileAccess
 import com.stillpage.core.domain.ProjectId
@@ -39,18 +43,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 编辑页状态（SP-0501）。 */
-private sealed interface EditorScreenState {
-    data object Loading : EditorScreenState
-
-    data class Editing(
+/** 加载结果（SP-0501/SP-0502）。 */
+private sealed interface EditorLoadResult {
+    data class Loaded(
         val project: LibraryProject,
         val chapterTitle: String,
         val chapterId: ChapterId,
         val text: String,
-    ) : EditorScreenState
+    ) : EditorLoadResult
 
-    data class Failed(val message: String) : EditorScreenState
+    data class Failed(val message: String) : EditorLoadResult
 }
 
 /**
@@ -68,33 +70,48 @@ fun EditorScreen(
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
 
-    var state by remember { mutableStateOf<EditorScreenState>(EditorScreenState.Loading) }
+    var editorState by remember { mutableStateOf(EditorState()) }
+    var projectTitle by remember { mutableStateOf("") }
+    var chapterTitle by remember { mutableStateOf("") }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var showChapters by remember { mutableStateOf(false) }
 
     LaunchedEffect(projectId) {
         val id = runCatching { ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
-            state = EditorScreenState.Failed("项目标识非法：$projectId")
+            loadError = "项目标识非法：$projectId"
             return@LaunchedEffect
         }
         val access = rootRepository.openFileAccess()
         if (access == null) {
-            state = EditorScreenState.Failed("尚未选择小说库目录，请返回作品库重新选择")
+            loadError = "尚未选择小说库目录，请返回作品库重新选择"
             return@LaunchedEffect
         }
-        state = try {
+        val loaded = try {
             withContext(Dispatchers.IO) { loadEditorContent(access, id) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            EditorScreenState.Failed(error.message ?: "打开作品失败")
+            EditorLoadResult.Failed(error.message ?: "打开作品失败")
+        }
+        when (loaded) {
+            is EditorLoadResult.Loaded -> {
+                projectTitle = loaded.project.title
+                chapterTitle = loaded.chapterTitle
+                loadError = null
+                editorState = reduceEditorState(
+                    editorState,
+                    EditorEvent.ContentLoaded(loaded.chapterId, loaded.text),
+                )
+            }
+            is EditorLoadResult.Failed -> loadError = loaded.message
         }
     }
 
-    val title = when (val current = state) {
-        EditorScreenState.Loading -> "正在打开…"
-        is EditorScreenState.Editing -> current.project.title.ifBlank { "未命名作品" }
-        is EditorScreenState.Failed -> "无法打开"
+    val title = when {
+        loadError != null -> "无法打开"
+        editorState.status == EditorStatus.Loading -> "正在打开…"
+        else -> projectTitle.ifBlank { "未命名作品" }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -115,7 +132,7 @@ fun EditorScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(
-                    enabled = state is EditorScreenState.Editing,
+                    enabled = editorState.status != EditorStatus.Loading && loadError == null,
                     onClick = { showChapters = true },
                 ) {
                     Text("目录", style = MaterialTheme.typography.bodyMedium)
@@ -127,10 +144,15 @@ fun EditorScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                when (val current = state) {
-                    EditorScreenState.Loading -> CenteredHint("正在读取章节…")
-                    is EditorScreenState.Failed -> CenteredError(current.message)
-                    is EditorScreenState.Editing -> EditorHost(initialText = current.text)
+                when {
+                    loadError != null -> CenteredError(loadError!!)
+                    editorState.status == EditorStatus.Loading -> CenteredHint("正在读取章节…")
+                    else -> EditorHost(
+                        initialText = editorState.savedText,
+                        onTextChanged = { text ->
+                            editorState = reduceEditorState(editorState, EditorEvent.TextChanged(text))
+                        },
+                    )
                 }
             }
 
@@ -143,11 +165,22 @@ fun EditorScreen(
                 TextButton(onClick = onOpenWorks) {
                     Text("作品管理", style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(
-                    (state as? EditorScreenState.Editing)?.chapterTitle.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.md)) {
+                    Text(
+                        statusLabel(editorState.status),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (editorState.status == EditorStatus.Error) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Text(
+                        chapterTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -177,37 +210,47 @@ fun EditorScreen(
     }
 }
 
-private fun loadEditorContent(access: ProjectFileAccess, projectId: ProjectId): EditorScreenState {
+private fun loadEditorContent(access: ProjectFileAccess, projectId: ProjectId): EditorLoadResult {
     val project = OpenProjectUseCase(LibraryScanner(access)).open(projectId).getOrElse { error ->
-        return EditorScreenState.Failed(error.message ?: "无法打开作品")
+        return EditorLoadResult.Failed(error.message ?: "无法打开作品")
     }
 
     val metadata = when (val read = ProjectMetadataRepository(access).read(project.folder)) {
         is ProjectMetadataResult.Success -> read.metadata
-        is ProjectMetadataResult.Failure -> return EditorScreenState.Failed(
+        is ProjectMetadataResult.Failure -> return EditorLoadResult.Failed(
             describeMetadataError(read.error),
         )
     }
 
     val chapter = metadata.chapters.firstOrNull()
-        ?: return EditorScreenState.Failed("这个作品还没有章节，章节创建将在后续任务实现")
+        ?: return EditorLoadResult.Failed("这个作品还没有章节，章节创建将在后续任务实现")
 
     val chapterId = runCatching { ChapterId.fromPersisted(chapter.id) }.getOrNull()
-        ?: return EditorScreenState.Failed("章节 ID 非法：${chapter.id}")
+        ?: return EditorLoadResult.Failed("章节 ID 非法：${chapter.id}")
 
     val text = when (val read = ChapterContentRepository(access).read(project.folder, chapterId)) {
         is ChapterTextResult.Success -> read.text
-        is ChapterTextResult.Failure -> return EditorScreenState.Failed(
+        is ChapterTextResult.Failure -> return EditorLoadResult.Failed(
             describeChapterError(read.error),
         )
     }
 
-    return EditorScreenState.Editing(
+    return EditorLoadResult.Loaded(
         project = project,
         chapterTitle = chapter.title,
         chapterId = chapterId,
         text = text,
     )
+}
+
+/** 状态标签（SP-0502）。 */
+private fun statusLabel(status: EditorStatus): String = when (status) {
+    EditorStatus.Loading -> "读取中"
+    EditorStatus.Loaded -> "已保存"
+    EditorStatus.Dirty -> "未保存"
+    EditorStatus.Saving -> "保存中…"
+    EditorStatus.Saved -> "已保存"
+    EditorStatus.Error -> "保存失败"
 }
 
 private fun describeMetadataError(error: ProjectMetadataError): String = when (error) {
