@@ -1,9 +1,13 @@
 package com.stillpage.app.data.prefs
 
 import android.content.Context
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.stillpage.core.domain.EditorFontFamily
+import com.stillpage.core.domain.EditorPreferences
 import kotlinx.coroutines.flow.first
 
 private val Context.stillpagePrefs by preferencesDataStore(name = "stillpage_prefs")
@@ -19,6 +23,10 @@ object AppPreferences {
     private val LIBRARY_ROOT_URI = stringPreferencesKey("library_root_uri")
     private val RECENT_PROJECT_ID = stringPreferencesKey("recent_project_id")
     private val RECENT_OPENED_AT = stringPreferencesKey("recent_opened_at")
+    private val EDITOR_FONT_SIZE = floatPreferencesKey("editor_font_size_sp")
+    private val EDITOR_LINE_SPACING = floatPreferencesKey("editor_line_spacing")
+    private val EDITOR_PADDING = intPreferencesKey("editor_padding_dp")
+    private val EDITOR_FONT_FAMILY = stringPreferencesKey("editor_font_family")
 
     suspend fun setLastChapterId(context: Context, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -56,4 +64,28 @@ object AppPreferences {
 
     suspend fun getRecentOpenedAt(context: Context): String? =
         context.stillpagePrefs.data.first()[RECENT_OPENED_AT]
+
+    suspend fun getEditorPreferences(context: Context): EditorPreferences {
+        val preferences = context.stillpagePrefs.data.first()
+        return EditorPreferences(
+            fontSizeSp = preferences[EDITOR_FONT_SIZE] ?: EditorPreferences.DEFAULT_FONT_SIZE_SP,
+            lineSpacingMultiplier = preferences[EDITOR_LINE_SPACING]
+                ?: EditorPreferences.DEFAULT_LINE_SPACING,
+            horizontalPaddingDp = preferences[EDITOR_PADDING]
+                ?: EditorPreferences.DEFAULT_PADDING_DP,
+            fontFamily = when (preferences[EDITOR_FONT_FAMILY]) {
+                EditorFontFamily.SERIF.name -> EditorFontFamily.SERIF
+                else -> EditorFontFamily.SANS
+            },
+        )
+    }
+
+    suspend fun setEditorPreferences(context: Context, preferences: EditorPreferences) {
+        context.stillpagePrefs.edit { store ->
+            store[EDITOR_FONT_SIZE] = preferences.fontSizeSp
+            store[EDITOR_LINE_SPACING] = preferences.lineSpacingMultiplier
+            store[EDITOR_PADDING] = preferences.horizontalPaddingDp
+            store[EDITOR_FONT_FAMILY] = preferences.fontFamily.name
+        }
+    }
 }

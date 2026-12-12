@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,12 +26,15 @@ import com.stillpage.app.data.library.LibraryRootRepository
 import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.data.library.OpenProjectUseCase
 import com.stillpage.app.data.library.ProjectMetadataRepository
+import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.app.presentation.theme.StillpageSpacing
 import com.stillpage.core.domain.ChapterContentRepository
 import com.stillpage.core.domain.ChapterId
 import com.stillpage.core.domain.ChapterTextError
 import com.stillpage.core.domain.ChapterTextResult
 import com.stillpage.core.domain.EditorEvent
+import com.stillpage.core.domain.EditorFontFamily
+import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.EditorState
 import com.stillpage.core.domain.EditorStatus
 import com.stillpage.core.domain.reduceEditorState
@@ -41,7 +45,9 @@ import com.stillpage.core.domain.ProjectMetadataError
 import com.stillpage.core.domain.ProjectMetadataResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** 加载结果（SP-0501/SP-0502）。 */
 private sealed interface EditorLoadResult {
@@ -75,6 +81,13 @@ fun EditorScreen(
     var chapterTitle by remember { mutableStateOf("") }
     var loadError by remember { mutableStateOf<String?>(null) }
     var showChapters by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var preferences by remember { mutableStateOf(EditorPreferences()) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        preferences = AppPreferences.getEditorPreferences(context)
+    }
 
     LaunchedEffect(projectId) {
         val id = runCatching { ProjectId.fromPersisted(projectId) }.getOrNull()
@@ -149,6 +162,7 @@ fun EditorScreen(
                     editorState.status == EditorStatus.Loading -> CenteredHint("正在读取章节…")
                     else -> EditorHost(
                         initialText = editorState.savedText,
+                        preferences = preferences,
                         onTextChanged = { text ->
                             editorState = reduceEditorState(editorState, EditorEvent.TextChanged(text))
                         },
@@ -164,6 +178,9 @@ fun EditorScreen(
             ) {
                 TextButton(onClick = onOpenWorks) {
                     Text("作品管理", style = MaterialTheme.typography.bodyMedium)
+                }
+                TextButton(onClick = { showSettings = true }) {
+                    Text("设置", style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.md)) {
                     Text(
@@ -182,6 +199,17 @@ fun EditorScreen(
                     )
                 }
             }
+        }
+
+        if (showSettings) {
+            SettingsOverlay(
+                preferences = preferences,
+                onChange = { updated ->
+                    preferences = updated
+                    scope.launch { AppPreferences.setEditorPreferences(context, updated) }
+                },
+                onClose = { showSettings = false },
+            )
         }
 
         if (showChapters) {
@@ -299,6 +327,106 @@ private fun CenteredError(message: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+
+@Composable
+private fun SettingsOverlay(
+    preferences: EditorPreferences,
+    onChange: (EditorPreferences) -> Unit,
+    onClose: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(StillpageSpacing.sm),
+        ) {
+            Text("排版设置", style = MaterialTheme.typography.bodyLarge)
+
+            SettingStepper(
+                label = "字号",
+                value = "${preferences.fontSizeSp.toInt()}sp",
+                onDecrease = { onChange(preferences.withFontSize(preferences.fontSizeSp - 1f)) },
+                onIncrease = { onChange(preferences.withFontSize(preferences.fontSizeSp + 1f)) },
+            )
+            SettingStepper(
+                label = "行距",
+                value = String.format(Locale.US, "%.1f", preferences.lineSpacingMultiplier),
+                onDecrease = {
+                    onChange(preferences.withLineSpacing(preferences.lineSpacingMultiplier - 0.1f))
+                },
+                onIncrease = {
+                    onChange(preferences.withLineSpacing(preferences.lineSpacingMultiplier + 0.1f))
+                },
+            )
+            SettingStepper(
+                label = "边距",
+                value = "${preferences.horizontalPaddingDp}dp",
+                onDecrease = {
+                    onChange(preferences.withHorizontalPadding(preferences.horizontalPaddingDp - 4))
+                },
+                onIncrease = {
+                    onChange(preferences.withHorizontalPadding(preferences.horizontalPaddingDp + 4))
+                },
+            )
+            TextButton(
+                onClick = {
+                    onChange(
+                        preferences.withFontFamily(
+                            if (preferences.fontFamily == EditorFontFamily.SANS) {
+                                EditorFontFamily.SERIF
+                            } else {
+                                EditorFontFamily.SANS
+                            },
+                        ),
+                    )
+                },
+            ) {
+                Text(
+                    "字体：${if (preferences.fontFamily == EditorFontFamily.SANS) "系统默认" else "系统衬线"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text(
+                "段距与首行缩进将在后续任务加入",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onClose) {
+                Text("关闭", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingStepper(
+    label: String,
+    value: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.sm),
+    ) {
+        TextButton(onClick = onDecrease) {
+            Text("−", style = MaterialTheme.typography.bodyLarge)
+        }
+        Text(
+            "$label：$value",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onIncrease) {
+            Text("＋", style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

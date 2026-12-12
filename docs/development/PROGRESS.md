@@ -4,8 +4,8 @@
 
 ## 当前焦点
 - 当前阶段：P04 已完成；下一阶段 P05
-- 当前任务：SP-0503 — 建立目录抽屉与章节切换
-- 最近完成任务：SP-0502（2026-12-12）
+- 当前任务：SP-0504 — 实现撤销重做与系统返回保护
+- 最近完成任务：SP-0503（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -88,7 +88,8 @@
   - 证据：`EditorHost`（AndroidView + EditText，factory 只设置一次文本）、`EditorScreen` 读取第一章正文；真机验证正文显示、输入、重组后文字与光标保留、未写入文件；记录见 `docs/development/evidence/SP-0501-编辑器记录.md`。
 - [x] SP-0502 — DONE — 建立编辑状态与单向数据流
   - 证据：`EditorState`/`EditorEvent`/`reduceEditorState`（六态、Dirty 时忽略外部加载）；底栏状态标记；86 个领域测试通过；真机验证「已保存 → 未保存 → 已保存」与重组保持；记录见 `docs/development/evidence/SP-0502-编辑状态记录.md`。
-- [ ] SP-0503 — NOT_STARTED — 实现编辑器排版设置
+- [x] SP-0503 — DONE — 实现编辑器排版设置
+  - 证据：`EditorPreferences`（字号/行距/边距/字体，范围夹紧）、DataStore 持久化、设置覆盖层；`EditorHost` 只调 `setTextSize` 等显示属性，不调 `setText`；91 个领域测试通过；真机验证字号 17→22、正文不变、重启持久化；记录见 `docs/development/evidence/SP-0503-排版设置记录.md`。
 - [ ] SP-0504 — NOT_STARTED — 实现章节光标与滚动位置记忆
 - [ ] SP-0505 — NOT_STARTED — 实现编辑器基础快捷交互
 
@@ -158,6 +159,7 @@
 | 2026-12-12 | SP-0405 | 结构诊断只读不修复；不纳入编码检查（由章节仓库处理）；忽略隐藏文件与 .bak 的孤立判定 | 用户已确认 |
 | 2026-12-12 | SP-0501 | EditText 初始文本只在 factory 设置一次，update 不 setText；本任务不做保存与旋转恢复（分别属于 SP-0603、SP-0502） | 用户已确认 |
 | 2026-12-12 | SP-0502 | 外部加载在 Dirty/Saving 时被忽略；保存成功后若又输入回到 Dirty；编辑状态放 domain 纯函数便于测试 | 用户已确认 |
+| 2026-12-12 | SP-0503 | 本任务只做字号/行距/边距/字体；段距与首行缩进需 Spannable，留后续；设置只改显示不改正文 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -370,3 +372,11 @@
 - 验证证据：`research/evidence/SP-0502-状态标记.png`。
 - 尚未解决：保存路径只测单元、多章竞态未实测、旋转恢复未做。
 - 下一步最小动作：执行 SP-0503「建立目录抽屉与章节切换」。
+
+### 2026-12-12 · SP-0503 完成
+- 当前任务与状态：SP-0503 DONE，下一任务 SP-0504（实现撤销重做与系统返回保护）。
+- 已完成修改：新增 `EditorPreferences`；`AppPreferences` 增加读写；`EditorHost` 应用显示设置；`EditorScreen` 增加设置覆盖层。
+- 实际运行命令：`./gradlew :core:domain:test`（91 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机验证字号调整与持久化。
+- 验证证据：`research/evidence/SP-0503-字号22.png`。
+- 尚未解决：段距/缩进未实现；光标在调整字号时的保持未单独验证；字体视觉未对比。
+- 下一步最小动作：执行 SP-0504「实现撤销重做与系统返回保护」。
