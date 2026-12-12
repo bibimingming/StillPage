@@ -51,6 +51,8 @@ import com.stillpage.core.domain.BatchChapterUseCase
 import com.stillpage.core.domain.ChapterNumbering
 import com.stillpage.core.domain.ChapterNumberingPolicy
 import com.stillpage.core.domain.NumberingMode
+import com.stillpage.core.domain.ProjectWordCount
+import com.stillpage.core.domain.WordCountRepository
 import com.stillpage.core.domain.ChapterManager
 import com.stillpage.core.domain.ChapterRef
 import com.stillpage.core.domain.ChapterId
@@ -151,6 +153,7 @@ fun EditorScreen(
     var batchDeleteConfirm by remember { mutableStateOf(false) }
     var batchMoveConfirm by remember { mutableStateOf(false) }
     var numberingMode by remember { mutableStateOf(NumberingMode.VolumeLocal) }
+    var wordCounts by remember { mutableStateOf<ProjectWordCount?>(null) }
     var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -264,7 +267,15 @@ fun EditorScreen(
     suspend fun loadChapters() {
         val access = rootRepository.openFileAccess() ?: return
         val folder = projectFolder ?: return
-        chaptersMetadata = withContext(Dispatchers.IO) { ChapterManager(access).readMetadata(folder) }
+        val metadata = withContext(Dispatchers.IO) { ChapterManager(access).readMetadata(folder) }
+        chaptersMetadata = metadata
+        wordCounts = if (metadata == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                WordCountRepository(access).also { it.invalidate() }.countProject(folder, metadata)
+            }
+        }
     }
 
     suspend fun runChapterAction(action: String, block: suspend (access: com.stillpage.core.domain.ProjectFileAccess, folder: String) -> Result<*>) {
@@ -897,6 +908,13 @@ fun EditorScreen(
                             }
                         }
                     }
+                    wordCounts?.let { counts ->
+                        Text(
+                            "总字数：${counts.total}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     chaptersError?.let { message ->
                         Text(
                             message,
@@ -955,11 +973,16 @@ fun EditorScreen(
                                                 ChapterNumberingPolicy(mode = numberingMode),
                                             )[chapter.id]
                                         }
+                                        val wordCount = wordCounts?.byChapter?.get(chapter.id)
                                         Text(
-                                            if (number != null) {
-                                                "${ChapterNumbering.label(number)} · ${chapter.title}"
-                                            } else {
-                                                chapter.title
+                                            buildString {
+                                                if (number != null) {
+                                                    append("${ChapterNumbering.label(number)} · ")
+                                                }
+                                                append(chapter.title)
+                                                if (wordCount != null) {
+                                                    append(" · ${wordCount} 字")
+                                                }
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
