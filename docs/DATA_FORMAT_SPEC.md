@@ -168,6 +168,17 @@ backups/snapshots/<timestamp>/
 
 - v1 只支持**项目级**快照：完整复制 `project.json` 与 `chapters/`。
 - 快照默认不自动清理。
+- 快照目录内另有 `snapshot.json`（快照元数据，不属于项目主数据）：
+
+```json
+{
+  "format_version": 1,
+  "created_at": "2026-12-12T09:18:51.208880Z",
+  "note": "第三卷初稿完成"
+}
+```
+
+- `note` 可为空字符串；备注只影响快照元数据，不修改正文。
 - 恢复前必须保护当前版本；恢复失败不得破坏现有正文。
 
 ## 8. `format_version` 与迁移

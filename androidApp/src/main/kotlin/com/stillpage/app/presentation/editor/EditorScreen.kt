@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +52,9 @@ import com.stillpage.core.domain.EditorState
 import com.stillpage.core.domain.EditorStatus
 import com.stillpage.core.domain.SaveCoordinator
 import com.stillpage.core.domain.SaveResult
+import com.stillpage.core.domain.SnapshotInfo
+import com.stillpage.core.domain.SnapshotRepository
+import com.stillpage.core.domain.SnapshotResult
 import com.stillpage.core.domain.reduceEditorState
 import com.stillpage.core.domain.LibraryProject
 import com.stillpage.core.domain.ProjectFileAccess
@@ -101,6 +105,11 @@ fun EditorScreen(
     var restorePosition by remember { mutableStateOf<EditorPosition?>(null) }
     var latestPosition by remember { mutableStateOf(EditorPosition.START) }
     var projectFolder by remember { mutableStateOf<String?>(null) }
+    var showSnapshots by remember { mutableStateOf(false) }
+    var snapshots by remember { mutableStateOf<List<SnapshotInfo>>(emptyList()) }
+    var snapshotNote by remember { mutableStateOf("") }
+    var snapshotCreating by remember { mutableStateOf(false) }
+    var snapshotError by remember { mutableStateOf<String?>(null) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -139,6 +148,32 @@ fun EditorScreen(
                 }
             }
             is SaveResult.Failed -> reduceEditorState(editorState, EditorEvent.SaveFailed(result.message))
+        }
+    }
+
+    suspend fun loadSnapshots() {
+        val access = rootRepository.openFileAccess() ?: return
+        val folder = projectFolder ?: return
+        snapshots = withContext(Dispatchers.IO) { SnapshotRepository(access).list(folder) }
+    }
+
+    suspend fun createSnapshot(note: String) {
+        val access = rootRepository.openFileAccess()
+        val folder = projectFolder
+        if (access == null || folder == null) {
+            snapshotError = "尚未打开作品"
+            return
+        }
+        snapshotCreating = true
+        snapshotError = null
+        val result = withContext(Dispatchers.IO) { SnapshotRepository(access).create(folder, note) }
+        snapshotCreating = false
+        when (result) {
+            is SnapshotResult.Created -> {
+                snapshotNote = ""
+                loadSnapshots()
+            }
+            is SnapshotResult.Failed -> snapshotError = result.message
         }
     }
 
@@ -243,11 +278,22 @@ fun EditorScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                    TextButton(
-                        enabled = editorState.status != EditorStatus.Loading && loadError == null,
-                        onClick = { showChapters = true },
-                    ) {
-                        Text("目录", style = MaterialTheme.typography.bodyMedium)
+                    Row {
+                        TextButton(
+                            enabled = editorState.status != EditorStatus.Loading && loadError == null,
+                            onClick = { showChapters = true },
+                        ) {
+                            Text("目录", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        TextButton(
+                            enabled = projectFolder != null,
+                            onClick = {
+                                showSnapshots = true
+                                scope.launch { loadSnapshots() }
+                            },
+                        ) {
+                            Text("快照", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
@@ -301,6 +347,76 @@ fun EditorScreen(
                             chapterTitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showSnapshots) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(StillpageSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(StillpageSpacing.sm),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("手动快照", style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = { showSnapshots = false }) {
+                            Text("关闭", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (snapshots.isEmpty()) {
+                        Text(
+                            "还没有快照。快照用于保留重要创作节点，不会被自动清理。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(StillpageSpacing.xs)) {
+                            snapshots.forEach { snapshot ->
+                                Text(
+                                    text = buildString {
+                                        append(if (snapshot.corrupted) "⚠ 损坏 · " else "")
+                                        append(snapshot.createdAt?.toString() ?: "未知时间")
+                                        if (snapshot.note.isNotBlank()) append(" · ${snapshot.note}")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (snapshot.corrupted) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = snapshotNote,
+                        onValueChange = { snapshotNote = it },
+                        label = { Text("备注（可选）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        enabled = !snapshotCreating,
+                        onClick = { scope.launch { createSnapshot(snapshotNote) } },
+                    ) {
+                        Text(if (snapshotCreating) "创建中…" else "创建快照")
+                    }
+                    snapshotError?.let { message ->
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
