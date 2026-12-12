@@ -20,7 +20,10 @@ import com.stillpage.app.presentation.theme.StillpageSpacing
  * 只列出计划中的管理入口占位，不实现任何真实功能。
  */
 @Composable
-fun WorksScreen(onBack: () -> Unit) {
+fun WorksScreen(
+    onBack: () -> Unit,
+    onOpenGlobalStatistics: () -> Unit = {},
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -35,6 +38,9 @@ fun WorksScreen(onBack: () -> Unit) {
                 Text("返回", style = MaterialTheme.typography.bodyMedium)
             }
             Text("作品管理", style = MaterialTheme.typography.headlineMedium)
+            TextButton(onClick = onOpenGlobalStatistics) {
+                Text("全局统计", style = MaterialTheme.typography.bodyMedium)
+            }
             TextButton(onClick = {}) {
                 Text(" ", style = MaterialTheme.typography.bodyMedium)
             }

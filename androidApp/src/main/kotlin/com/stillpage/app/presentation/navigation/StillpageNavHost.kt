@@ -9,6 +9,7 @@ import androidx.navigation.navArgument
 import com.stillpage.app.presentation.editor.EditorScreen
 import com.stillpage.app.presentation.library.LibraryScreen
 import com.stillpage.app.presentation.prototype.PrototypeScreen
+import com.stillpage.app.presentation.statistics.GlobalStatisticsScreen
 import com.stillpage.app.presentation.statistics.ProjectStatisticsScreen
 import com.stillpage.app.presentation.works.WorksScreen
 
@@ -19,6 +20,7 @@ object Routes {
     const val WORKS = "works"
     const val PROTOTYPE = "prototype"
     const val STATISTICS = "statistics"
+    const val STATISTICS_ALL = "statistics_all"
 
     fun editor(projectId: String): String = "$EDITOR/$projectId"
 
@@ -63,7 +65,13 @@ fun StillpageNavHost() {
             )
         }
         composable(Routes.WORKS) {
-            WorksScreen(onBack = { navController.popBackStack() })
+            WorksScreen(
+                onBack = { navController.popBackStack() },
+                onOpenGlobalStatistics = { navController.navigate(Routes.STATISTICS_ALL) },
+            )
+        }
+        composable(Routes.STATISTICS_ALL) {
+            GlobalStatisticsScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.PROTOTYPE) {
             PrototypeScreen(onBack = { navController.popBackStack() })
