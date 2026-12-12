@@ -1,5 +1,6 @@
 package com.stillpage.app.presentation.editor
 
+import android.content.Context
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.InputType
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.stillpage.core.domain.EditorFontFamily
+import com.stillpage.core.domain.EditorPosition
 import com.stillpage.core.domain.EditorPreferences
 
 /**
@@ -32,15 +34,17 @@ import com.stillpage.core.domain.EditorPreferences
 fun EditorHost(
     initialText: String,
     preferences: EditorPreferences = EditorPreferences(),
+    initialPosition: EditorPosition? = null,
     modifier: Modifier = Modifier,
     onTextChanged: (String) -> Unit = {},
+    onPositionChanged: (EditorPosition) -> Unit = {},
 ) {
     var lastApplied by remember { mutableStateOf<EditorPreferences?>(null) }
 
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
-            EditText(context).apply {
+            PositionAwareEditText(context).apply {
                 setBackgroundColor(0xFF141414.toInt())
                 setTextColor(0xFFE6E6E6.toInt())
                 setHintTextColor(0xFF7A7A7A.toInt())
@@ -48,8 +52,22 @@ fun EditorHost(
                 gravity = Gravity.TOP or Gravity.START
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 applyEditorPreferences(this, preferences)
+
+                var lastCursor = (initialPosition ?: EditorPosition.START).cursor
+                var lastScrollY = (initialPosition ?: EditorPosition.START).scrollY
+                onCursorChanged = { cursor ->
+                    lastCursor = cursor
+                    onPositionChanged(EditorPosition(lastCursor, lastScrollY))
+                }
+                setOnScrollChangeListener { _, _, scrollY, _, _ ->
+                    lastScrollY = scrollY
+                    onPositionChanged(EditorPosition(lastCursor, lastScrollY))
+                }
+
                 setText(initialText)
-                setSelection(text.length)
+                val restored = (initialPosition ?: EditorPosition.START).clampedTo(text.length)
+                setSelection(restored.cursor)
+                post { scrollTo(0, restored.scrollY) }
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(
                         s: CharSequence?,
@@ -89,5 +107,18 @@ private fun applyEditorPreferences(editText: EditText, preferences: EditorPrefer
     editText.typeface = when (preferences.fontFamily) {
         EditorFontFamily.SANS -> Typeface.SANS_SERIF
         EditorFontFamily.SERIF -> Typeface.SERIF
+    }
+}
+
+
+/**
+ * 重写 [android.widget.EditText.onSelectionChanged] 以兼容 API 26（`setOnSelectionChanged` 需要 API 29）。
+ */
+private class PositionAwareEditText(context: Context) : EditText(context) {
+    var onCursorChanged: ((Int) -> Unit)? = null
+
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        onCursorChanged?.invoke(selStart)
     }
 }

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.stillpage.core.domain.EditorFontFamily
+import com.stillpage.core.domain.EditorPosition
 import com.stillpage.core.domain.EditorPreferences
 import kotlinx.coroutines.flow.first
 
@@ -79,6 +80,23 @@ object AppPreferences {
             },
         )
     }
+
+    suspend fun getEditorPosition(context: Context, chapterId: String): EditorPosition? {
+        val raw = context.stillpagePrefs.data.first()[positionKey(chapterId)] ?: return null
+        val parts = raw.split(',')
+        if (parts.size != 2) return null
+        val cursor = parts[0].toIntOrNull() ?: return null
+        val scrollY = parts[1].toIntOrNull() ?: return null
+        return EditorPosition(cursor = cursor, scrollY = scrollY)
+    }
+
+    suspend fun setEditorPosition(context: Context, chapterId: String, position: EditorPosition) {
+        context.stillpagePrefs.edit { store ->
+            store[positionKey(chapterId)] = "${position.cursor},${position.scrollY}"
+        }
+    }
+
+    private fun positionKey(chapterId: String) = stringPreferencesKey("editor_position_$chapterId")
 
     suspend fun setEditorPreferences(context: Context, preferences: EditorPreferences) {
         context.stillpagePrefs.edit { store ->

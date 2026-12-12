@@ -33,6 +33,7 @@ import com.stillpage.core.domain.ChapterId
 import com.stillpage.core.domain.ChapterTextError
 import com.stillpage.core.domain.ChapterTextResult
 import com.stillpage.core.domain.EditorEvent
+import com.stillpage.core.domain.EditorPosition
 import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.EditorState
@@ -83,6 +84,8 @@ fun EditorScreen(
     var showChapters by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var preferences by remember { mutableStateOf(EditorPreferences()) }
+    var restorePosition by remember { mutableStateOf<EditorPosition?>(null) }
+    var latestPosition by remember { mutableStateOf(EditorPosition.START) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -136,7 +139,16 @@ fun EditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = onBack) {
+                TextButton(
+                    onClick = {
+                        editorState.chapterId?.let { chapterId ->
+                            scope.launch {
+                                AppPreferences.setEditorPosition(context, chapterId.value, latestPosition)
+                            }
+                        }
+                        onBack()
+                    },
+                ) {
                     Text("返回", style = MaterialTheme.typography.bodyMedium)
                 }
                 Text(
@@ -163,9 +175,11 @@ fun EditorScreen(
                     else -> EditorHost(
                         initialText = editorState.savedText,
                         preferences = preferences,
+                        initialPosition = restorePosition,
                         onTextChanged = { text ->
                             editorState = reduceEditorState(editorState, EditorEvent.TextChanged(text))
                         },
+                        onPositionChanged = { position -> latestPosition = position },
                     )
                 }
             }
