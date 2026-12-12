@@ -48,6 +48,9 @@ import com.stillpage.core.domain.AutoBackupService
 import com.stillpage.core.domain.AutoSaveController
 import com.stillpage.core.domain.ChapterContentRepository
 import com.stillpage.core.domain.BatchChapterUseCase
+import com.stillpage.core.domain.ChapterNumbering
+import com.stillpage.core.domain.ChapterNumberingPolicy
+import com.stillpage.core.domain.NumberingMode
 import com.stillpage.core.domain.ChapterManager
 import com.stillpage.core.domain.ChapterRef
 import com.stillpage.core.domain.ChapterId
@@ -147,6 +150,7 @@ fun EditorScreen(
     var selectedChapterIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var batchDeleteConfirm by remember { mutableStateOf(false) }
     var batchMoveConfirm by remember { mutableStateOf(false) }
+    var numberingMode by remember { mutableStateOf(NumberingMode.VolumeLocal) }
     var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -320,6 +324,7 @@ fun EditorScreen(
     LaunchedEffect(Unit) {
         preferences = AppPreferences.getEditorPreferences(context)
         experience = AppPreferences.getEditorExperience(context)
+        numberingMode = AppPreferences.getNumberingMode(context)
     }
 
     // 全屏时系统返回键先退出全屏（SP-0505）。
@@ -841,6 +846,7 @@ fun EditorScreen(
             SettingsOverlay(
                 preferences = preferences,
                 experience = experience,
+                numberingMode = numberingMode,
                 onChange = { updated ->
                     preferences = updated
                     scope.launch { AppPreferences.setEditorPreferences(context, updated) }
@@ -848,6 +854,10 @@ fun EditorScreen(
                 onExperienceChange = { updated ->
                     experience = updated
                     scope.launch { AppPreferences.setEditorExperience(context, updated) }
+                },
+                onNumberingChange = { mode ->
+                    numberingMode = mode
+                    scope.launch { AppPreferences.setNumberingMode(context, mode) }
                 },
                 onClose = { showSettings = false },
             )
@@ -939,7 +949,20 @@ fun EditorScreen(
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(chapter.title, style = MaterialTheme.typography.bodyMedium)
+                                        val number = chaptersMetadata?.let { metadata ->
+                                            ChapterNumbering.numbers(
+                                                metadata,
+                                                ChapterNumberingPolicy(mode = numberingMode),
+                                            )[chapter.id]
+                                        }
+                                        Text(
+                                            if (number != null) {
+                                                "${ChapterNumbering.label(number)} · ${chapter.title}"
+                                            } else {
+                                                chapter.title
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
                                         if (volumeName != null) {
                                             Text(
                                                 volumeName,
@@ -1275,8 +1298,10 @@ private fun CenteredError(message: String) {
 private fun SettingsOverlay(
     preferences: EditorPreferences,
     experience: EditorExperience,
+    numberingMode: NumberingMode,
     onChange: (EditorPreferences) -> Unit,
     onExperienceChange: (EditorExperience) -> Unit,
+    onNumberingChange: (NumberingMode) -> Unit,
     onClose: () -> Unit,
 ) {
     Box(
@@ -1354,6 +1379,20 @@ private fun SettingsOverlay(
                 checked = experience.keepScreenOn,
                 onToggle = {
                     onExperienceChange(experience.copy(keepScreenOn = !experience.keepScreenOn))
+                },
+            )
+
+            ToggleRow(
+                label = if (numberingMode == NumberingMode.VolumeLocal) "编号：卷内连续" else "编号：全书连续",
+                checked = numberingMode == NumberingMode.WholeBook,
+                onToggle = {
+                    onNumberingChange(
+                        if (numberingMode == NumberingMode.VolumeLocal) {
+                            NumberingMode.WholeBook
+                        } else {
+                            NumberingMode.VolumeLocal
+                        },
+                    )
                 },
             )
 

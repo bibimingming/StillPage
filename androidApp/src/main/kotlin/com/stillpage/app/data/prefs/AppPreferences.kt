@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.stillpage.core.domain.EditorFontFamily
+import com.stillpage.core.domain.ChapterNumberingPolicy
 import com.stillpage.core.domain.EditorExperience
+import com.stillpage.core.domain.NumberingMode
 import com.stillpage.core.domain.EditorPosition
 import com.stillpage.core.domain.EditorPreferences
 import kotlinx.coroutines.flow.first
@@ -33,6 +35,7 @@ object AppPreferences {
     private val TYPEWRITER_MODE = booleanPreferencesKey("editor_typewriter_mode")
     private val EDITOR_FULLSCREEN = booleanPreferencesKey("editor_fullscreen")
     private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
+    private val NUMBERING_MODE = stringPreferencesKey("chapter_numbering_mode")
 
     suspend fun setLastChapterId(context: Context, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -110,6 +113,20 @@ object AppPreferences {
             fullscreen = preferences[EDITOR_FULLSCREEN] ?: false,
             keepScreenOn = preferences[EDITOR_KEEP_SCREEN_ON] ?: false,
         )
+    }
+
+    suspend fun getNumberingMode(context: Context): NumberingMode {
+        val value = context.stillpagePrefs.data.first()[NUMBERING_MODE]
+        return when (value) {
+            NumberingMode.WholeBook.name -> NumberingMode.WholeBook
+            else -> NumberingMode.VolumeLocal
+        }
+    }
+
+    suspend fun setNumberingMode(context: Context, mode: NumberingMode) {
+        context.stillpagePrefs.edit { store ->
+            store[NUMBERING_MODE] = mode.name
+        }
     }
 
     suspend fun setEditorExperience(context: Context, experience: EditorExperience) {
