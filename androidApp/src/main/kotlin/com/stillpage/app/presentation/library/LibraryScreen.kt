@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.stillpage.app.data.library.LibraryRootRepository
 import com.stillpage.app.data.library.LibraryScanResult
 import com.stillpage.app.data.library.LibraryScanner
+import com.stillpage.app.data.library.ProjectCreator
 import com.stillpage.app.presentation.theme.StillpageSpacing
 import com.stillpage.core.domain.LibraryProject
 import java.time.ZoneId
@@ -65,6 +69,7 @@ fun LibraryScreen(
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
     val scanner = remember { LibraryScanner(context) }
+    val creator = remember { ProjectCreator(context) }
     val scope = rememberCoroutineScope()
 
     var rootUri by remember { mutableStateOf<Uri?>(null) }
@@ -72,6 +77,11 @@ fun LibraryScreen(
     var loaded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var scanState by remember { mutableStateOf<ScanState>(ScanState.Idle) }
+    var scanVersion by remember { mutableStateOf(0) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var newTitle by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    var createError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         val saved = rootRepository.savedRoot()
@@ -80,7 +90,7 @@ fun LibraryScreen(
         loaded = true
     }
 
-    LaunchedEffect(rootUri, permissionValid) {
+    LaunchedEffect(rootUri, permissionValid, scanVersion) {
         val uri = rootUri
         when {
             uri == null -> scanState = ScanState.Idle
@@ -157,6 +167,15 @@ fun LibraryScreen(
                 TextButton(onClick = { picker.launch(null) }) {
                     Text(if (rootUri == null) "选择目录" else "重新选择")
                 }
+                if (rootUri != null && permissionValid) {
+                    TextButton(onClick = {
+                        newTitle = ""
+                        createError = null
+                        showCreateDialog = true
+                    }) {
+                        Text("创建作品")
+                    }
+                }
             }
             message?.let {
                 Text(
@@ -192,6 +211,58 @@ fun LibraryScreen(
             TextButton(onClick = onOpenWorks) {
                 Text("作品管理", style = MaterialTheme.typography.bodyMedium)
             }
+        }
+
+        if (showCreateDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!creating) showCreateDialog = false },
+                title = { Text("创建作品") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = newTitle,
+                            onValueChange = { newTitle = it },
+                            label = { Text("作品名称") },
+                            singleLine = true,
+                        )
+                        createError?.let { reason ->
+                            Text(
+                                reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !creating,
+                        onClick = {
+                            val uri = rootUri ?: return@TextButton
+                            creating = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { creator.create(uri, newTitle) }
+                                creating = false
+                                if (result.isSuccess) {
+                                    showCreateDialog = false
+                                    newTitle = ""
+                                    createError = null
+                                    scanVersion += 1
+                                } else {
+                                    createError = result.exceptionOrNull()?.message ?: "创建失败"
+                                }
+                            }
+                        },
+                    ) {
+                        Text(if (creating) "创建中…" else "创建")
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !creating, onClick = { showCreateDialog = false }) {
+                        Text("取消")
+                    }
+                },
+            )
         }
     }
 }
@@ -255,6 +326,13 @@ private fun ProjectRow(project: LibraryProject) {
             project.title.ifBlank { "未命名作品" },
             style = MaterialTheme.typography.bodyLarge,
         )
+        if (project.folder != project.title) {
+            Text(
+                "目录：${project.folder}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Text(
             project.updatedAt?.let { "更新于 ${updatedAtFormatter.format(it)}" } ?: "无更新时间记录",
             style = MaterialTheme.typography.bodySmall,
