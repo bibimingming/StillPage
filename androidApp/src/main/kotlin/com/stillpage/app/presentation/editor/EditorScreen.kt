@@ -1,5 +1,9 @@
 package com.stillpage.app.presentation.editor
 
+import android.app.Activity
+import android.content.ContextWrapper
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +38,7 @@ import com.stillpage.core.domain.ChapterTextError
 import com.stillpage.core.domain.ChapterTextResult
 import com.stillpage.core.domain.EditorEvent
 import com.stillpage.core.domain.EditorPosition
+import com.stillpage.core.domain.EditorExperience
 import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.EditorState
@@ -84,12 +89,31 @@ fun EditorScreen(
     var showChapters by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var preferences by remember { mutableStateOf(EditorPreferences()) }
+    var experience by remember { mutableStateOf(EditorExperience()) }
     var restorePosition by remember { mutableStateOf<EditorPosition?>(null) }
     var latestPosition by remember { mutableStateOf(EditorPosition.START) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         preferences = AppPreferences.getEditorPreferences(context)
+        experience = AppPreferences.getEditorExperience(context)
+    }
+
+    // 全屏时系统返回键先退出全屏（SP-0505）。
+    BackHandler(enabled = experience.fullscreen) {
+        val updated = experience.copy(fullscreen = false)
+        experience = updated
+        scope.launch { AppPreferences.setEditorExperience(context, updated) }
+    }
+
+    // 屏幕常亮（SP-0505）。
+    LaunchedEffect(experience.keepScreenOn) {
+        val activity = context.findActivity() ?: return@LaunchedEffect
+        if (experience.keepScreenOn) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     LaunchedEffect(projectId) {
@@ -132,15 +156,16 @@ fun EditorScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = StillpageSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(
-                    onClick = {
+            if (!experience.fullscreen) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = StillpageSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TextButton(
+                        onClick = {
                         editorState.chapterId?.let { chapterId ->
                             scope.launch {
                                 AppPreferences.setEditorPosition(context, chapterId.value, latestPosition)
@@ -156,11 +181,12 @@ fun EditorScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(
-                    enabled = editorState.status != EditorStatus.Loading && loadError == null,
-                    onClick = { showChapters = true },
-                ) {
-                    Text("目录", style = MaterialTheme.typography.bodyMedium)
+                    TextButton(
+                        enabled = editorState.status != EditorStatus.Loading && loadError == null,
+                        onClick = { showChapters = true },
+                    ) {
+                        Text("目录", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
 
@@ -176,6 +202,7 @@ fun EditorScreen(
                         initialText = editorState.savedText,
                         preferences = preferences,
                         initialPosition = restorePosition,
+                        typewriterMode = experience.typewriterMode,
                         onTextChanged = { text ->
                             editorState = reduceEditorState(editorState, EditorEvent.TextChanged(text))
                         },
@@ -184,33 +211,35 @@ fun EditorScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = StillpageSpacing.sm),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(onClick = onOpenWorks) {
+            if (!experience.fullscreen) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = StillpageSpacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TextButton(onClick = onOpenWorks) {
                     Text("作品管理", style = MaterialTheme.typography.bodyMedium)
                 }
                 TextButton(onClick = { showSettings = true }) {
                     Text("设置", style = MaterialTheme.typography.bodyMedium)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.md)) {
-                    Text(
-                        statusLabel(editorState.status),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (editorState.status == EditorStatus.Error) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Text(
-                        chapterTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.md)) {
+                        Text(
+                            statusLabel(editorState.status),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (editorState.status == EditorStatus.Error) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        Text(
+                            chapterTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -218,9 +247,14 @@ fun EditorScreen(
         if (showSettings) {
             SettingsOverlay(
                 preferences = preferences,
+                experience = experience,
                 onChange = { updated ->
                     preferences = updated
                     scope.launch { AppPreferences.setEditorPreferences(context, updated) }
+                },
+                onExperienceChange = { updated ->
+                    experience = updated
+                    scope.launch { AppPreferences.setEditorExperience(context, updated) }
                 },
                 onClose = { showSettings = false },
             )
@@ -349,7 +383,9 @@ private fun CenteredError(message: String) {
 @Composable
 private fun SettingsOverlay(
     preferences: EditorPreferences,
+    experience: EditorExperience,
     onChange: (EditorPreferences) -> Unit,
+    onExperienceChange: (EditorExperience) -> Unit,
     onClose: () -> Unit,
 ) {
     Box(
@@ -408,6 +444,28 @@ private fun SettingsOverlay(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            ToggleRow(
+                label = "打字机模式",
+                checked = experience.typewriterMode,
+                onToggle = {
+                    onExperienceChange(experience.copy(typewriterMode = !experience.typewriterMode))
+                },
+            )
+            ToggleRow(
+                label = "全屏",
+                checked = experience.fullscreen,
+                onToggle = {
+                    onExperienceChange(experience.copy(fullscreen = !experience.fullscreen))
+                },
+            )
+            ToggleRow(
+                label = "屏幕常亮",
+                checked = experience.keepScreenOn,
+                onToggle = {
+                    onExperienceChange(experience.copy(keepScreenOn = !experience.keepScreenOn))
+                },
+            )
+
             Text(
                 "段距与首行缩进将在后续任务加入",
                 style = MaterialTheme.typography.bodySmall,
@@ -443,4 +501,29 @@ private fun SettingStepper(
             Text("＋", style = MaterialTheme.typography.bodyLarge)
         }
     }
+}
+
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+    TextButton(onClick = onToggle) {
+        Text(
+            "$label：${if (checked) "开" else "关"}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (checked) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+private fun android.content.Context.findActivity(): Activity? {
+    var current: android.content.Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }

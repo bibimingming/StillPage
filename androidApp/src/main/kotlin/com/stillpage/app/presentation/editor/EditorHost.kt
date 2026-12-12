@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -35,11 +36,13 @@ fun EditorHost(
     initialText: String,
     preferences: EditorPreferences = EditorPreferences(),
     initialPosition: EditorPosition? = null,
+    typewriterMode: Boolean = false,
     modifier: Modifier = Modifier,
     onTextChanged: (String) -> Unit = {},
     onPositionChanged: (EditorPosition) -> Unit = {},
 ) {
     var lastApplied by remember { mutableStateOf<EditorPreferences?>(null) }
+    val typewriter = rememberUpdatedState(typewriterMode)
 
     AndroidView(
         modifier = modifier.fillMaxSize(),
@@ -57,6 +60,7 @@ fun EditorHost(
                 var lastScrollY = (initialPosition ?: EditorPosition.START).scrollY
                 onCursorChanged = { cursor ->
                     lastCursor = cursor
+                    applyTypewriterScroll(this, typewriter.value)
                     onPositionChanged(EditorPosition(lastCursor, lastScrollY))
                 }
                 setOnScrollChangeListener { _, _, scrollY, _, _ ->
@@ -85,6 +89,7 @@ fun EditorHost(
 
                     override fun afterTextChanged(s: Editable?) {
                         onTextChanged(s?.toString().orEmpty())
+                        applyTypewriterScroll(this@apply, typewriter.value)
                     }
                 })
             }
@@ -97,6 +102,22 @@ fun EditorHost(
             }
         },
     )
+}
+
+/**
+ * 打字机模式：把当前行滚动到屏幕约 1/3 高度（SP-0505）。
+ *
+ * 已知限制：用户手动滚动后，下一次光标移动或输入会把视图拉回。
+ */
+private fun applyTypewriterScroll(editText: EditText, enabled: Boolean) {
+    if (!enabled) return
+    val layout = editText.layout ?: return
+    val cursor = editText.selectionStart.coerceAtLeast(0)
+    if (cursor > layout.text.length) return
+    val line = layout.getLineForOffset(cursor)
+    val lineTop = layout.getLineTop(line)
+    val target = editText.height / 3
+    editText.scrollTo(0, (lineTop - target).coerceAtLeast(0))
 }
 
 private fun applyEditorPreferences(editText: EditText, preferences: EditorPreferences) {

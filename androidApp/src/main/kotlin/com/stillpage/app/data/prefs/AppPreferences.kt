@@ -1,12 +1,14 @@
 package com.stillpage.app.data.prefs
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.stillpage.core.domain.EditorFontFamily
+import com.stillpage.core.domain.EditorExperience
 import com.stillpage.core.domain.EditorPosition
 import com.stillpage.core.domain.EditorPreferences
 import kotlinx.coroutines.flow.first
@@ -28,6 +30,9 @@ object AppPreferences {
     private val EDITOR_LINE_SPACING = floatPreferencesKey("editor_line_spacing")
     private val EDITOR_PADDING = intPreferencesKey("editor_padding_dp")
     private val EDITOR_FONT_FAMILY = stringPreferencesKey("editor_font_family")
+    private val TYPEWRITER_MODE = booleanPreferencesKey("editor_typewriter_mode")
+    private val EDITOR_FULLSCREEN = booleanPreferencesKey("editor_fullscreen")
+    private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
 
     suspend fun setLastChapterId(context: Context, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -97,6 +102,23 @@ object AppPreferences {
     }
 
     private fun positionKey(chapterId: String) = stringPreferencesKey("editor_position_$chapterId")
+
+    suspend fun getEditorExperience(context: Context): EditorExperience {
+        val preferences = context.stillpagePrefs.data.first()
+        return EditorExperience(
+            typewriterMode = preferences[TYPEWRITER_MODE] ?: false,
+            fullscreen = preferences[EDITOR_FULLSCREEN] ?: false,
+            keepScreenOn = preferences[EDITOR_KEEP_SCREEN_ON] ?: false,
+        )
+    }
+
+    suspend fun setEditorExperience(context: Context, experience: EditorExperience) {
+        context.stillpagePrefs.edit { store ->
+            store[TYPEWRITER_MODE] = experience.typewriterMode
+            store[EDITOR_FULLSCREEN] = experience.fullscreen
+            store[EDITOR_KEEP_SCREEN_ON] = experience.keepScreenOn
+        }
+    }
 
     suspend fun setEditorPreferences(context: Context, preferences: EditorPreferences) {
         context.stillpagePrefs.edit { store ->

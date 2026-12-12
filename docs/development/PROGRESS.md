@@ -3,9 +3,9 @@
 > 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
 
 ## 当前焦点
-- 当前阶段：P04 已完成；下一阶段 P05
-- 当前任务：SP-0504 — 实现撤销重做与系统返回保护
-- 最近完成任务：SP-0503（2026-12-12）
+- 当前阶段：P05 已完成；下一阶段 P06
+- 当前任务：SP-0601 — 实现单文档串行保存协调器
+- 最近完成任务：SP-0505（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -83,7 +83,7 @@
 - [x] SP-0405 — DONE — 实现项目结构校验与缺失文件诊断
   - 证据：`ProjectIssue`（8 类）+ `ProjectValidator`（只读诊断）；76 个领域测试通过；真机用构造夹具诊断出孤立文件与缺失正文；记录见 `docs/development/evidence/SP-0405-结构诊断记录.md`。
 
-### P05 · 正文编辑器
+### P05 · 正文编辑器（已完成）
 - [x] SP-0501 — DONE — 建立 EditorScreen 与 EditText 容器
   - 证据：`EditorHost`（AndroidView + EditText，factory 只设置一次文本）、`EditorScreen` 读取第一章正文；真机验证正文显示、输入、重组后文字与光标保留、未写入文件；记录见 `docs/development/evidence/SP-0501-编辑器记录.md`。
 - [x] SP-0502 — DONE — 建立编辑状态与单向数据流
@@ -92,7 +92,8 @@
   - 证据：`EditorPreferences`（字号/行距/边距/字体，范围夹紧）、DataStore 持久化、设置覆盖层；`EditorHost` 只调 `setTextSize` 等显示属性，不调 `setText`；91 个领域测试通过；真机验证字号 17→22、正文不变、重启持久化；记录见 `docs/development/evidence/SP-0503-排版设置记录.md`。
 - [x] SP-0504 — DONE — 实现章节光标与滚动位置记忆
   - 证据：`EditorPosition`（裁剪）、DataStore 按 chapter_id 保存、`EditorHost` 恢复与 `PositionAwareEditText` 上报；97 个领域测试通过；真机验证位置保存 `36,0`、外部改短不崩溃；记录见 `docs/development/evidence/SP-0504-位置记忆记录.md`。
-- [ ] SP-0505 — NOT_STARTED — 实现编辑器基础快捷交互
+- [x] SP-0505 — DONE — 实现编辑器基础快捷交互
+  - 证据：`EditorExperience`（打字机/全屏/常亮）+ DataStore 持久化；全屏隐藏顶栏底栏、系统返回退出全屏、`FLAG_KEEP_SCREEN_ON` 生效/清除；100 个领域测试通过；真机验证全屏、返回退出、常亮 flag、重启持久化；记录见 `docs/development/evidence/SP-0505-快捷交互记录.md`。
 
 ### P06 · 保存、恢复与版本保护
 - [ ] SP-0601 — NOT_STARTED — 实现单文档串行保存协调器
@@ -162,6 +163,7 @@
 | 2026-12-12 | SP-0502 | 外部加载在 Dirty/Saving 时被忽略；保存成功后若又输入回到 Dirty；编辑状态放 domain 纯函数便于测试 | 用户已确认 |
 | 2026-12-12 | SP-0503 | 本任务只做字号/行距/边距/字体；段距与首行缩进需 Spannable，留后续；设置只改显示不改正文 | 用户已确认 |
 | 2026-12-12 | SP-0504 | 位置存 DataStore（不进项目目录）；只覆盖返回按钮保存；系统返回键与后台保存留后续 | 用户已确认 |
+| 2026-12-12 | SP-0505 | 全屏用系统返回键退出，不加手势；打字机模式接受「手动滚动后会被拉回」的限制 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -390,3 +392,11 @@
 - 验证证据：`research/evidence/SP-0504-位置恢复.png`。
 - 尚未解决：滚动位置未验证；切章未实测；系统返回键未覆盖。
 - 下一步最小动作：执行 SP-0505「实现编辑器基础快捷交互」。
+
+### 2026-12-12 · SP-0505 完成 / P05 完成
+- 当前任务与状态：SP-0505 DONE；P05 全部完成，下一阶段 P06，首任务 SP-0601。
+- 已完成修改：新增 `EditorExperience`；`AppPreferences` 持久化；`EditorHost` 打字机模式；`EditorScreen` 全屏、常亮、BackHandler、设置开关。
+- 实际运行命令：`./gradlew :core:domain:test`（100 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机验证全屏、返回退出、常亮 flags、重启持久化。
+- 验证证据：`research/evidence/SP-0505-*.png`。
+- 尚未解决：打字机长文本滚动未验证；全屏下键盘行为未测。
+- 下一步最小动作：执行 SP-0601「实现单文档串行保存协调器」。
