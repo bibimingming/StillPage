@@ -9,6 +9,8 @@ package com.stillpage.core.domain
  */
 class ChapterContentRepository(private val access: ProjectFileAccess) {
 
+    private val safeWrite = SafeWriteStrategy(access)
+
     fun read(folder: String, chapterId: ChapterId): ChapterTextResult {
         val path = chapterPath(folder, chapterId)
         val bytes = when (val result = access.readBytes(path)) {
@@ -20,7 +22,7 @@ class ChapterContentRepository(private val access: ProjectFileAccess) {
 
     fun write(folder: String, chapterId: ChapterId, text: String): ChapterTextResult {
         val path = chapterPath(folder, chapterId)
-        return when (val result = access.writeText(path, text)) {
+        return when (val result = safeWrite.writeText(path, text)) {
             is FileAccessResult.Success -> ChapterTextResult.Success(text)
             is FileAccessResult.Failure -> ChapterTextResult.Failure(mapError(result.error, path))
         }
