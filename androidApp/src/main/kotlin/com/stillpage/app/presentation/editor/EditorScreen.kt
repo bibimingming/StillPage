@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -45,6 +47,7 @@ import com.stillpage.app.presentation.theme.StillpageSpacing
 import com.stillpage.core.domain.AutoBackupService
 import com.stillpage.core.domain.AutoSaveController
 import com.stillpage.core.domain.ChapterContentRepository
+import com.stillpage.core.domain.BatchChapterUseCase
 import com.stillpage.core.domain.ChapterManager
 import com.stillpage.core.domain.ChapterRef
 import com.stillpage.core.domain.ChapterId
@@ -140,6 +143,10 @@ fun EditorScreen(
     var deleteVolumeTarget by remember { mutableStateOf<VolumeRef?>(null) }
     var chapterMenuTarget by remember { mutableStateOf<ChapterRef?>(null) }
     var moveTarget by remember { mutableStateOf<ChapterRef?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedChapterIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var batchDeleteConfirm by remember { mutableStateOf(false) }
+    var batchMoveConfirm by remember { mutableStateOf(false) }
     var reloadToken by remember { mutableStateOf(0) }
     val autoSave = remember { AutoSaveController() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -863,8 +870,21 @@ fun EditorScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text("章节目录", style = MaterialTheme.typography.bodyLarge)
-                        TextButton(onClick = { showChapters = false }) {
-                            Text("关闭", style = MaterialTheme.typography.bodyMedium)
+                        Row {
+                            TextButton(
+                                onClick = {
+                                    selectionMode = !selectionMode
+                                    selectedChapterIds = emptySet()
+                                },
+                            ) {
+                                Text(
+                                    if (selectionMode) "退出多选" else "多选",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            TextButton(onClick = { showChapters = false }) {
+                                Text("关闭", style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
                     chaptersError?.let { message ->
@@ -906,6 +926,18 @@ fun EditorScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    if (selectionMode) {
+                                        Checkbox(
+                                            checked = chapter.id in selectedChapterIds,
+                                            onCheckedChange = { checked ->
+                                                selectedChapterIds = if (checked) {
+                                                    selectedChapterIds + chapter.id
+                                                } else {
+                                                    selectedChapterIds - chapter.id
+                                                }
+                                            },
+                                        )
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(chapter.title, style = MaterialTheme.typography.bodyMedium)
                                         if (volumeName != null) {
@@ -1018,9 +1050,128 @@ fun EditorScreen(
                                 }
                             },
                         ) { Text("新建卷") }
+
+                        if (selectionMode) {
+                            Text(
+                                "已选 ${selectedChapterIds.size} 个章节",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.sm)) {
+                                TextButton(
+                                    enabled = selectedChapterIds.isNotEmpty() && !chaptersBusy,
+                                    onClick = { batchDeleteConfirm = true },
+                                ) {
+                                    Text(
+                                        "批量删除",
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                TextButton(
+                                    enabled = selectedChapterIds.isNotEmpty() && !chaptersBusy,
+                                    onClick = { batchMoveConfirm = true },
+                                ) {
+                                    Text("批量移动", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        if (batchDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { batchDeleteConfirm = false },
+                title = { Text("批量删除章节") },
+                text = {
+                    Text(
+                        "将删除 ${selectedChapterIds.size} 个章节的正文文件，无法恢复。确定删除？",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val ids = selectedChapterIds.toList()
+                        batchDeleteConfirm = false
+                        scope.launch {
+                            runChapterAction("批量删除") { access, folder ->
+                                val result = BatchChapterUseCase(access).deleteChapters(folder, ids)
+                                if (result.isFullySuccessful) {
+                                    Result.success(Unit)
+                                } else {
+                                    Result.failure<Unit>(
+                                        IllegalStateException(
+                                            "成功 ${result.succeeded.size} 个，失败 ${result.failed.size} 个：" +
+                                                result.failed.entries.joinToString("；") { "${it.key}: ${it.value}" },
+                                        ),
+                                    )
+                                }
+                            }
+                            selectedChapterIds = emptySet()
+                        }
+                    }) {
+                        Text("删除", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { batchDeleteConfirm = false }) { Text("取消") } },
+            )
+        }
+
+        if (batchMoveConfirm) {
+            AlertDialog(
+                onDismissRequest = { batchMoveConfirm = false },
+                title = { Text("批量移动章节") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(StillpageSpacing.xs)) {
+                        Text(
+                            "将 ${selectedChapterIds.size} 个章节移动到：",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(
+                            enabled = !chaptersBusy,
+                            onClick = {
+                                val ids = selectedChapterIds.toList()
+                                batchMoveConfirm = false
+                                scope.launch {
+                                    runChapterAction("批量移动") { access, folder ->
+                                        val result = BatchChapterUseCase(access).moveChapters(folder, ids, null)
+                                        if (result.isFullySuccessful) {
+                                            Result.success(Unit)
+                                        } else {
+                                            Result.failure<Unit>(IllegalStateException("有 ${result.failed.size} 个章节移动失败"))
+                                        }
+                                    }
+                                    selectedChapterIds = emptySet()
+                                }
+                            },
+                        ) { Text("无卷") }
+                        chaptersMetadata?.volumes?.forEach { volume ->
+                            TextButton(
+                                enabled = !chaptersBusy,
+                                onClick = {
+                                    val ids = selectedChapterIds.toList()
+                                    batchMoveConfirm = false
+                                    scope.launch {
+                                        runChapterAction("批量移动") { access, folder ->
+                                            val result = BatchChapterUseCase(access)
+                                                .moveChapters(folder, ids, volume.id)
+                                            if (result.isFullySuccessful) {
+                                                Result.success(Unit)
+                                            } else {
+                                                Result.failure<Unit>(IllegalStateException("有 ${result.failed.size} 个章节移动失败"))
+                                            }
+                                        }
+                                        selectedChapterIds = emptySet()
+                                    }
+                                },
+                            ) { Text(volume.title) }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { batchMoveConfirm = false }) { Text("取消") } },
+            )
         }
     }
 }
