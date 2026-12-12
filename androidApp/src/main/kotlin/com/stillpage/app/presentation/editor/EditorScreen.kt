@@ -114,6 +114,7 @@ fun EditorScreen(
     projectId: String,
     onBack: () -> Unit,
     onOpenWorks: () -> Unit,
+    onOpenStatistics: () -> Unit,
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
@@ -530,6 +531,9 @@ fun EditorScreen(
                 ) {
                     TextButton(onClick = onOpenWorks) {
                     Text("作品管理", style = MaterialTheme.typography.bodyMedium)
+                }
+                TextButton(onClick = onOpenStatistics) {
+                    Text("统计", style = MaterialTheme.typography.bodyMedium)
                 }
                 TextButton(onClick = { showSettings = true }) {
                     Text("设置", style = MaterialTheme.typography.bodyMedium)

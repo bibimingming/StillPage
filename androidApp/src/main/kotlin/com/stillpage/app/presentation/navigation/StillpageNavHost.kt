@@ -9,6 +9,7 @@ import androidx.navigation.navArgument
 import com.stillpage.app.presentation.editor.EditorScreen
 import com.stillpage.app.presentation.library.LibraryScreen
 import com.stillpage.app.presentation.prototype.PrototypeScreen
+import com.stillpage.app.presentation.statistics.ProjectStatisticsScreen
 import com.stillpage.app.presentation.works.WorksScreen
 
 /** 应用路由。 */
@@ -17,8 +18,11 @@ object Routes {
     const val EDITOR = "editor"
     const val WORKS = "works"
     const val PROTOTYPE = "prototype"
+    const val STATISTICS = "statistics"
 
     fun editor(projectId: String): String = "$EDITOR/$projectId"
+
+    fun statistics(projectId: String): String = "$STATISTICS/$projectId"
 }
 
 @Composable
@@ -44,6 +48,18 @@ fun StillpageNavHost() {
                 projectId = entry.arguments?.getString("projectId").orEmpty(),
                 onBack = { navController.popBackStack() },
                 onOpenWorks = { navController.navigate(Routes.WORKS) },
+                onOpenStatistics = {
+                    navController.navigate(Routes.statistics(entry.arguments?.getString("projectId").orEmpty()))
+                },
+            )
+        }
+        composable(
+            route = "${Routes.STATISTICS}/{projectId}",
+            arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
+        ) { entry ->
+            ProjectStatisticsScreen(
+                projectId = entry.arguments?.getString("projectId").orEmpty(),
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Routes.WORKS) {
