@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -37,6 +38,8 @@ import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.app.data.library.LibraryScanResult
 import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.data.library.ProjectCreator
+import com.stillpage.app.data.library.ProjectDeleter
+import com.stillpage.app.data.library.ProjectRenamer
 import com.stillpage.app.presentation.theme.StillpageSpacing
 import com.stillpage.core.domain.LibraryProject
 import java.time.ZoneId
@@ -88,6 +91,16 @@ fun LibraryScreen(
     var newTitle by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     var createError by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<LibraryProject?>(null) }
+    var renameTitle by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf(false) }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<LibraryProject?>(null) }
+    var deleteConfirmed by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    val renamer = remember { ProjectRenamer(context) }
+    val deleter = remember { ProjectDeleter(context) }
 
     LaunchedEffect(Unit) {
         val saved = rootRepository.savedRoot()
@@ -210,6 +223,16 @@ fun LibraryScreen(
                 is ScanState.Ready -> LibraryProjectList(
                     result = state.result,
                     recentProjectId = recentProjectId,
+                    onRenameProject = { project ->
+                        renameTarget = project
+                        renameTitle = project.title
+                        renameError = null
+                    },
+                    onDeleteProject = { project ->
+                        deleteTarget = project
+                        deleteConfirmed = false
+                        deleteError = null
+                    },
                     onOpenProject = { projectId ->
                         // 点击即视为打开：先记录最近打开，且不因随后快速返回而被取消。
                         scope.launch(NonCancellable) {
@@ -286,6 +309,131 @@ fun LibraryScreen(
                 },
             )
         }
+
+        renameTarget?.let { project ->
+            AlertDialog(
+                onDismissRequest = { if (!renaming) renameTarget = null },
+                title = { Text("重命名作品") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = renameTitle,
+                            onValueChange = { renameTitle = it },
+                            label = { Text("作品名称") },
+                            singleLine = true,
+                        )
+                        Text(
+                            "只修改标题，不会重命名项目文件夹",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        renameError?.let { reason ->
+                            Text(
+                                reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !renaming,
+                        onClick = {
+                            val root = rootUri ?: return@TextButton
+                            renaming = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    renamer.rename(root, project.folder, renameTitle)
+                                }
+                                renaming = false
+                                if (result.isSuccess) {
+                                    renameTarget = null
+                                    scanVersion += 1
+                                } else {
+                                    renameError = result.exceptionOrNull()?.message ?: "重命名失败"
+                                }
+                            }
+                        },
+                    ) {
+                        Text(if (renaming) "保存中…" else "保存")
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !renaming, onClick = { renameTarget = null }) {
+                        Text("取消")
+                    }
+                },
+            )
+        }
+
+        deleteTarget?.let { project ->
+            AlertDialog(
+                onDismissRequest = { if (!deleting) deleteTarget = null },
+                title = { Text("永久删除作品") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(StillpageSpacing.sm)) {
+                        Text(
+                            "将永久删除「${project.title}」及其目录「${project.folder}」。",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            "这个操作会删除正文文件、备份与快照，且无法恢复。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = deleteConfirmed,
+                                onCheckedChange = { deleteConfirmed = it },
+                            )
+                            Text(
+                                "我确认永久删除，不可恢复",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        deleteError?.let { reason ->
+                            Text(
+                                reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = deleteConfirmed && !deleting,
+                        onClick = {
+                            val root = rootUri ?: return@TextButton
+                            deleting = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    deleter.delete(root, project.folder)
+                                }
+                                deleting = false
+                                if (result.isSuccess) {
+                                    deleteTarget = null
+                                    scanVersion += 1
+                                } else {
+                                    deleteError = result.exceptionOrNull()?.message ?: "删除失败"
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (deleting) "删除中…" else "永久删除",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !deleting, onClick = { deleteTarget = null }) {
+                        Text("取消")
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -303,6 +451,8 @@ private fun LibraryProjectList(
     result: LibraryScanResult,
     recentProjectId: String?,
     onOpenProject: (com.stillpage.core.domain.ProjectId) -> Unit,
+    onRenameProject: (LibraryProject) -> Unit,
+    onDeleteProject: (LibraryProject) -> Unit,
 ) {
     if (result.projects.isEmpty()) {
         Column(
@@ -327,6 +477,8 @@ private fun LibraryProjectList(
                 project = project,
                 isRecent = project.projectId.value == recentProjectId,
                 onClick = { onOpenProject(project.projectId) },
+                onRename = { onRenameProject(project) },
+                onDelete = { onDeleteProject(project) },
             )
         }
         if (result.problems.isNotEmpty()) {
@@ -346,14 +498,20 @@ private fun ProjectRow(
     project: LibraryProject,
     isRecent: Boolean,
     onClick: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
             .padding(vertical = StillpageSpacing.sm),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 project.title.ifBlank { "未命名作品" },
                 style = MaterialTheme.typography.bodyLarge,
@@ -378,5 +536,21 @@ private fun ProjectRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(StillpageSpacing.xs)) {
+            TextButton(onClick = onRename) {
+                Text(
+                    "改名",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onDelete) {
+                Text(
+                    "删除",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }

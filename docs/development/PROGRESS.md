@@ -3,9 +3,9 @@
 > 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
 
 ## 当前焦点
-- 当前阶段：P02 已完成；下一阶段 P03
-- 当前任务：SP-0306 — 实现重命名与安全删除项目
-- 最近完成任务：SP-0305（2026-12-12）
+- 当前阶段：P03 已完成；下一阶段 P04
+- 当前任务：SP-0402 — 实现 Project Metadata Repository
+- 最近完成任务：SP-0306（2026-12-12）
 - 阻塞事项：无
 - 最近更新：2026-12-11
 
@@ -59,7 +59,7 @@
 - [x] SP-0401 — DONE — 冻结项目文件格式 v1
   - 证据：`docs/DATA_FORMAT_SPEC.md` 定义目录结构、library/project schema、章节文件命名、备份结构、format_version 与迁移规则、未知字段策略；`docs/format-example/` 提供完整示例项目；模型与编解码升级到 v1 并保留嵌套未知字段；21 个领域测试通过。
 
-### P03 · 作品库与小说项目生命周期（进行中）
+### P03 · 作品库与小说项目生命周期（已完成）
 - [x] SP-0301 — DONE — 设计作品库索引模型
   - 证据：`Library`/`LibraryEntry`/`LibraryRebuilder`/`LibraryMapper`；按 project_id 定位与重建（去重、保留打开时间）；7 个用例通过（领域层共 28 个测试）；职责划分见 `docs/ARCHITECTURE.md` 第 7 节。
 - [x] SP-0302 — DONE — 实现小说总目录选择与记忆
@@ -70,7 +70,8 @@
   - 证据：`ProjectName` 校验 + `ProjectCreator` 创建目录与 project.json（失败回滚删除目录）；真机验证正常创建、空名称、含斜杠、重启持久；同名目录由 SAF 自动追加后缀（符合格式规范）；5 个名称校验用例通过（领域层共 38 个测试）。
 - [x] SP-0305 — DONE — 实现打开与最近作品状态
   - 证据：`LibraryProjectLookup` + `OpenProjectUseCase` 按稳定 ID 打开；编辑器显示真实标题；「最近打开」记录与标记；真机验证点击打开、快速退出、重启保留；3 个查找用例通过（领域层共 41 个测试）。
-- [ ] SP-0306 — NOT_STARTED — 实现重命名与安全删除项目
+- [x] SP-0306 — DONE — 实现重命名与安全删除项目
+  - 证据：`ProjectRenamer` 只改标题（.bak 备份 + 读回校验 + 失败保留）；`ProjectDeleter` 永久删除；删除对话框勾选确认；真机验证重命名、空标题拒绝、勾选删除、重启一致；记录见 `docs/development/evidence/SP-0306-重命名删除记录.md`。
 
 ### P04 · 项目文件格式与文件访问
 - [ ] SP-0402 — NOT_STARTED — 实现 Project Metadata Repository
@@ -144,6 +145,7 @@
 | 2026-12-11 | SP-0303 | 列表数据实时读取 project.json，不缓存标题；单个项目损坏跳过并提示；androidApp 依赖 core:domain | 用户已确认 |
 | 2026-12-12 | SP-0304 | 创建项目遵循「同名允许、目录自动后缀」的格式规范；写入失败回滚删除目录，不留半成品 | 用户已确认 |
 | 2026-12-12 | SP-0305 | 修复两个真实缺陷：协程取消被误判为「读取作品库失败」；快速退出导致最近打开未记录（改为点击即记录 + NonCancellable） | 用户已确认 |
+| 2026-12-12 | SP-0306 | 重命名只改标题不改目录；删除为永久删除（勾选确认）；写回前备份 .bak 并读回校验；「移出作品库」待后续 | 用户已确认 |
 
 ## 会话交接记录
 
@@ -299,3 +301,11 @@
 - 验证证据：`research/evidence/SP-0305-打开作品.png`。
 - 尚未解决：编辑器失效 UI 路径无法触发实测。
 - 下一步最小动作：执行 SP-0306「实现重命名与安全删除项目」。
+
+### 2026-12-12 · SP-0306 完成 / P03 完成
+- 当前任务与状态：SP-0306 DONE；P03 全部完成，下一阶段 P04，首任务 SP-0402。
+- 已完成修改：新增 `SafLibraryDocuments`、`ProjectRenamer`（.bak + 校验）、`ProjectDeleter`；`LibraryScreen` 增加改名/删除入口与确认对话框；`core:domain` 的 serialization 改为 `api` 暴露。
+- 实际运行命令：`./gradlew :androidApp:assembleDebug`；真机验证重命名、空标题、勾选删除、重启一致。
+- 验证证据：`research/evidence/SP-0306-重命名与删除.png`。
+- 尚未解决：写回失败与删除权限失败未构造；「移出作品库」未实现。
+- 下一步最小动作：执行 SP-0402「实现 Project Metadata Repository」。
