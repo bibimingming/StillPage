@@ -325,7 +325,7 @@ fun EditorScreenV2(
             )
             val editedMap = runCatching { AppPreferences.getChapterEditedMap(context) }
                 .getOrDefault(emptyMap())
-            val items = metadata.chapters.sortedBy { it.order }.map { ref ->
+            val items = orderedChapters(metadata).map { ref ->
                 val cid = runCatching { ChapterId.fromPersisted(ref.id) }.getOrNull()
                 val chapterText = if (cid != null) {
                     (ChapterContentRepository(access).read(ready.folder, cid)
@@ -1213,7 +1213,7 @@ fun EditorScreenV2(
                                     catalogVolumes = metadata.volumes
                                     // 刷新目录（章节已移出该卷）
                                     catalogItems = withContext(Dispatchers.IO) {
-                                        metadata.chapters.sortedBy { it.order }.map { ref ->
+                                        orderedChapters(metadata).map { ref ->
                                             CatalogItem(
                                                 chapterId = ref.id,
                                                 title = stripChapterNumber(ref.title),
@@ -1302,7 +1302,7 @@ fun EditorScreenV2(
                                 }
                                 if (metadata != null) {
                                     catalogVolumes = metadata.volumes
-                                    catalogItems = metadata.chapters.sortedBy { it.order }.map { ref ->
+                                    catalogItems = orderedChapters(metadata).map { ref ->
                                         val existing = catalogItems.firstOrNull {
                                             it.chapterId == ref.id
                                         }
@@ -1353,7 +1353,7 @@ fun EditorScreenV2(
                                     if (metadata != null) {
                                         catalogVolumes = metadata.volumes
                                         catalogItems = withContext(Dispatchers.IO) {
-                                            metadata.chapters.sortedBy { it.order }.map { ref ->
+                                            orderedChapters(metadata).map { ref ->
                                                 val cid = runCatching {
                                                     ChapterId.fromPersisted(ref.id)
                                                 }.getOrNull()
@@ -1507,6 +1507,18 @@ fun EditorScreenV2(
 
 
 /** 去掉标题里的「第 X 章」编号，只显示标题本身。 */
+fun orderedChapters(
+    metadata: com.stillpage.core.domain.ProjectMetadata,
+): List<com.stillpage.core.domain.ChapterRef> {
+    val volumeOrder = metadata.volumes.associate { it.id to it.order }
+    return metadata.chapters.sortedWith(
+        compareBy(
+            { ref -> ref.volumeId?.let { volumeOrder[it] } ?: Int.MAX_VALUE },
+            { ref -> ref.order },
+        ),
+    )
+}
+
 private fun stripChapterNumber(title: String): String =
     title.replace(Regex("^第[0-9零一二三四五六七八九十百千]+章\\s*"), "").ifBlank { title }
 
@@ -1781,6 +1793,12 @@ private fun CatalogOverlay(
                                     val target = (dragStartIndex + kotlin.math.round(
                                         dragOffsetPx / dragRowHeightPx,
                                     ).toInt()).coerceIn(0, volumeChapters.size - 1)
+                                    android.util.Log.d(
+                                        "StillpagePerf",
+                                        "rowDragEnd id=${chapter.chapterId.take(8)} " +
+                                            "start=$dragStartIndex target=$target " +
+                                            "offset=$dragOffsetPx",
+                                    )
                                     if (target != dragStartIndex) {
                                         onDragChapter(chapter.chapterId, target - dragStartIndex)
                                     }
