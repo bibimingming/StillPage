@@ -191,6 +191,7 @@ fun EditorScreenV2(
     var showCreateChapterDialog by remember { mutableStateOf(false) }
     var showToolMenu by remember { mutableStateOf(false) }
     var currentWords by remember { mutableStateOf(0) }
+    var cursorWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
     var topBarVisible by remember { mutableStateOf(true) }
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -712,6 +713,17 @@ fun EditorScreenV2(
                     }
                 }
 
+                // 光标位置字数（光标前累计字数，实时）。
+                LaunchedEffect(textState) {
+                    androidx.compose.runtime.snapshotFlow {
+                        val cursor = textState.selection.start
+                            .coerceIn(0, textState.text.toString().length)
+                        textState.text.toString().substring(0, cursor) to cursor
+                    }.collect { (before, _) ->
+                        cursorWords = WordCount.count(before)
+                    }
+                }
+
                 // 即时反馈：输入停止 150ms 就更新字数与目录项（不等保存写盘）。
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
@@ -1050,7 +1062,7 @@ fun EditorScreenV2(
                 // 右上角字数（全屏呼出时显示）。
                 // 字数：紧贴字体的半透明小标签，配色与加号按钮一致。
                 Text(
-                    text = "$currentWords/${current.totalWords}",
+                    text = "$cursorWords/${current.totalWords}",
                     modifier = Modifier
                         .zIndex(1f)
                         .align(Alignment.TopEnd)
