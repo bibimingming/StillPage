@@ -188,6 +188,7 @@ fun EditorScreenV2(
     val catalogVolumes: List<com.stillpage.core.domain.VolumeRef> =
         catalogMeta?.volumes.orEmpty()
     var showCreateChapterDialog by remember { mutableStateOf(false) }
+    var showToolMenu by remember { mutableStateOf(false) }
     var currentWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
     var topBarVisible by remember { mutableStateOf(true) }
@@ -1041,7 +1042,7 @@ fun EditorScreenV2(
                 ) {
                     StillpageTopBar(
                         title = current.projectTitle,
-                        onLeftMenu = { /* 左侧菜单占位 */ },
+                        onLeftMenu = { showToolMenu = true },
                         onChapterMenu = {
                             showCatalog = true
                         },
@@ -1110,6 +1111,44 @@ fun EditorScreenV2(
                             .fillMaxSize()
                             .clickable { menuExpanded = false },
                     )
+                }
+
+                // 工具菜单（占位原型）：悬浮长方形工具列表
+                if (showToolMenu) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { showToolMenu = false },
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 20.dp, top = 80.dp)
+                            .width(180.dp)
+                            .softShadow(cornerRadius = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(vertical = 6.dp),
+                    ) {
+                        listOf("查找与替换", "字数统计", "专注模式", "导出文本").forEach { label ->
+                            Text(
+                                text = label,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showToolMenu = false
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "「$label」即将接入",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
                 }
 
                 // 长按「创建新章」：选择卷后再创建。
