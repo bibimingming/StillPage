@@ -136,6 +136,7 @@ fun EditorScreenV2(
     onOpenStatistics: () -> Unit = {},
     onOpenSnapshots: () -> Unit = {},
     onOpenChapter: (String) -> Unit = {},
+    onOpenLibraryWithCreate: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
@@ -941,9 +942,7 @@ fun EditorScreenV2(
                                         action()
                                     }
                                 }
-                                "创建新书" -> android.widget.Toast.makeText(
-                                    context, "创建新书功能即将接入", android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                "创建新书" -> onOpenLibraryWithCreate()
                                 else -> Unit
                             }
                         },

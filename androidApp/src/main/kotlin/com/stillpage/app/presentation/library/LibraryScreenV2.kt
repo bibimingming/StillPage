@@ -76,6 +76,7 @@ fun LibraryScreenV2(
     onOpenSettings: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
     onOpenSnapshots: () -> Unit = {},
+    initialCreateDialog: Boolean = false,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
@@ -87,6 +88,11 @@ fun LibraryScreenV2(
     var showCreateDialog by remember { mutableStateOf(false) }
     var newBookTitle by remember { mutableStateOf("") }
     var actionCard by remember { mutableStateOf<LibraryCard?>(null) }
+
+    // 来自编辑器「创建新书」时自动打开创建对话框。
+    LaunchedEffect(initialCreateDialog) {
+        if (initialCreateDialog) showCreateDialog = true
+    }
     var renameCard by remember { mutableStateOf<LibraryCard?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var deleteCard by remember { mutableStateOf<LibraryCard?>(null) }
@@ -269,9 +275,39 @@ fun LibraryScreenV2(
                         "设置" -> onOpenSettings()
                         "统计" -> onOpenStatistics()
                         "快照" -> onOpenSnapshots()
-                        "创建新章" -> android.widget.Toast.makeText(
-                            context, "请先打开作品再创建章节", android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        "创建新章" -> scope.launch {
+                            val access = rootRepository.openFileAccess() ?: return@launch
+                            val recentId = com.stillpage.app.data.prefs.AppPreferences
+                                .getRecentProjectId(context)
+                            val target = cards.firstOrNull {
+                                it.project.projectId.value == recentId
+                            }
+                            if (target == null) {
+                                android.widget.Toast.makeText(
+                                    context, "请先在编辑器中打开一本书", android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                val result = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).createChapter(
+                                        target.project.folder,
+                                        null,
+                                        "新章节",
+                                    )
+                                }
+                                if (result.isSuccess) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "已在《${target.project.title}》创建新章节",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    cards = loadCards(context, rootRepository)
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context, "创建章节失败", android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }
                         "创建新书" -> showCreateDialog = true
                         else -> Unit
                     }

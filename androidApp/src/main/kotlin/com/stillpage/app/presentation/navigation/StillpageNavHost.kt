@@ -28,6 +28,9 @@ import com.stillpage.app.presentation.works.WorksScreen
 object Routes {
     const val HOME = "home"
     const val LIBRARY = "library"
+
+    fun library(create: Boolean = false): String =
+        if (create) "library?create=true" else "library"
     const val EDITOR = "editor"
     const val WORKS = "works"
     const val PROTOTYPE = "prototype"
@@ -76,14 +79,23 @@ fun StillpageNavHost() {
     ) {
         composable(Routes.HOME) {
             HomeScreen(
-                onOpenLibrary = { navController.navigate(Routes.LIBRARY) },
+                onOpenLibrary = { navController.navigate(Routes.library()) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenStatistics = { navController.navigate(Routes.STATISTICS_ALL) },
                 onOpenSnapshots = { navController.navigate(Routes.SNAPSHOTS) },
             )
         }
-        composable(Routes.LIBRARY) {
+        composable(
+            route = "library?create={create}",
+            arguments = listOf(
+                navArgument("create") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+            ),
+        ) { entry ->
             LibraryScreenV2(
+                initialCreateDialog = entry.arguments?.getBoolean("create") ?: false,
                 onOpenEditor = { projectId ->
                     navController.navigate(Routes.editor(projectId)) {
                         popUpTo(Routes.EDITOR_ROUTE) { inclusive = true }
@@ -122,7 +134,7 @@ fun StillpageNavHost() {
                     // 软件主界面是编辑器：在编辑器退出即退出应用。
                     (context as? android.app.Activity)?.finish()
                 },
-                onOpenLibrary = { navController.navigate(Routes.LIBRARY) },
+                onOpenLibrary = { navController.navigate(Routes.library()) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenStatistics = { navController.navigate(Routes.statistics(projectId)) },
                 onOpenSnapshots = { navController.navigate(Routes.SNAPSHOTS) },
@@ -131,6 +143,7 @@ fun StillpageNavHost() {
                         popUpTo(Routes.EDITOR_ROUTE) { inclusive = true }
                     }
                 },
+                onOpenLibraryWithCreate = { navController.navigate(Routes.library(create = true)) },
             )
         }
         composable(
