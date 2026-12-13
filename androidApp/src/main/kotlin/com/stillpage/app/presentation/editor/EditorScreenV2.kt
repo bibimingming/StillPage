@@ -1862,7 +1862,13 @@ private fun CatalogRow(
                         change.consume()
                     },
                     onDragEnd = {
-                        val steps = kotlin.math.round(dragOffset / (rowHeightPx * 0.6f)).toInt()
+                        val halfRow = rowHeightPx * 0.5f
+                        val steps = if (kotlin.math.abs(dragOffset) >= halfRow) {
+                            (dragOffset / (rowHeightPx * 0.6f)).toInt()
+                                .let { if (it == 0) (if (dragOffset > 0) 1 else -1) else it }
+                        } else {
+                            0
+                        }
                         android.util.Log.d(
                             "StillpagePerf",
                             "dragEnd chapter=${item.chapterId.take(8)} offset=$dragOffset steps=$steps",
