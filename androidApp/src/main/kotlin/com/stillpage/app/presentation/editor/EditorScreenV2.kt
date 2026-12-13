@@ -157,6 +157,7 @@ fun EditorScreenV2(
         mutableStateOf<List<com.stillpage.core.domain.VolumeRef>>(emptyList())
     }
     var showChapterMeta by remember { mutableStateOf(true) }
+    var showCreateChapterDialog by remember { mutableStateOf(false) }
     var currentWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
     var topBarVisible by remember { mutableStateOf(true) }
@@ -964,10 +965,58 @@ fun EditorScreenV2(
                                 withContext(Dispatchers.IO) {
                                     ChapterManager(access).renameVolume(current.folder, volumeId, newTitle)
                                 }
-                                // 刷新卷标题
                                 catalogVolumes = withContext(Dispatchers.IO) {
                                     ChapterManager(access).readMetadata(current.folder)?.volumes
                                 } ?: catalogVolumes
+                            }
+                        },
+                        onMoveVolumeUp = { volumeId ->
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).moveVolumeUp(current.folder, volumeId)
+                                }
+                                catalogVolumes = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)?.volumes
+                                } ?: catalogVolumes
+                            }
+                        },
+                        onMoveVolumeDown = { volumeId ->
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).moveVolumeDown(current.folder, volumeId)
+                                }
+                                catalogVolumes = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)?.volumes
+                                } ?: catalogVolumes
+                            }
+                        },
+                        onDeleteVolume = { volumeId ->
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).deleteVolume(current.folder, volumeId)
+                                }
+                                val metadata = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)
+                                }
+                                if (metadata != null) {
+                                    catalogVolumes = metadata.volumes
+                                    // 刷新目录（章节已移出该卷）
+                                    catalogItems = withContext(Dispatchers.IO) {
+                                        metadata.chapters.sortedBy { it.order }.map { ref ->
+                                            CatalogItem(
+                                                chapterId = ref.id,
+                                                title = stripChapterNumber(ref.title),
+                                                excerpt = "",
+                                                words = 0,
+                                                current = ref.id == current.chapterId,
+                                                volumeId = ref.volumeId,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         },
                         onCreateVolume = {
@@ -1067,32 +1116,8 @@ fun EditorScreenV2(
                         onSelect = { label ->
                             menuExpanded = false
                             when (label) {
-                                "创建新章" -> scope.launch {
-                                    val access = rootRepository.openFileAccess() ?: return@launch
-                                    val result = withContext(Dispatchers.IO) {
-                                        ChapterManager(access).createChapter(
-                                            current.folder,
-                                            null,
-                                            "新章节",
-                                        )
-                                    }
-                                    if (result.isSuccess) {
-                                        val newId = result.getOrNull()?.id
-                                        // 刷新缓存中的 metadata，避免跳转后缓存过期。
-                                        val refreshed = withContext(Dispatchers.IO) {
-                                            ChapterManager(access).readMetadata(current.folder)
-                                        }
-                                        if (refreshed != null) {
-                                            EditorCache.remember(projectId, current.folder, refreshed)
-                                        }
-                                        if (newId != null) onOpenChapter(newId)
-                                    } else {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "创建章节失败",
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
+                                "创建新章" -> {
+                                    showCreateChapterDialog = true
                                 }
                                 "设置", "书库", "统计", "快照" -> {
                                     val action = when (label) {
@@ -1215,12 +1240,18 @@ private fun CatalogOverlay(
     volumes: List<com.stillpage.core.domain.VolumeRef>,
     showMeta: Boolean,
     onRenameVolume: (String, String) -> Unit,
+    onMoveVolumeUp: (String) -> Unit = {},
+    onMoveVolumeDown: (String) -> Unit = {},
+    onDeleteVolume: (String) -> Unit = {},
     onCreateVolume: () -> Unit,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val collapsed = remember { mutableStateMapOf<String, Boolean>() }
     var renameTarget by remember {
+        mutableStateOf<com.stillpage.core.domain.VolumeRef?>(null)
+    }
+    var menuVolume by remember {
         mutableStateOf<com.stillpage.core.domain.VolumeRef?>(null)
     }
     var renameDraft by remember { mutableStateOf("") }
@@ -1290,8 +1321,7 @@ private fun CatalogOverlay(
                                 .combinedClickable(
                                     onClick = { collapsed[volume.id] = !isCollapsed },
                                     onLongClick = {
-                                        renameTarget = volume
-                                        renameDraft = volume.title
+                                        menuVolume = volume
                                     },
                                 )
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -1382,6 +1412,62 @@ private fun CatalogOverlay(
         }
     }
 
+    // 卷操作菜单
+    menuVolume?.let { volume ->
+        androidx.compose.material3.AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = MaterialTheme.colorScheme.onBackground,
+            onDismissRequest = { menuVolume = null },
+            confirmButton = {},
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { menuVolume = null }) {
+                    Text("取消")
+                }
+            },
+            title = { Text(volume.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "重命名" to {
+                            renameTarget = volume
+                            renameDraft = volume.title
+                            menuVolume = null
+                        },
+                        "上移" to {
+                            onMoveVolumeUp(volume.id)
+                            menuVolume = null
+                        },
+                        "下移" to {
+                            onMoveVolumeDown(volume.id)
+                            menuVolume = null
+                        },
+                        "删除卷（章节移到未分卷）" to {
+                            onDeleteVolume(volume.id)
+                            menuVolume = null
+                        },
+                    ).forEach { (label, action) ->
+                        Text(
+                            text = label,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+                                .clickable { action() }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            fontSize = 15.sp,
+                            color = if (label.startsWith("删除")) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                        )
+                    }
+                }
+            },
+        )
+    }
+
     // 重命名卷对话框
     renameTarget?.let { volume ->
         androidx.compose.material3.AlertDialog(
@@ -1464,7 +1550,7 @@ private fun CatalogRow(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            if (showMeta && item.excerpt.isNotBlank()) {
+            if (item.excerpt.isNotBlank()) {
                 Text(
                     text = item.excerpt,
                     fontSize = 12.sp,

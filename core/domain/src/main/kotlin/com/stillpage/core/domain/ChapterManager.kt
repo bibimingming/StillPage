@@ -149,6 +149,31 @@ class ChapterManager(private val access: ProjectFileAccess) {
         else Result.failure(IllegalStateException("写入元数据失败"))
     }
 
+    /** 卷上移（与上一个卷交换顺序）。 */
+    fun moveVolumeUp(folder: String, volumeId: String): Result<Unit> =
+        moveVolume(folder, volumeId, -1)
+
+    /** 卷下移（与下一个卷交换顺序）。 */
+    fun moveVolumeDown(folder: String, volumeId: String): Result<Unit> =
+        moveVolume(folder, volumeId, 1)
+
+    private fun moveVolume(folder: String, volumeId: String, direction: Int): Result<Unit> {
+        val metadata = readMetadata(folder)
+            ?: return Result.failure(IllegalStateException("无法读取 project.json"))
+        val sorted = metadata.volumes.sortedBy { it.order }
+        val index = sorted.indexOfFirst { it.id == volumeId }
+        if (index < 0) return Result.failure(IllegalArgumentException("卷不存在"))
+        val target = index + direction
+        if (target < 0 || target >= sorted.size) return Result.success(Unit)
+        val reordered = sorted.toMutableList()
+        val item = reordered.removeAt(index)
+        reordered.add(target, item)
+        val updatedVolumes = reordered.mapIndexed { i, v -> v.copy(order = i) }
+        val updated = metadata.copy(volumes = updatedVolumes)
+        return if (writeMetadata(folder, updated)) Result.success(Unit)
+        else Result.failure(IllegalStateException("写入元数据失败"))
+    }
+
     fun deleteVolume(folder: String, volumeId: String): Result<Unit> {
         val metadata = readMetadata(folder)
             ?: return Result.failure(IllegalStateException("无法读取 project.json"))
