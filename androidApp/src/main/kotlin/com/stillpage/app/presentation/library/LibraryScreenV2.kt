@@ -77,6 +77,7 @@ fun LibraryScreenV2(
     onOpenStatistics: () -> Unit = {},
     onOpenSnapshots: () -> Unit = {},
     initialCreateDialog: Boolean = false,
+    onOpenChapter: (String, String) -> Unit = { _, _ -> },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
@@ -295,12 +296,12 @@ fun LibraryScreenV2(
                                     )
                                 }
                                 if (result.isSuccess) {
-                                    android.widget.Toast.makeText(
-                                        context,
-                                        "已在《${target.project.title}》创建新章节",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                    cards = loadCards(context, rootRepository)
+                                    val newChapterId = result.getOrNull()?.id
+                                    if (newChapterId != null) {
+                                        onOpenChapter(target.project.projectId.value, newChapterId)
+                                    } else {
+                                        cards = loadCards(context, rootRepository)
+                                    }
                                 } else {
                                     android.widget.Toast.makeText(
                                         context, "创建章节失败", android.widget.Toast.LENGTH_SHORT,

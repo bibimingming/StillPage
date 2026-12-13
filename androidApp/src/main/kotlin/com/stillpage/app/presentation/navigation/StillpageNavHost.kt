@@ -109,6 +109,9 @@ fun StillpageNavHost() {
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenStatistics = { navController.navigate(Routes.STATISTICS_ALL) },
                 onOpenSnapshots = { navController.navigate(Routes.SNAPSHOTS) },
+                onOpenChapter = { projectId, chapterId ->
+                    navController.navigate(Routes.editor(projectId, chapterId))
+                },
             )
         }
         composable(
