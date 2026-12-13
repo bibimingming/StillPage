@@ -849,10 +849,17 @@ fun EditorScreenV2(
                 }
 
                 // 即时反馈：输入停止 150ms 就更新字数与目录项（不等保存写盘）。
+                var lastUndoText by remember { mutableStateOf(current.text) }
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
                         .debounce(150)
                         .collect { value ->
+                            // 记录撤销点（每次文本变化前的内容）。
+                            if (value != lastUndoText) {
+                                undoStack.add(lastUndoText)
+                                if (undoStack.size > 100) undoStack.removeAt(0)
+                                lastUndoText = value
+                            }
                             val words = WordCount.count(value)
                             currentWords = words
                             catalogWords = catalogWords + (current.chapterId to words)
@@ -1141,10 +1148,14 @@ fun EditorScreenV2(
                             "↩" to {
                                 val previous = undoStack.removeLastOrNull()
                                 if (previous != null) {
+                                    val cursor = textState.selection.start
                                     textState.edit {
                                         replace(0, length, previous)
-                                        selection = androidx.compose.ui.text.TextRange(previous.length)
+                                        selection = androidx.compose.ui.text.TextRange(
+                                            cursor.coerceIn(0, previous.length),
+                                        )
                                     }
+                                    lastUndoText = previous
                                 }
                             },
                             "“”" to { insertAtSelection("“”") },
