@@ -36,17 +36,17 @@ object ChapterNumbering {
 
         when (policy.mode) {
             NumberingMode.WholeBook -> {
-                noVolume.forEach { result[it.id] = counter++ }
+                // 按卷顺序连续编号：第一卷全部章节在前，无卷章节最后。
                 volumes.forEach { volume ->
                     metadata.chapters
                         .filter { it.volumeId == volume.id }
                         .sortedBy { it.order }
                         .forEach { result[it.id] = counter++ }
                 }
+                noVolume.forEach { result[it.id] = counter++ }
             }
 
             NumberingMode.VolumeLocal -> {
-                noVolume.forEach { result[it.id] = counter++ }
                 volumes.forEach { volume ->
                     counter = policy.start
                     metadata.chapters
@@ -54,6 +54,9 @@ object ChapterNumbering {
                         .sortedBy { it.order }
                         .forEach { result[it.id] = counter++ }
                 }
+                // 无卷章节作为独立分组，从起始值重新计数。
+                counter = policy.start
+                noVolume.forEach { result[it.id] = counter++ }
             }
         }
         return result

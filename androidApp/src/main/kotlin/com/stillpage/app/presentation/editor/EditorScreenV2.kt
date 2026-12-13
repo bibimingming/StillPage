@@ -1229,13 +1229,19 @@ fun EditorScreenV2(
                                 val access = rootRepository.openFileAccess() ?: return@launch
                                 withContext(Dispatchers.IO) {
                                     repeat(kotlin.math.abs(steps)) {
-                                        if (steps > 0) {
+                                        val result = if (steps > 0) {
                                             ChapterManager(access)
                                                 .moveChapterDown(current.folder, chapterId)
                                         } else {
                                             ChapterManager(access)
                                                 .moveChapterUp(current.folder, chapterId)
                                         }
+                                        android.util.Log.d(
+                                            "StillpagePerf",
+                                            "moveChapter ${if (steps > 0) "down" else "up"} " +
+                                                "chapter=${chapterId.take(8)} ok=${result.isSuccess} " +
+                                                "err=${result.exceptionOrNull()?.message}",
+                                        )
                                     }
                                 }
                                 val metadata = withContext(Dispatchers.IO) {
@@ -1844,6 +1850,10 @@ private fun CatalogRow(
                     },
                     onDragEnd = {
                         val steps = kotlin.math.round(dragOffset / (rowHeightPx * 0.6f)).toInt()
+                        android.util.Log.d(
+                            "StillpagePerf",
+                            "dragEnd chapter=${item.chapterId.take(8)} offset=$dragOffset steps=$steps",
+                        )
                         if (steps != 0) onDrag(item.chapterId, steps)
                         dragOffset = 0f
                     },

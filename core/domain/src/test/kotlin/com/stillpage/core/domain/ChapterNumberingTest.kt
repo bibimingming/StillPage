@@ -40,9 +40,10 @@ class ChapterNumberingTest {
 
         val numbers = ChapterNumbering.numbers(data, policy)
 
-        assertEquals(1, numbers["no1"])
-        assertEquals(2, numbers["a"])
-        assertEquals(3, numbers["b"])
+        // 按卷顺序在前面，无卷章节最后。
+        assertEquals(1, numbers["a"])
+        assertEquals(2, numbers["b"])
+        assertEquals(3, numbers["no1"])
     }
 
     @Test
@@ -63,10 +64,11 @@ class ChapterNumberingTest {
 
         val numbers = ChapterNumbering.numbers(data, policy)
 
-        assertEquals(1, numbers["no1"])
+        // 每卷重新计数；无卷章节最后。
         assertEquals(1, numbers["a"])
         assertEquals(2, numbers["b"])
         assertEquals(1, numbers["c"])
+        assertEquals(1, numbers["no1"])
     }
 
     @Test
