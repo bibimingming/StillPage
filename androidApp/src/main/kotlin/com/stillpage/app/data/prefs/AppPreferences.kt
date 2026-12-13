@@ -174,7 +174,8 @@ object AppPreferences {
 
     /** 今日新增字数（按项目+日期累加）。 */
     suspend fun addTodayWords(context: Context, projectId: String, delta: Int) {
-        if (delta == 0) return
+        // 今日字数只累计新增（删字不回扣），符合"今日写作量"语义。
+        if (delta <= 0) return
         val key = stringPreferencesKey("today_words_${projectId}_${java.time.LocalDate.now()}")
         context.stillpagePrefs.edit { preferences ->
             preferences[key] = ((preferences[key]?.toIntOrNull() ?: 0) + delta)

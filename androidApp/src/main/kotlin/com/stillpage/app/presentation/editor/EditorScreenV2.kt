@@ -687,7 +687,7 @@ fun EditorScreenV2(
                                     current.chapterId,
                                     newWords,
                                 )
-                                if (oldWords != null && newWords != oldWords) {
+                                if (oldWords != null && newWords > oldWords) {
                                     AppPreferences.addTodayWords(
                                         context,
                                         projectId,
