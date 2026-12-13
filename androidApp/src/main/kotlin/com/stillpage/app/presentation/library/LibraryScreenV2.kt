@@ -150,15 +150,7 @@ fun LibraryScreenV2(
                         displayName.substringBeforeLast('.')
                     }.getOrDefault("导入的书")
                 }
-                // 同名去重：避免同一本书多次导入导致数据混乱。
-                if (cards.any { it.project.title == name }) {
-                    android.widget.Toast.makeText(
-                        context,
-                        "已存在同名书籍「$name」，请先重命名或删除",
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
-                    return@launch
-                }
+                // 同名允许导入：目录名冲突时 ProjectCreator 会自动加序号。
                 val created = withContext(Dispatchers.IO) {
                     com.stillpage.app.data.library.ProjectCreator(access).create(name)
                 }.getOrNull()
