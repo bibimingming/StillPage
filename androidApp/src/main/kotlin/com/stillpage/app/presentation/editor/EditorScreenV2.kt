@@ -1140,6 +1140,11 @@ fun EditorScreenV2(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFF1A1A1A))
+                            .zIndex(5f)
+                            .pointerInput(Unit) {
+                                // 工具栏拦截点击，避免穿透到下方输入区。
+                                detectTapGestures { }
+                            }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
@@ -1169,6 +1174,7 @@ fun EditorScreenV2(
                                 lineHeight = 14.sp,
                                 color = Color(0xFFBBBBBB),
                                 modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
                                     .padding(horizontal = 8.dp, vertical = 1.dp)
                                     .clickable { action() },
                             )
