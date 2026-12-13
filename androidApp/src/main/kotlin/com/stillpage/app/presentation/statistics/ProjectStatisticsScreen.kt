@@ -10,6 +10,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -192,12 +196,19 @@ fun ProjectStatisticsScreen(
 
 @Composable
 private fun StatisticsContent(state: StatisticsState.Loaded) {
+    val context = LocalContext.current
     val createdDays = runCatching {
         java.time.Instant.parse(state.metadata.createdAt)
     }.getOrNull()?.let {
         java.time.Duration.between(it, java.time.Instant.now()).toDays()
     } ?: 0L
     val todayMinutes = state.todaySeconds / 60
+    val dayCounts = remember { mutableStateMapOf<java.time.LocalDate, Int>() }
+    LaunchedEffect(state.project.projectId.value) {
+        val counts = AppPreferences.getDailyWordCounts(context, state.project.projectId.value)
+        dayCounts.clear()
+        dayCounts.putAll(counts)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
     Column(
@@ -274,30 +285,18 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
             color = MaterialTheme.colorScheme.onBackground,
         )
 
-        // 热力图占位
-        Box(
+        // 年度写作热力图（近 12 个月）
+        Text(
+            text = "写作热力图",
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        WriteHeatmap(
+            dayCounts = dayCounts,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(240.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface),
-        ) {
-            Text(
-                text = "热力图",
-                modifier = Modifier.align(Alignment.Center),
-                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
-                fontSize = 28.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            )
-            Text(
-                text = java.time.Year.now().value.toString(),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        }
+                .height(120.dp),
+        )
     }
     // 底部标语（固定最下方）
     Text(
@@ -326,4 +325,69 @@ private fun formatDuration(seconds: Long): String = when {
     seconds >= 60 -> "${seconds / 60}分钟"
     seconds > 0 -> "${seconds}秒"
     else -> "0分钟"
+}
+
+/** 近 12 个月写作热力图（横向滚动，每周一列、每天一格）。 */
+@Composable
+private fun WriteHeatmap(
+    dayCounts: Map<java.time.LocalDate, Int>,
+    modifier: Modifier = Modifier,
+) {
+    val cell = 9.dp
+    val gap = 2.dp
+    val startDate = remember {
+        java.time.LocalDate.now()
+            .minusMonths(11)
+            .with(java.time.DayOfWeek.MONDAY)
+    }
+    val endDate = remember { java.time.LocalDate.now() }
+    val weekCount = remember {
+        var weeks = 1
+        var d = startDate
+        while (d <= endDate) {
+            if (d.dayOfWeek == java.time.DayOfWeek.MONDAY) weeks++
+            d = d.plusDays(1)
+        }
+        weeks
+    }
+    val base = MaterialTheme.colorScheme.surface
+    val hi = MaterialTheme.colorScheme.onBackground
+    val scrollState = rememberScrollState()
+    Box(modifier = modifier.horizontalScroll(scrollState)) {
+        Canvas(
+            modifier = Modifier
+                .width((weekCount * (cell.value + gap.value) + gap.value).dp)
+                .height((7 * (cell.value + gap.value) + gap.value).dp),
+        ) {
+            val cellPx = cell.toPx()
+            val gapPx = gap.toPx()
+            var date = startDate
+            var weekIndex = 0
+            while (date <= endDate) {
+                val dayIndex = date.dayOfWeek.value - 1
+                val words = dayCounts[date] ?: 0
+                val color = when {
+                    words <= 0 -> base
+                    words < 300 -> hi.copy(alpha = 0.22f)
+                    words < 1000 -> hi.copy(alpha = 0.4f)
+                    words < 3000 -> hi.copy(alpha = 0.62f)
+                    else -> hi
+                }
+                drawRoundRect(
+                    color = color,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        x = weekIndex * (cellPx + gapPx) + gapPx,
+                        y = dayIndex * (cellPx + gapPx) + gapPx,
+                    ),
+                    size = androidx.compose.ui.geometry.Size(cellPx, cellPx),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        cellPx * 0.2f,
+                        cellPx * 0.2f,
+                    ),
+                )
+                if (date.dayOfWeek == java.time.DayOfWeek.MONDAY) weekIndex++
+                date = date.plusDays(1)
+            }
+        }
+    }
 }

@@ -188,6 +188,26 @@ object AppPreferences {
         return context.stillpagePrefs.data.first()[key]?.toIntOrNull() ?: 0
     }
 
+    /** 读取某项目全部日期的每日字数（热力图数据）。 */
+    suspend fun getDailyWordCounts(
+        context: Context,
+        projectId: String,
+    ): Map<java.time.LocalDate, Int> {
+        val prefix = "today_words_${projectId}_"
+        return context.stillpagePrefs.data.first().asMap()
+            .mapNotNull { (key, value) ->
+                if (key.name.startsWith(prefix) && value is String) {
+                    val date = runCatching {
+                        java.time.LocalDate.parse(key.name.removePrefix(prefix))
+                    }.getOrNull()
+                    if (date != null) date to (value.toIntOrNull() ?: 0) else null
+                } else {
+                    null
+                }
+            }
+            .toMap()
+    }
+
     /** 今日应用前台时长（秒）。 */
     suspend fun addForegroundSeconds(context: Context, seconds: Long) {
         if (seconds <= 0) return
