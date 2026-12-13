@@ -1322,9 +1322,16 @@ fun EditorScreenV2(
                                 if (metadata != null) {
                                     catalogVolumes = metadata.volumes
                                     EditorCache.remember(projectId, current.folder, metadata)
-                                    catalogItems = withContext(Dispatchers.IO) {
-                                        buildCatalogItems(context, metadata, current.chapterId, catalogItems)
-                                    }
+                                    // 保留本地重排结果（含摘要），只同步目录缓存。
+                                    EditorCache.rememberCatalog(
+                                        projectId,
+                                        catalogItems.map { i ->
+                                            CatalogCacheItem(
+                                                i.chapterId, i.title, i.excerpt, i.words,
+                                                i.volumeId, i.numberLabel, i.editedAtMillis,
+                                            )
+                                        },
+                                    )
                                 }
                             }
                         },
