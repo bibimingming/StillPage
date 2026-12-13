@@ -1562,6 +1562,7 @@ private fun CatalogOverlay(
     }
     var renameDraft by remember { mutableStateOf("") }
     var volumeDragOffset by remember { mutableStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -1616,7 +1617,10 @@ private fun CatalogOverlay(
                         .clickable(onClick = onClose),
                 )
             }
-            androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f)) {
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier.weight(1f),
+                userScrollEnabled = !isDragging,
+            ) {
                 // 所有卷（含空卷）
                 volumes.sortedBy { it.order }.forEach { volume ->
                     val volumeChapters = items.filter { it.volumeId == volume.id }
@@ -1633,7 +1637,10 @@ private fun CatalogOverlay(
                                 )
                                 .pointerInput(volume.id) {
                                     detectDragGesturesAfterLongPress(
-                                        onDragStart = { volumeDragOffset = 0f },
+                                        onDragStart = {
+                                            volumeDragOffset = 0f
+                                            isDragging = true
+                                        },
                                         onDrag = { change, amount ->
                                             volumeDragOffset += amount.y
                                             change.consume()
@@ -1681,6 +1688,7 @@ private fun CatalogOverlay(
                                 indent = true,
                                 showMeta = showMeta,
                                 onSelect = onSelect,
+                                onDraggingChanged = { isDragging = it },
                             )
                         }
                     }
@@ -1728,6 +1736,7 @@ private fun CatalogOverlay(
                                 indent = false,
                                 showMeta = showMeta,
                                 onSelect = onSelect,
+                                onDraggingChanged = { isDragging = it },
                             )
                         }
                     }
@@ -1834,6 +1843,7 @@ private fun CatalogRow(
     showMeta: Boolean,
     onSelect: (String) -> Unit,
     onDrag: (String, Int) -> Unit = { _, _ -> },
+    onDraggingChanged: (Boolean) -> Unit = {},
 ) {
     var dragOffset by remember { mutableStateOf(0f) }
     val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
@@ -1843,7 +1853,10 @@ private fun CatalogRow(
             .graphicsLayer { translationY = dragOffset }
             .pointerInput(item.chapterId) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { dragOffset = 0f },
+                    onDragStart = {
+                        dragOffset = 0f
+                        onDraggingChanged(true)
+                    },
                     onDrag = { change, amount ->
                         dragOffset += amount.y
                         change.consume()
@@ -1856,8 +1869,12 @@ private fun CatalogRow(
                         )
                         if (steps != 0) onDrag(item.chapterId, steps)
                         dragOffset = 0f
+                        onDraggingChanged(false)
                     },
-                    onDragCancel = { dragOffset = 0f },
+                    onDragCancel = {
+                        dragOffset = 0f
+                        onDraggingChanged(false)
+                    },
                 )
             }
             .clickable { onSelect(item.chapterId) }
