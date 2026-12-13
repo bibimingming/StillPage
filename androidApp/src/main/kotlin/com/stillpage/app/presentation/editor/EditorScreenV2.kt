@@ -157,14 +157,36 @@ fun EditorScreenV2(
     var mode by remember { mutableStateOf(EditorMode.Normal) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
-    var catalogItems by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
-    var catalogVolumes by remember {
-        mutableStateOf<List<com.stillpage.core.domain.VolumeRef>>(emptyList())
+    // 目录源数据：目录项（编号/顺序/字数/摘要/时间）全部由它们派生，任何变化立即重绘。
+    var catalogMeta by remember {
+        mutableStateOf<com.stillpage.core.domain.ProjectMetadata?>(null)
     }
+    var catalogWords by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var catalogExcerpts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var catalogEdited by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var showChapterMeta by remember { mutableStateOf(true) }
     var numberingMode by remember {
         mutableStateOf(com.stillpage.core.domain.NumberingMode.WholeBook)
     }
+    val catalogItems: List<CatalogItem> = remember(
+        catalogMeta,
+        catalogWords,
+        catalogExcerpts,
+        catalogEdited,
+        numberingMode,
+        chapterIdParam,
+    ) {
+        buildCatalogFromSources(
+            meta = catalogMeta,
+            words = catalogWords,
+            excerpts = catalogExcerpts,
+            edited = catalogEdited,
+            numberingMode = numberingMode,
+            currentChapterId = chapterIdParam.orEmpty(),
+        )
+    }
+    val catalogVolumes: List<com.stillpage.core.domain.VolumeRef> =
+        catalogMeta?.volumes.orEmpty()
     var showCreateChapterDialog by remember { mutableStateOf(false) }
     var currentWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
@@ -182,9 +204,7 @@ fun EditorScreenV2(
                 AppPreferences.getChapterEditedMap(context)
             }
             android.util.Log.d("StillpagePerf", "editedMap size=${editedMap.size} keys=${editedMap.keys}")
-            catalogItems = catalogItems.map { item ->
-                item.copy(editedAtMillis = editedMap[item.chapterId] ?: item.editedAtMillis)
-            }
+            catalogEdited = editedMap
         }
     }
     LaunchedEffect(projectId, chapterIdParam) {
@@ -366,9 +386,11 @@ fun EditorScreenV2(
             items to items.sumOf { it.words }
         }
         if (loaded != null) {
-            catalogItems = loaded.first
+            catalogMeta = EditorCache.metadata
+            catalogWords = loaded.first.associate { it.chapterId to it.words }
+            catalogExcerpts = loaded.first.associate { it.chapterId to it.excerpt }
+            catalogEdited = loaded.first.associate { it.chapterId to it.editedAtMillis }
             state = ready.copy(totalWords = loaded.second)
-            catalogVolumes = ready.volumes
         }
     }
 
@@ -611,13 +633,7 @@ fun EditorScreenV2(
                                     System.currentTimeMillis(),
                                 )
                                 val now = System.currentTimeMillis()
-                                catalogItems = catalogItems.map { item ->
-                                    if (item.chapterId == current.chapterId) {
-                                        item.copy(editedAtMillis = now)
-                                    } else {
-                                        item
-                                    }
-                                }
+                                catalogEdited = catalogEdited + (current.chapterId to now)
                                 // 更新项目统计缓存（全局统计秒开）。
                                 runCatching {
                                     val cacheAccess = rootRepository.openFileAccess()
@@ -665,17 +681,13 @@ fun EditorScreenV2(
                                     )
                                 }
                             }
-                            // 同步目录项：正文变化后更新摘要与字数。
-                            catalogItems = catalogItems.map { item ->
-                                if (item.chapterId == current.chapterId) {
-                                    item.copy(
-                                        excerpt = snapshot.replace("\n", " ").trim().take(60),
-                                        words = WordCount.count(snapshot),
-                                    )
-                                } else {
-                                    item
-                                }
-                            }
+                            // 同步目录源数据：正文变化后更新摘要与字数。
+                            catalogWords = catalogWords + (
+                                current.chapterId to WordCount.count(snapshot)
+                            )
+                            catalogExcerpts = catalogExcerpts + (
+                                current.chapterId to snapshot.replace("\n", " ").trim().take(60)
+                            )
                             // 自动备份：每 5 次保存备份一次（减少频繁写盘）。
                             saveCount += 1
                             if (saveCount % 5 == 0) {
@@ -694,16 +706,10 @@ fun EditorScreenV2(
                         .collect { value ->
                             val words = WordCount.count(value)
                             currentWords = words
-                            catalogItems = catalogItems.map { item ->
-                                if (item.chapterId == current.chapterId) {
-                                    item.copy(
-                                        excerpt = value.replace("\n", " ").trim().take(60),
-                                        words = words,
-                                    )
-                                } else {
-                                    item
-                                }
-                            }
+                            catalogWords = catalogWords + (current.chapterId to words)
+                            catalogExcerpts = catalogExcerpts + (
+                                current.chapterId to value.replace("\n", " ").trim().take(60)
+                            )
                             EditorCache.rememberCatalog(
                                 projectId,
                                 catalogItems.map { i ->
@@ -772,13 +778,17 @@ fun EditorScreenV2(
                                     chapterTitle,
                                 )
                             }
-                            // 同步目录项标题。
-                            catalogItems = catalogItems.map { item ->
-                                if (item.chapterId == current.chapterId) {
-                                    item.copy(title = chapterTitle)
-                                } else {
-                                    item
-                                }
+                            // 同步目录源：更新元数据中的章节标题。
+                            catalogMeta = catalogMeta?.let { meta ->
+                                meta.copy(
+                                    chapters = meta.chapters.map { ref ->
+                                        if (ref.id == current.chapterId) {
+                                            ref.copy(title = chapterTitle)
+                                        } else {
+                                            ref
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -894,12 +904,16 @@ fun EditorScreenV2(
                         onValueChange = { value ->
                             chapterTitle = value
                             // 即时反馈：目录标题立刻更新（保存仍走防抖）。
-                            catalogItems = catalogItems.map { item ->
-                                if (item.chapterId == current.chapterId) {
-                                    item.copy(title = value)
-                                } else {
-                                    item
-                                }
+                            catalogMeta = catalogMeta?.let { meta ->
+                                meta.copy(
+                                    chapters = meta.chapters.map { ref ->
+                                        if (ref.id == current.chapterId) {
+                                            ref.copy(title = value)
+                                        } else {
+                                            ref
+                                        }
+                                    },
+                                )
                             }
                         },
                         textStyle = androidx.compose.ui.text.TextStyle(
@@ -1144,15 +1158,7 @@ fun EditorScreenV2(
                                                                 current.folder,
                                                                 refreshed,
                                                             )
-                                                            catalogVolumes = refreshed.volumes
-                                                            catalogItems = withContext(Dispatchers.IO) {
-                                                                buildCatalogItems(
-                                                                    context,
-                                                                    refreshed,
-                                                                    current.chapterId,
-                                                                    catalogItems,
-                                                                )
-                                                            }
+                                                            catalogMeta = refreshed
                                                             EditorCache.rememberCatalog(
                                                                 projectId,
                                                                 catalogItems.map { i ->
@@ -1196,9 +1202,9 @@ fun EditorScreenV2(
                                 withContext(Dispatchers.IO) {
                                     ChapterManager(access).renameVolume(current.folder, volumeId, newTitle)
                                 }
-                                catalogVolumes = withContext(Dispatchers.IO) {
-                                    ChapterManager(access).readMetadata(current.folder)?.volumes
-                                } ?: catalogVolumes
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)
+                                }?.let { catalogMeta = it }
                             }
                         },
                         onMoveVolumeUp = { volumeId ->
@@ -1207,9 +1213,9 @@ fun EditorScreenV2(
                                 withContext(Dispatchers.IO) {
                                     ChapterManager(access).moveVolumeUp(current.folder, volumeId)
                                 }
-                                catalogVolumes = withContext(Dispatchers.IO) {
-                                    ChapterManager(access).readMetadata(current.folder)?.volumes
-                                } ?: catalogVolumes
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)
+                                }?.let { catalogMeta = it }
                             }
                         },
                         onMoveVolumeDown = { volumeId ->
@@ -1218,9 +1224,9 @@ fun EditorScreenV2(
                                 withContext(Dispatchers.IO) {
                                     ChapterManager(access).moveVolumeDown(current.folder, volumeId)
                                 }
-                                catalogVolumes = withContext(Dispatchers.IO) {
-                                    ChapterManager(access).readMetadata(current.folder)?.volumes
-                                } ?: catalogVolumes
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)
+                                }?.let { catalogMeta = it }
                             }
                         },
                         onDeleteVolume = { volumeId ->
@@ -1233,20 +1239,8 @@ fun EditorScreenV2(
                                     ChapterManager(access).readMetadata(current.folder)
                                 }
                                 if (metadata != null) {
-                                    catalogVolumes = metadata.volumes
-                                    // 刷新目录（章节已移出该卷）
-                                    catalogItems = withContext(Dispatchers.IO) {
-                                        orderedChapters(metadata).map { ref ->
-                                            CatalogItem(
-                                                chapterId = ref.id,
-                                                title = stripChapterNumber(ref.title),
-                                                excerpt = "",
-                                                words = 0,
-                                                current = ref.id == current.chapterId,
-                                                volumeId = ref.volumeId,
-                                            )
-                                        }
-                                    }
+                                    // 章节已移出该卷：更新元数据即可，派生目录自动刷新。
+                                    catalogMeta = metadata
                                 }
                             }
                         },
@@ -1270,28 +1264,21 @@ fun EditorScreenV2(
                                         removeAt(idx)
                                         add(target, moved)
                                     }
-                                    var cursor = 0
-                                    catalogItems = catalogItems.map { item ->
-                                        if (item.volumeId == moved.volumeId) {
-                                            reordered[cursor++]
-                                        } else {
-                                            item
-                                        }
-                                    }
-                                    // 立即同步重算编号（纯计算，主线程即可）。
-                                    val metaNow = EditorCache.metadata
-                                    if (metaNow != null) {
-                                        val numberingNow = ChapterNumbering.numbers(
-                                            metaNow,
-                                            ChapterNumberingPolicy(mode = numberingMode),
+                                    // 更新元数据章节顺序 → 派生目录自动重排并重算编号。
+                                    val baseMeta = catalogMeta
+                                    if (baseMeta != null) {
+                                        val newOrder = reordered.mapIndexed { index, item ->
+                                            item.chapterId to index
+                                        }.toMap()
+                                        catalogMeta = baseMeta.copy(
+                                            chapters = baseMeta.chapters.map { ref ->
+                                                if (ref.volumeId == moved.volumeId) {
+                                                    ref.copy(order = newOrder[ref.id] ?: ref.order)
+                                                } else {
+                                                    ref
+                                                }
+                                            },
                                         )
-                                        catalogItems = catalogItems.map { item ->
-                                            item.copy(
-                                                numberLabel = numberingNow[item.chapterId]
-                                                    ?.let { ChapterNumbering.label(it) }
-                                                    ?: item.numberLabel,
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -1318,7 +1305,7 @@ fun EditorScreenV2(
                                     ChapterManager(access).readMetadata(current.folder)
                                 }
                                 if (metadata != null) {
-                                    catalogVolumes = metadata.volumes
+                                    catalogMeta = metadata
                                     EditorCache.remember(projectId, current.folder, metadata)
                                     // 保留本地重排结果（含摘要），只同步目录缓存。
                                     EditorCache.rememberCatalog(
@@ -1347,9 +1334,9 @@ fun EditorScreenV2(
                                         }
                                     }
                                 }
-                                catalogVolumes = withContext(Dispatchers.IO) {
-                                    ChapterManager(access).readMetadata(current.folder)?.volumes
-                                } ?: catalogVolumes
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)
+                                }?.let { catalogMeta = it }
                             }
                         },
                         onCreateVolume = {
@@ -1364,8 +1351,8 @@ fun EditorScreenV2(
                                         ChapterManager(access).readMetadata(current.folder)
                                     }
                                     if (metadata != null) {
-                                        catalogVolumes = metadata.volumes
-                                        catalogItems = withContext(Dispatchers.IO) {
+                                        catalogMeta = metadata
+                                        catalogItemsUnused@ withContext(Dispatchers.IO) {
                                             orderedChapters(metadata).map { ref ->
                                                 val cid = runCatching {
                                                     ChapterId.fromPersisted(ref.id)
@@ -1478,10 +1465,7 @@ fun EditorScreenV2(
                                         }
                                         if (refreshed != null) {
                                             EditorCache.remember(projectId, current.folder, refreshed)
-                                            catalogVolumes = refreshed.volumes
-                                            catalogItems = withContext(Dispatchers.IO) {
-                                                buildCatalogItems(context, refreshed, current.chapterId, catalogItems)
-                                            }
+                                            catalogMeta = refreshed
                                             // 同步目录缓存，新编辑器实例打开目录时立即包含新章节。
                                             EditorCache.rememberCatalog(
                                                 projectId,
@@ -1582,6 +1566,42 @@ private fun orderedChapters(
             { ref -> ref.order },
         ),
     )
+}
+
+/** 从源数据派生目录项（编号/顺序/字数/摘要/编辑时间全部自动计算）。 */
+private fun buildCatalogFromSources(
+    meta: com.stillpage.core.domain.ProjectMetadata?,
+    words: Map<String, Int>,
+    excerpts: Map<String, String>,
+    edited: Map<String, Long>,
+    numberingMode: com.stillpage.core.domain.NumberingMode,
+    currentChapterId: String,
+): List<CatalogItem> {
+    val metadata = meta ?: return emptyList()
+    val numbering = ChapterNumbering.numbers(
+        metadata,
+        ChapterNumberingPolicy(mode = numberingMode),
+    )
+    val volumeOrder = metadata.volumes.associate { it.id to it.order }
+    return metadata.chapters
+        .sortedWith(
+            compareBy(
+                { ref -> ref.volumeId?.let { volumeOrder[it] } ?: Int.MAX_VALUE },
+                { ref -> ref.order },
+            ),
+        )
+        .map { ref ->
+            CatalogItem(
+                chapterId = ref.id,
+                title = stripChapterNumber(ref.title),
+                excerpt = excerpts[ref.id] ?: "",
+                words = words[ref.id] ?: 0,
+                current = ref.id == currentChapterId,
+                volumeId = ref.volumeId,
+                numberLabel = numbering[ref.id]?.let { ChapterNumbering.label(it) } ?: "",
+                editedAtMillis = edited[ref.id] ?: 0L,
+            )
+        }
 }
 
 private fun stripChapterNumber(title: String): String =
