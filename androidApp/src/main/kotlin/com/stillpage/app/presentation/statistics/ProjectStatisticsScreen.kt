@@ -360,13 +360,13 @@ private fun WriteHeatmap(
         }
         weeks
     }
-    // 绿色色阶（深→亮）
-    val greens = listOf(
-        androidx.compose.ui.graphics.Color(0xFF123D1A),
-        androidx.compose.ui.graphics.Color(0xFF1E5E28),
-        androidx.compose.ui.graphics.Color(0xFF2E7D32),
-        androidx.compose.ui.graphics.Color(0xFF4CAF50),
-        androidx.compose.ui.graphics.Color(0xFF7CFC8C),
+    // 灰白色阶（与软件深色调一致，逐渐加深）
+    val whites = listOf(
+        androidx.compose.ui.graphics.Color(0xFF3A3A3A),
+        androidx.compose.ui.graphics.Color(0xFF5A5A5A),
+        androidx.compose.ui.graphics.Color(0xFF7A7A7A),
+        androidx.compose.ui.graphics.Color(0xFF9E9E9E),
+        androidx.compose.ui.graphics.Color(0xFFD8D8D8),
     )
     val emptyColor = MaterialTheme.colorScheme.surface
     val scrollState = rememberScrollState()
@@ -374,7 +374,8 @@ private fun WriteHeatmap(
     LaunchedEffect(weekCount) {
         scrollState.scrollTo(scrollState.maxValue.coerceAtLeast(0))
     }
-    Box(modifier = modifier.horizontalScroll(scrollState)) {
+    Row(modifier = modifier) {
+    Box(modifier = Modifier.weight(1f).horizontalScroll(scrollState)) {
         Canvas(
             modifier = Modifier
                 .width((weekCount * (cell.value + gap.value) + 44.dp.value).dp)
@@ -428,11 +429,11 @@ private fun WriteHeatmap(
                 val words = dayCounts[date] ?: 0
                 val color = when {
                     words <= 0 -> emptyColor
-                    words < 200 -> greens[0]
-                    words < 500 -> greens[1]
-                    words < 1200 -> greens[2]
-                    words < 2500 -> greens[3]
-                    else -> greens[4]
+                    words < 200 -> whites[0]
+                    words < 500 -> whites[1]
+                    words < 1200 -> whites[2]
+                    words < 2500 -> whites[3]
+                    else -> whites[4]
                 }
                 drawRoundRect(
                     color = color,
@@ -449,34 +450,24 @@ private fun WriteHeatmap(
                 if (date.dayOfWeek == java.time.DayOfWeek.MONDAY) weekIndex++
                 date = date.plusDays(1)
             }
-            // 图例
-            val legendY = topPad + 7 * (cellPx + gapPx) + 6.dp.toPx()
-            var legendX = leftPad
-            drawText(
-                textMeasurer,
-                "1",
-                topLeft = androidx.compose.ui.geometry.Offset(legendX, legendY),
-                style = labelStyle,
-            )
-            legendX += 12.dp.toPx()
-            greens.forEach { c ->
-                drawRoundRect(
-                    color = c,
-                    topLeft = androidx.compose.ui.geometry.Offset(legendX, legendY - 6.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(cellPx, cellPx),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                        cellPx * 0.18f,
-                        cellPx * 0.18f,
-                    ),
-                )
-                legendX += cellPx + gapPx
-            }
-            drawText(
-                textMeasurer,
-                "2000+",
-                topLeft = androidx.compose.ui.geometry.Offset(legendX + 2.dp.toPx(), legendY),
-                style = labelStyle,
+        }
+    }
+    // 右侧固定色标（不随热力图滚动）
+    Column(
+        modifier = Modifier.padding(start = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("2000+", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        whites.reversed().forEach { color ->
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(color),
             )
         }
+        Text("1", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     }
 }
