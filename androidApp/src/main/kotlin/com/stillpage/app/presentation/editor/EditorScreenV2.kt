@@ -1062,7 +1062,7 @@ fun EditorScreenV2(
                 // 右上角字数（全屏呼出时显示）。
                 // 字数：紧贴字体的半透明小标签，配色与加号按钮一致。
                 Text(
-                    text = "$cursorWords/${current.totalWords}",
+                    text = "$cursorWords/$currentWords",
                     modifier = Modifier
                         .zIndex(1f)
                         .align(Alignment.TopEnd)
