@@ -140,6 +140,8 @@ fun StillpageNavHost() {
             ),
         ) { entry ->
             val projectId = entry.arguments?.getString("projectId").orEmpty()
+            // 切换书籍时强制重建编辑器实例（避免复用上一个项目的 remember 状态）。
+            androidx.compose.runtime.key(projectId) {
             EditorScreenV2(
                 projectId = projectId,
                 chapterIdParam = entry.arguments?.getString("chapterId"),
@@ -158,6 +160,7 @@ fun StillpageNavHost() {
                 },
                 onOpenLibraryWithCreate = { navController.navigate(Routes.library(create = true)) },
             )
+            }
         }
         composable(
             route = "${Routes.STATISTICS}/{projectId}",
