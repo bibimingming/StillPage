@@ -1,5 +1,14 @@
 package com.stillpage.app.presentation.statistics
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -125,83 +134,116 @@ fun ProjectStatisticsScreen(
 
 @Composable
 private fun StatisticsContent(state: StatisticsState.Loaded) {
+    val createdDays = runCatching {
+        java.time.Instant.parse(state.metadata.createdAt)
+    }.getOrNull()?.let {
+        java.time.Duration.between(it, java.time.Instant.now()).toDays()
+    } ?: 0L
+    val todayMinutes = state.todaySeconds / 60
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(StillpageSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(StillpageSpacing.sm),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Text(state.project.title, style = MaterialTheme.typography.bodyLarge)
-
-        Text(
-            "总字数：${state.counts.total}",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(
-            "今日写作：${state.todaySeconds / 60} 分钟",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Text(
-            "各卷字数",
-            modifier = Modifier.padding(top = StillpageSpacing.md),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        val volumeTitles = state.metadata.volumes.associate { it.id to it.title }
-        state.metadata.volumes.sortedBy { it.order }.forEach { volume ->
-            val count = state.counts.byVolume[volume.id] ?: 0
-            Text(
-                "卷 · ${volume.title}：$count 字",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        val noVolumeCount = state.counts.byVolume[null] ?: 0
-        Text(
-            "无卷章节：$noVolumeCount 字",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Text(
-            "各章节字数",
-            modifier = Modifier.padding(top = StillpageSpacing.md),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (state.metadata.chapters.isEmpty()) {
-            Text(
-                "还没有章节",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            val numbers = ChapterNumbering.numbers(state.metadata, ChapterNumberingPolicy())
-            state.metadata.chapters
-                .sortedWith(compareBy({ it.volumeId == null }, { it.order }))
-                .forEach { chapter ->
-                    val number = numbers[chapter.id]
-                    val count = state.counts.byChapter[chapter.id] ?: 0
-                    val volumeTitle = chapter.volumeId?.let { volumeTitles[it] }
-                    Text(
-                        buildString {
-                            if (number != null) append("${ChapterNumbering.label(number)} · ")
-                            append(chapter.title)
-                            append("：$count 字")
-                            if (volumeTitle != null) append("（$volumeTitle）")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        // 顶部：封面 + 标题 + 基本信息
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = state.project.title.take(1),
+                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                    fontSize = 40.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Column(
+                modifier = Modifier.padding(start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = state.project.title,
+                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                    fontSize = 26.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "共${state.metadata.chapters.size}章",
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "${state.counts.total}字",
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "创建${createdDays}天",
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
+        // 今日统计
         Text(
-            "趋势数据积累中（暂不显示曲线）",
-            modifier = Modifier.padding(top = StillpageSpacing.md),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = "今日写作：${todayMinutes} 分钟",
+            fontSize = 20.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        // 今日字数与前台时间暂无记录，先占位。
+        Text(
+            text = "今日字数：—",
+            fontSize = 20.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = "前台时间：—",
+            fontSize = 20.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+
+        // 热力图占位
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(240.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            Text(
+                text = "热力图",
+                modifier = Modifier.align(Alignment.Center),
+                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                fontSize = 28.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            )
+            Text(
+                text = java.time.Year.now().value.toString(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+        }
+
+        // 底部标语
+        Text(
+            text = "文字，超脱飞扬",
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         )
     }
 }
