@@ -138,7 +138,7 @@ fun LibraryScreenV2(
                     ).show()
                     return@launch
                 }
-                val folder = "$name"
+                val folder = created.folder
                 withContext(Dispatchers.IO) {
                     val manager = com.stillpage.core.domain.ChapterManager(access)
                     val contentRepository = com.stillpage.core.domain.ChapterContentRepository(access)
@@ -519,11 +519,6 @@ fun LibraryScreenV2(
                                         context, "已创建作品「$title」", android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                 } else {
-                                    android.util.Log.w(
-                                        "Stillpage",
-                                        "创建作品失败",
-                                        result.exceptionOrNull(),
-                                    )
                                     android.widget.Toast.makeText(
                                         context,
                                         result.exceptionOrNull()?.message ?: "创建失败",
@@ -535,9 +530,12 @@ fun LibraryScreenV2(
                     ) { Text("创建") }
                 },
                 dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { showCreateDialog = false }) {
-                        Text("取消")
-                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            showCreateDialog = false
+                            importLauncher.launch(arrayOf("text/plain"))
+                        },
+                    ) { Text("导入 TXT") }
                 },
                 title = { Text("创建新书") },
                 text = {

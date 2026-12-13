@@ -191,6 +191,9 @@ fun EditorScreenV2(
     var showCreateChapterDialog by remember { mutableStateOf(false) }
     var showToolMenu by remember { mutableStateOf(false) }
     var currentFolderForExport by remember { mutableStateOf("") }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportKeepNumber by remember { mutableStateOf(true) }
+    var exportByVolumeOrder by remember { mutableStateOf(true) }
     var currentWords by remember { mutableStateOf(0) }
     var cursorWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
@@ -441,7 +444,9 @@ fun EditorScreenV2(
                                 ?: return@forEach
                             val body = (repository.read(currentFolderForExport, cid)
                                 as? ChapterTextResult.Success)?.text.orEmpty()
-                            builder.appendLine(stripChapterNumber(ref.title))
+                            builder.appendLine(
+                                if (exportKeepNumber) ref.title else stripChapterNumber(ref.title),
+                            )
                             builder.appendLine(body)
                             builder.appendLine()
                         }
@@ -1169,6 +1174,73 @@ fun EditorScreenV2(
                     )
                 }
 
+                // 导出选项对话框
+                if (showExportDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onDismissRequest = { showExportDialog = false },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                showExportDialog = false
+                                val ready = state as? EditorV2State.Ready
+                                if (ready != null) {
+                                    exportLauncher.launch(
+                                        "${stripChapterNumber(ready.projectTitle)}.txt",
+                                    )
+                                }
+                            }) { Text("导出") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { showExportDialog = false },
+                            ) { Text("取消") }
+                        },
+                        title = { Text("导出 TXT") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("章节名样式", fontSize = 13.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "保留「第X章」",
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (exportKeepNumber) {
+                                                    MaterialTheme.colorScheme.onBackground
+                                                        .copy(alpha = 0.15f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surface
+                                                },
+                                            )
+                                            .clickable { exportKeepNumber = true }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        fontSize = 12.sp,
+                                    )
+                                    Text(
+                                        text = "仅标题",
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (!exportKeepNumber) {
+                                                    MaterialTheme.colorScheme.onBackground
+                                                        .copy(alpha = 0.15f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surface
+                                                },
+                                            )
+                                            .clickable { exportKeepNumber = false }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+
                 // 工具菜单（占位原型）：悬浮长方形工具列表
                 AnimatedVisibility(
                     visible = showToolMenu,
@@ -1201,9 +1273,7 @@ fun EditorScreenV2(
                                             val ready = state as? EditorV2State.Ready
                                             if (ready != null) {
                                                 currentFolderForExport = ready.folder
-                                                exportLauncher.launch(
-                                                    "${stripChapterNumber(ready.projectTitle)}.txt",
-                                                )
+                                                showExportDialog = true
                                             }
                                         } else {
                                             android.widget.Toast.makeText(
