@@ -38,6 +38,7 @@ object AppPreferences {
     private val EDITOR_FULLSCREEN = booleanPreferencesKey("editor_fullscreen")
     private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
     private val NUMBERING_MODE = stringPreferencesKey("chapter_numbering_mode")
+    private val SHOW_CHAPTER_META = booleanPreferencesKey("show_chapter_meta")
 
     suspend fun setLastChapterId(context: Context, projectId: String, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -106,6 +107,34 @@ object AppPreferences {
                 }
             }
             .toMap()
+
+    /** 章节最后编辑时间（毫秒时间戳）。 */
+    suspend fun setChapterEditedAt(context: Context, chapterId: String, atMillis: Long) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[stringPreferencesKey("chapter_edited_$chapterId")] = atMillis.toString()
+        }
+    }
+
+    suspend fun getChapterEditedMap(context: Context): Map<String, Long> =
+        context.stillpagePrefs.data.first().asMap()
+            .mapNotNull { (key, value) ->
+                if (key.name.startsWith("chapter_edited_") && value is String) {
+                    key.name.removePrefix("chapter_edited_") to (value.toLongOrNull() ?: 0L)
+                } else {
+                    null
+                }
+            }
+            .toMap()
+
+    /** 目录中是否显示章节编号/编辑时间。 */
+    suspend fun getShowChapterMeta(context: Context): Boolean =
+        context.stillpagePrefs.data.first()[SHOW_CHAPTER_META] ?: true
+
+    suspend fun setShowChapterMeta(context: Context, show: Boolean) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[SHOW_CHAPTER_META] = show
+        }
+    }
 
     /** 今日新增字数（按项目+日期累加）。 */
     suspend fun addTodayWords(context: Context, projectId: String, delta: Int) {

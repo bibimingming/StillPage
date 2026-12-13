@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,11 +153,18 @@ fun EditorScreenV2(
     var menuExpanded by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
     var catalogItems by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var catalogVolumes by remember {
+        mutableStateOf<List<com.stillpage.core.domain.VolumeRef>>(emptyList())
+    }
+    var showChapterMeta by remember { mutableStateOf(true) }
     var currentWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
     var topBarVisible by remember { mutableStateOf(true) }
     val density = androidx.compose.ui.platform.LocalDensity.current
 
+    LaunchedEffect(Unit) {
+        showChapterMeta = AppPreferences.getShowChapterMeta(context)
+    }
     LaunchedEffect(projectId, chapterIdParam) {
         val id = runCatching { com.stillpage.core.domain.ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
@@ -264,6 +272,9 @@ fun EditorScreenV2(
         val ready = state as? EditorV2State.Ready ?: return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) {
             val metadata = ChapterManager(access).readMetadata(ready.folder) ?: return@withContext null
+            val numbering = ChapterNumbering.numbers(metadata, ChapterNumberingPolicy())
+            val editedMap = runCatching { AppPreferences.getChapterEditedMap(context) }
+                .getOrDefault(emptyMap())
             val items = metadata.chapters.sortedBy { it.order }.map { ref ->
                 val cid = runCatching { ChapterId.fromPersisted(ref.id) }.getOrNull()
                 val chapterText = if (cid != null) {
@@ -279,6 +290,8 @@ fun EditorScreenV2(
                     words = WordCount.count(chapterText),
                     current = ref.id == ready.chapterId,
                     volumeId = ref.volumeId,
+                    numberLabel = numbering[ref.id]?.let { ChapterNumbering.label(it) } ?: "",
+                    editedAtMillis = editedMap[ref.id] ?: 0L,
                 )
             }
             items to items.sumOf { it.words }
@@ -286,6 +299,7 @@ fun EditorScreenV2(
         if (loaded != null) {
             catalogItems = loaded.first
             state = ready.copy(totalWords = loaded.second)
+            catalogVolumes = ready.volumes
         }
     }
 
@@ -514,6 +528,14 @@ fun EditorScreenV2(
                         android.util.Log.d("StillpagePerf", "save done in ${System.currentTimeMillis() - t0}ms")
                         if (result is ChapterTextResult.Success) {
                             lastSavedText = snapshot
+                            // 记录章节最后编辑时间。
+                            runCatching {
+                                AppPreferences.setChapterEditedAt(
+                                    context,
+                                    current.chapterId,
+                                    System.currentTimeMillis(),
+                                )
+                            }
                             // 更新章节字数缓存 + 今日新增字数。
                             runCatching {
                                 val newWords = WordCount.count(snapshot)
@@ -934,8 +956,20 @@ fun EditorScreenV2(
                 ) {
                     CatalogOverlay(
                         items = catalogItems,
-                        volumes = current.volumes,
-                        projectTitle = current.projectTitle,
+                        volumes = catalogVolumes,
+                        showMeta = showChapterMeta,
+                        onRenameVolume = { volumeId, newTitle ->
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                withContext(Dispatchers.IO) {
+                                    ChapterManager(access).renameVolume(current.folder, volumeId, newTitle)
+                                }
+                                // 刷新卷标题
+                                catalogVolumes = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)?.volumes
+                                } ?: catalogVolumes
+                            }
+                        },
                         onCreateVolume = {
                             scope.launch {
                                 val access = rootRepository.openFileAccess() ?: return@launch
@@ -948,6 +982,7 @@ fun EditorScreenV2(
                                         ChapterManager(access).readMetadata(current.folder)
                                     }
                                     if (metadata != null) {
+                                        catalogVolumes = metadata.volumes
                                         catalogItems = withContext(Dispatchers.IO) {
                                             metadata.chapters.sortedBy { it.order }.map { ref ->
                                                 val cid = runCatching {
@@ -1169,6 +1204,8 @@ private data class CatalogItem(
     val words: Int,
     val current: Boolean,
     val volumeId: String? = null,
+    val numberLabel: String = "",
+    val editedAtMillis: Long = 0L,
 )
 
 /** 章节目录侧边抽屉（样式参考纯纯写作：标题 + 摘要 + 字数，当前章节高亮）。 */
@@ -1176,13 +1213,17 @@ private data class CatalogItem(
 private fun CatalogOverlay(
     items: List<CatalogItem>,
     volumes: List<com.stillpage.core.domain.VolumeRef>,
-    projectTitle: String,
+    showMeta: Boolean,
+    onRenameVolume: (String, String) -> Unit,
     onCreateVolume: () -> Unit,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    // 卷折叠状态：默认展开。
     val collapsed = remember { mutableStateMapOf<String, Boolean>() }
+    var renameTarget by remember {
+        mutableStateOf<com.stillpage.core.domain.VolumeRef?>(null)
+    }
+    var renameDraft by remember { mutableStateOf("") }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -1213,44 +1254,46 @@ private fun CatalogOverlay(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = projectTitle,
+                        text = "",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = "创建卷",
+                // 创建卷：加号图标
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "创建卷",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable(onClick = onCreateVolume)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        .padding(end = 12.dp)
+                        .size(22.dp)
+                        .clickable(onClick = onCreateVolume),
                 )
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "关闭目录",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(start = 12.dp)
                         .size(24.dp)
                         .clickable(onClick = onClose),
                 )
             }
             androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f)) {
-                // 有卷章节分组
+                // 所有卷（含空卷）
                 volumes.sortedBy { it.order }.forEach { volume ->
                     val volumeChapters = items.filter { it.volumeId == volume.id }
-                    if (volumeChapters.isEmpty()) return@forEach
                     val isCollapsed = collapsed[volume.id] == true
                     item {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    collapsed[volume.id] = !isCollapsed
-                                }
+                                .combinedClickable(
+                                    onClick = { collapsed[volume.id] = !isCollapsed },
+                                    onLongClick = {
+                                        renameTarget = volume
+                                        renameDraft = volume.title
+                                    },
+                                )
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1268,16 +1311,23 @@ private fun CatalogOverlay(
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                text = "${volumeChapters.sumOf { it.words }} 字",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            )
+                            if (showMeta) {
+                                Text(
+                                    text = "${volumeChapters.sumOf { it.words }} 字",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                )
+                            }
                         }
                     }
                     if (!isCollapsed) {
                         items(volumeChapters) { chapter ->
-                            CatalogRow(chapter, indent = true, onSelect = onSelect)
+                            CatalogRow(
+                                item = chapter,
+                                indent = true,
+                                showMeta = showMeta,
+                                onSelect = onSelect,
+                            )
                         }
                     }
                 }
@@ -1308,29 +1358,70 @@ private fun CatalogOverlay(
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                text = "${looseChapters.sumOf { it.words }} 字",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            )
+                            if (showMeta) {
+                                Text(
+                                    text = "${looseChapters.sumOf { it.words }} 字",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                )
+                            }
                         }
                     }
                     if (collapsed["__loose__"] != true) {
                         items(looseChapters) { chapter ->
-                            CatalogRow(chapter, indent = false, onSelect = onSelect)
+                            CatalogRow(
+                                item = chapter,
+                                indent = false,
+                                showMeta = showMeta,
+                                onSelect = onSelect,
+                            )
                         }
                     }
                 }
             }
         }
     }
+
+    // 重命名卷对话框
+    renameTarget?.let { volume ->
+        androidx.compose.material3.AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = MaterialTheme.colorScheme.onBackground,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onDismissRequest = { renameTarget = null },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val newTitle = renameDraft.trim()
+                    if (newTitle.isNotEmpty()) {
+                        onRenameVolume(volume.id, newTitle)
+                        renameTarget = null
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { renameTarget = null }) {
+                    Text("取消")
+                }
+            },
+            title = { Text("重命名卷") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                )
+            },
+        )
+    }
 }
 
-/** 章节行：宽度统一，字数固定宽度右对齐。 */
+/** 章节行：宽度统一；编号/编辑时间可开关。 */
 @Composable
 private fun CatalogRow(
     item: CatalogItem,
     indent: Boolean,
+    showMeta: Boolean,
     onSelect: (String) -> Unit,
 ) {
     Row(
@@ -1347,7 +1438,6 @@ private fun CatalogRow(
             .padding(start = if (indent) 32.dp else 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 当前章节左侧竖线
         Box(
             modifier = Modifier
                 .width(2.dp)
@@ -1363,14 +1453,18 @@ private fun CatalogRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = item.title,
+                text = if (showMeta && item.numberLabel.isNotEmpty()) {
+                    "${item.numberLabel} ${item.title}"
+                } else {
+                    item.title
+                },
                 fontFamily = FontFamily.Serif,
                 fontSize = 16.sp,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            if (item.excerpt.isNotBlank()) {
+            if (showMeta && item.excerpt.isNotBlank()) {
                 Text(
                     text = item.excerpt,
                     fontSize = 12.sp,
@@ -1379,13 +1473,34 @@ private fun CatalogRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 )
             }
+            if (showMeta && item.editedAtMillis > 0) {
+                Text(
+                    text = "更新于 ${formatEditedTime(item.editedAtMillis)}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                )
+            }
         }
-        Text(
-            text = "${item.words} 字",
-            modifier = Modifier.width(64.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-        )
+        if (showMeta) {
+            Text(
+                text = "${item.words} 字",
+                modifier = Modifier.width(64.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+/** 编辑时间格式化：今天显示时间，否则显示日期。 */
+private fun formatEditedTime(millis: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val time = java.time.Instant.ofEpochMilli(millis).atZone(zone)
+    val now = java.time.LocalDate.now()
+    return if (time.toLocalDate() == now) {
+        "%02d:%02d".format(time.hour, time.minute)
+    } else {
+        "%02d-%02d".format(time.monthValue, time.dayOfMonth)
     }
 }

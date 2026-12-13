@@ -39,9 +39,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var prefs by remember { mutableStateOf<EditorPreferences?>(null) }
+    var showChapterMeta by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         prefs = AppPreferences.getEditorPreferences(context)
+        showChapterMeta = AppPreferences.getShowChapterMeta(context)
     }
 
     fun update(new: EditorPreferences) {
@@ -97,6 +99,28 @@ fun SettingsScreen(onBack: () -> Unit) {
                         range = EditorPreferences.MIN_PADDING_DP.toFloat()..EditorPreferences.MAX_PADDING_DP.toFloat(),
                         onChange = { update(current.withHorizontalPadding(it.toInt())) },
                     )
+
+                    // 目录显示开关
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "目录显示编号与编辑时间",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = showChapterMeta,
+                            onCheckedChange = { checked ->
+                                showChapterMeta = checked
+                                scope.launch {
+                                    AppPreferences.setShowChapterMeta(context, checked)
+                                }
+                            },
+                        )
+                    }
 
                     // 字体
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

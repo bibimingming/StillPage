@@ -70,6 +70,21 @@ fun ProjectStatisticsScreen(
     val rootRepository = remember { LibraryRootRepository(context) }
     var state by remember { mutableStateOf<StatisticsState>(StatisticsState.Loading) }
 
+    // 前台时间实时刷新（每 3 秒）。
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(3000)
+            val current = state
+            if (current is StatisticsState.Loaded) {
+                val fg = AppPreferences.getForegroundSeconds(context)
+                val words = AppPreferences.getTodayWords(context, projectId)
+                if (fg != current.foregroundSeconds || words != current.todayWords) {
+                    state = current.copy(foregroundSeconds = fg, todayWords = words)
+                }
+            }
+        }
+    }
+
     LaunchedEffect(projectId) {
         val id = runCatching { ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
