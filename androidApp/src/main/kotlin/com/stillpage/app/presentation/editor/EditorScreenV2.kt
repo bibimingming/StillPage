@@ -631,17 +631,11 @@ fun EditorScreenV2(
                     }
                 }
 
-                // 2000ms 防抖：输入停顿足够久才写盘（SAF 写盘较慢，减少 IO 抢占）。
+                // 即时反馈：输入停止 150ms 就更新字数与目录项（不等保存写盘）。
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
-                        .collectLatest { value ->
-                            if (value == lastSavedText) return@collectLatest
-                            kotlinx.coroutines.delay(2000)
-                            val previous = lastSavedText
-                            if (previous != value) {
-                                undoStack.add(previous)
-                                if (undoStack.size > 100) undoStack.removeAt(0)
-                            }
+                        .debounce(150)
+                        .collect { value ->
                             val words = WordCount.count(value)
                             currentWords = words
                             catalogItems = catalogItems.map { item ->
@@ -653,6 +647,20 @@ fun EditorScreenV2(
                                 } else {
                                     item
                                 }
+                            }
+                        }
+                }
+
+                // 2000ms 防抖：输入停顿足够久才写盘（SAF 写盘较慢，减少 IO 抢占）。
+                LaunchedEffect(textState) {
+                    androidx.compose.runtime.snapshotFlow { textState.text.toString() }
+                        .collectLatest { value ->
+                            if (value == lastSavedText) return@collectLatest
+                            kotlinx.coroutines.delay(2000)
+                            val previous = lastSavedText
+                            if (previous != value) {
+                                undoStack.add(previous)
+                                if (undoStack.size > 100) undoStack.removeAt(0)
                             }
                             withContext(kotlinx.coroutines.NonCancellable) { doSave() }
                         }
@@ -820,7 +828,17 @@ fun EditorScreenV2(
                     // 章节标题：就地编辑，与正文同色；空白时用占位色。
                     BasicTextField(
                         value = chapterTitle,
-                        onValueChange = { chapterTitle = it },
+                        onValueChange = { value ->
+                            chapterTitle = value
+                            // 即时反馈：目录标题立刻更新（保存仍走防抖）。
+                            catalogItems = catalogItems.map { item ->
+                                if (item.chapterId == current.chapterId) {
+                                    item.copy(title = value)
+                                } else {
+                                    item
+                                }
+                            }
+                        },
                         textStyle = androidx.compose.ui.text.TextStyle(
                             fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                             fontSize = 28.sp,
