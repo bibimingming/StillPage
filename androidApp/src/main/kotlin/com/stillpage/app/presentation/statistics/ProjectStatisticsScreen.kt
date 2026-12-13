@@ -375,6 +375,18 @@ private fun WriteHeatmap(
         scrollState.scrollTo(scrollState.maxValue.coerceAtLeast(0))
     }
     Row(modifier = modifier) {
+    // 左侧固定周标签（不随热力图滚动）
+    Column(
+        modifier = Modifier.padding(top = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("一", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(modifier = Modifier.size(10.dp))
+        Text("三", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(modifier = Modifier.size(10.dp))
+        Text("五", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Box(modifier = Modifier.weight(1f).horizontalScroll(scrollState)) {
         Canvas(
             modifier = Modifier
@@ -383,7 +395,7 @@ private fun WriteHeatmap(
         ) {
             val cellPx = cell.toPx()
             val gapPx = gap.toPx()
-            val leftPad = 32.dp.toPx()
+            val leftPad = 0f
             val topPad = 18.dp.toPx()
             // 月份标签：每列开始新月份时绘制
             var date = startDate
@@ -408,19 +420,7 @@ private fun WriteHeatmap(
                 }
                 date = date.plusDays(1)
             }
-            // 周标签：周一、三、五
-            val dayLabels = listOf(0 to "一", 2 to "三", 4 to "五")
-            dayLabels.forEach { (idx, label) ->
-                drawText(
-                    textMeasurer,
-                    label,
-                    topLeft = androidx.compose.ui.geometry.Offset(
-                        0f,
-                        topPad + idx * (cellPx + gapPx),
-                    ),
-                    style = labelStyle,
-                )
-            }
+
             // 网格
             date = startDate
             weekIndex = 0
