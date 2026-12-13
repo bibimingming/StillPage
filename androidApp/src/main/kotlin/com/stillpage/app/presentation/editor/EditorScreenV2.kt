@@ -285,6 +285,23 @@ fun EditorScreenV2(
         val ready = state as? EditorV2State.Ready ?: return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) {
             val metadata = ChapterManager(access).readMetadata(ready.folder) ?: return@withContext null
+            // 目录缓存命中：直接复用（切换章节秒开目录）。
+            val cachedCatalog = EditorCache.catalog
+            if (cachedCatalog != null && EditorCache.isFor(projectId)) {
+                val items = cachedCatalog.map { c ->
+                    CatalogItem(
+                        chapterId = c.chapterId,
+                        title = c.title,
+                        excerpt = c.excerpt,
+                        words = c.words,
+                        current = c.chapterId == ready.chapterId,
+                        volumeId = c.volumeId,
+                        numberLabel = c.numberLabel,
+                        editedAtMillis = c.editedAtMillis,
+                    )
+                }
+                return@withContext items to ready.totalWords
+            }
             val numbering = ChapterNumbering.numbers(metadata, ChapterNumberingPolicy())
             val editedMap = runCatching { AppPreferences.getChapterEditedMap(context) }
                 .getOrDefault(emptyMap())
@@ -307,6 +324,21 @@ fun EditorScreenV2(
                     editedAtMillis = editedMap[ref.id] ?: 0L,
                 )
             }
+            // 写入目录缓存。
+            EditorCache.rememberCatalog(
+                projectId,
+                items.map { i ->
+                    CatalogCacheItem(
+                        chapterId = i.chapterId,
+                        title = i.title,
+                        excerpt = i.excerpt,
+                        words = i.words,
+                        volumeId = i.volumeId,
+                        numberLabel = i.numberLabel,
+                        editedAtMillis = i.editedAtMillis,
+                    )
+                },
+            )
             items to items.sumOf { it.words }
         }
         if (loaded != null) {
@@ -648,6 +680,13 @@ fun EditorScreenV2(
                                     item
                                 }
                             }
+                            EditorCache.rememberCatalog(
+                                projectId,
+                                catalogItems.map { i ->
+                                    CatalogCacheItem(i.chapterId, i.title, i.excerpt, i.words,
+                                        i.volumeId, i.numberLabel, i.editedAtMillis)
+                                },
+                            )
                         }
                 }
 

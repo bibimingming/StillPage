@@ -28,4 +28,23 @@ object EditorCache {
     }
 
     fun getText(chapterId: String): String? = chapterTexts[chapterId]
+
+    /** 目录缓存（切换章节时直接复用，免逐章读正文）。 */
+    var catalog: List<CatalogCacheItem>? = null
+
+    fun rememberCatalog(projectId: String, items: List<CatalogCacheItem>) {
+        if (this.projectId != projectId) catalog = null
+        this.catalog = items
+    }
 }
+
+/** 目录缓存项（与界面 CatalogItem 对应）。 */
+data class CatalogCacheItem(
+    val chapterId: String,
+    val title: String,
+    val excerpt: String,
+    val words: Int,
+    val volumeId: String?,
+    val numberLabel: String,
+    val editedAtMillis: Long,
+)
