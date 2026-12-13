@@ -855,10 +855,9 @@ fun EditorScreenV2(
                 // 即时反馈：输入停止 150ms 就更新字数与目录项（不等保存写盘）。
                 var lastUndoText by remember { mutableStateOf(current.text) }
                 LaunchedEffect(textState) {
+                    // 撤销点：每次文本变化立即记录（不防抖，避免撤销吞字）。
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
-                        .debounce(150)
                         .collect { value ->
-                            // 记录撤销点（每次文本变化前的内容）。
                             if (value != lastUndoText) {
                                 undoStack.add(lastUndoText to textState.selection.start)
                                 if (undoStack.size > 100) undoStack.removeAt(0)
@@ -1166,12 +1165,20 @@ fun EditorScreenV2(
                             "↩" to {
                                 val previous = undoStack.removeLastOrNull()
                                 if (previous != null) {
-                                    val (prevText, prevCursor) = previous
+                                    val (prevText, _) = previous
+                                    val current = textState.text.toString()
+                                    // 计算撤销影响的位置（第一个不同处）。
+                                    val limit = minOf(prevText.length, current.length)
+                                    var diff = 0
+                                    while (diff < limit && prevText[diff] == current[diff]) {
+                                        diff++
+                                    }
+                                    val cursorAfterUndo = (diff + 1)
+                                        .coerceIn(0, prevText.length)
                                     textState.edit {
                                         replace(0, length, prevText)
-                                        // 光标回到撤销点位置（不跳到全文末尾）。
                                         selection = androidx.compose.ui.text.TextRange(
-                                            prevCursor.coerceIn(0, prevText.length),
+                                            cursorAfterUndo,
                                         )
                                     }
                                     lastUndoText = prevText
