@@ -44,6 +44,15 @@
 - 文件读写与数据库操作必须异步执行，不得阻塞主线程。
 - 避免巨型 ViewModel、巨型 Compose 页面和无关抽象。
 
+## Git 版本管理规范（强制）
+
+1. **每次改动前确认工作区干净**：`git status` 无未提交改动；有则先说明再处理。
+2. **每完成一个可验证的小功能就提交**：先 commit（清晰 message：`feat/fix/docs(<scope>): 摘要`），再编译/真机验证，再汇报。
+3. **回退必须用 Git**：`git revert <commit>` 或 `git checkout <commit> -- <file>`；禁止用手写代码「改回去」冒充回退。
+4. **数据测试前先提交**，并额外备份目标文件（`/tmp` 或项目目录），测试后恢复。
+5. **大改动先建分支**（如 `feature/<主题>`），验证通过再合并回主线。
+6. 禁止 `reset --hard`、`clean -fd`、强制推送；不提交 `build/`、`research/`、`local.properties`。
+
 ## 开发流程
 
 1. 先读规范相关章节和现有代码，再提出计划。
