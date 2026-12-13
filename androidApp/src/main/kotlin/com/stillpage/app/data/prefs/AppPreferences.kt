@@ -108,6 +108,31 @@ object AppPreferences {
             }
             .toMap()
 
+    /** 项目统计缓存（字数/章节数/今日写作秒数，逗号分隔）。 */
+    suspend fun setProjectStatsCache(
+        context: Context,
+        projectId: String,
+        words: Int,
+        chapters: Int,
+        todaySeconds: Long,
+    ) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[stringPreferencesKey("stats_$projectId")] =
+                "$words,$chapters,$todaySeconds"
+        }
+    }
+
+    suspend fun getProjectStatsCacheMap(context: Context): Map<String, String> =
+        context.stillpagePrefs.data.first().asMap()
+            .mapNotNull { (key, value) ->
+                if (key.name.startsWith("stats_") && value is String) {
+                    key.name.removePrefix("stats_") to value
+                } else {
+                    null
+                }
+            }
+            .toMap()
+
     /** 上次创建章节的卷（用于单击「创建新章」直接创建）。 */
     suspend fun setLastCreatedVolume(context: Context, projectId: String, volumeId: String?) {
         context.stillpagePrefs.edit { preferences ->

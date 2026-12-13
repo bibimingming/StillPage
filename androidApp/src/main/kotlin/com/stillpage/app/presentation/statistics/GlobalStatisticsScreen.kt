@@ -71,25 +71,57 @@ fun GlobalStatisticsScreen(onBack: () -> Unit) {
         state = withContext(Dispatchers.IO) {
             val scan = LibraryScanner(access).scan()
             val today = LocalDate.now()
+            // 磁盘统计缓存：命中则秒开，避免逐章读正文。
+            val cached = AppPreferences.getProjectStatsCacheMap(context)
             val items = scan.projects.map { project ->
-                val metadata = ChapterManager(access).readMetadata(project.folder)
-                val wordCount = if (metadata != null) {
-                    WordCountRepository(access).countProject(project.folder, metadata).total
+                val cachedValue = cached[project.projectId.value]
+                if (cachedValue != null) {
+                    val parts = cachedValue.split(",")
+                    ProjectStat(
+                        project = project,
+                        wordCount = parts.getOrNull(0)?.toIntOrNull() ?: 0,
+                        todaySeconds = AppPreferences.getWritingSeconds(
+                            context,
+                            project.projectId.value,
+                            today,
+                        ),
+                        chapterCount = parts.getOrNull(1)?.toIntOrNull() ?: 0,
+                        todayWords = AppPreferences.getTodayWords(
+                            context,
+                            project.projectId.value,
+                        ),
+                    )
                 } else {
-                    0
+                    val metadata = ChapterManager(access).readMetadata(project.folder)
+                    val wordCount = if (metadata != null) {
+                        WordCountRepository(access).countProject(project.folder, metadata).total
+                    } else {
+                        0
+                    }
+                    val todaySeconds = AppPreferences.getWritingSeconds(
+                        context,
+                        project.projectId.value,
+                        today,
+                    )
+                    // 回填缓存，下次秒开。
+                    AppPreferences.setProjectStatsCache(
+                        context,
+                        project.projectId.value,
+                        wordCount,
+                        metadata?.chapters?.size ?: 0,
+                        todaySeconds,
+                    )
+                    ProjectStat(
+                        project = project,
+                        wordCount = wordCount,
+                        todaySeconds = todaySeconds,
+                        chapterCount = metadata?.chapters?.size ?: 0,
+                        todayWords = AppPreferences.getTodayWords(
+                            context,
+                            project.projectId.value,
+                        ),
+                    )
                 }
-                val todaySeconds = AppPreferences.getWritingSeconds(
-                    context,
-                    project.projectId.value,
-                    today,
-                )
-                ProjectStat(
-                    project = project,
-                    wordCount = wordCount,
-                    todaySeconds = todaySeconds,
-                    chapterCount = metadata?.chapters?.size ?: 0,
-                    todayWords = AppPreferences.getTodayWords(context, project.projectId.value),
-                )
             }
             GlobalState.Loaded(items)
         }

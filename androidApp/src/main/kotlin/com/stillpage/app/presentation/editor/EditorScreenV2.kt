@@ -562,6 +562,34 @@ fun EditorScreenV2(
                                         item
                                     }
                                 }
+                                // 更新项目统计缓存（全局统计秒开）。
+                                runCatching {
+                                    val cacheAccess = rootRepository.openFileAccess()
+                                    if (cacheAccess != null) {
+                                        val meta = withContext(Dispatchers.IO) {
+                                            ChapterManager(cacheAccess)
+                                                .readMetadata(current.folder)
+                                        }
+                                        if (meta != null) {
+                                            val wordsMap = AppPreferences.getChapterWordsMap(
+                                                context,
+                                            )
+                                            val total = meta.chapters
+                                                .sumOf { wordsMap[it.id] ?: 0 }
+                                            AppPreferences.setProjectStatsCache(
+                                                context,
+                                                projectId,
+                                                total,
+                                                meta.chapters.size,
+                                                AppPreferences.getWritingSeconds(
+                                                    context,
+                                                    projectId,
+                                                    java.time.LocalDate.now(),
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             // 更新章节字数缓存 + 今日新增字数。
                             runCatching {
