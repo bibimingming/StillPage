@@ -104,15 +104,28 @@ fun LibraryScreenV2(
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) {
+        android.util.Log.d("Stillpage", "导入: launcher 回调 uri=$uri")
+        if (uri == null) {
+            android.widget.Toast.makeText(
+                context, "未选择文件", android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        } else {
             scope.launch {
                 val access = rootRepository.openFileAccess() ?: return@launch
                 val text = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)
                             ?.bufferedReader()?.use { it.readText() }
+                    }.onFailure {
+                        android.util.Log.w("Stillpage", "导入: 读取失败", it)
                     }.getOrNull()
-                } ?: return@launch
+                }
+                if (text == null) {
+                    android.widget.Toast.makeText(
+                        context, "无法读取文件", android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
                 android.util.Log.d("Stillpage", "导入: 读取 ${text.length} 字符")
                 val chapters = withContext(Dispatchers.IO) {
                     com.stillpage.core.domain.TxtChapterParser.parse(text)
@@ -630,6 +643,7 @@ fun LibraryScreenV2(
                     androidx.compose.material3.TextButton(
                         onClick = {
                             showCreateDialog = false
+                            android.util.Log.d("Stillpage", "导入: 打开文件选择器")
                             importLauncher.launch(arrayOf("text/plain"))
                         },
                     ) { Text("导入 TXT") }
