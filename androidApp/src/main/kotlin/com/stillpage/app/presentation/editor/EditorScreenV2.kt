@@ -508,13 +508,23 @@ fun EditorScreenV2(
                         android.util.Log.d("StillpagePerf", "save done in ${System.currentTimeMillis() - t0}ms")
                         if (result is ChapterTextResult.Success) {
                             lastSavedText = snapshot
-                            // 更新章节字数缓存（统计页免读正文）。
+                            // 更新章节字数缓存 + 今日新增字数。
                             runCatching {
+                                val newWords = WordCount.count(snapshot)
+                                val oldWords = AppPreferences.getChapterWordsMap(context)
+                                    .entries.firstOrNull { it.key == current.chapterId }?.value
                                 AppPreferences.setChapterWords(
                                     context,
                                     current.chapterId,
-                                    WordCount.count(snapshot),
+                                    newWords,
                                 )
+                                if (oldWords != null && newWords != oldWords) {
+                                    AppPreferences.addTodayWords(
+                                        context,
+                                        projectId,
+                                        newWords - oldWords,
+                                    )
+                                }
                             }
                             // 同步目录项：正文变化后更新摘要与字数。
                             catalogItems = catalogItems.map { item ->

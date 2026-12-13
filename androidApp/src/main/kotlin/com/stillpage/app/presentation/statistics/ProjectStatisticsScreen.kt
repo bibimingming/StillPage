@@ -54,6 +54,8 @@ private sealed interface StatisticsState {
         val metadata: ProjectMetadata,
         val counts: ProjectWordCount,
         val todaySeconds: Long,
+        val todayWords: Int = 0,
+        val foregroundSeconds: Long = 0,
     ) : StatisticsState
 
     data class Failed(val message: String) : StatisticsState
@@ -135,7 +137,16 @@ fun ProjectStatisticsScreen(
                 projectId,
                 LocalDate.now(),
             )
-            StatisticsState.Loaded(project, metadata, counts, todaySeconds)
+            val todayWords = AppPreferences.getTodayWords(context, projectId)
+            val foregroundSeconds = AppPreferences.getForegroundSeconds(context)
+            StatisticsState.Loaded(
+                project = project,
+                metadata = metadata,
+                counts = counts,
+                todaySeconds = todaySeconds,
+                todayWords = todayWords,
+                foregroundSeconds = foregroundSeconds,
+            )
         }
     }
 
@@ -237,14 +248,13 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
             fontSize = 20.sp,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        // 今日字数与前台时间暂无记录，先占位。
         Text(
-            text = "今日字数：—",
+            text = "今日字数：${formatWords(state.todayWords)}",
             fontSize = 20.sp,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = "前台时间：—",
+            text = "前台时间：${formatDuration(state.foregroundSeconds)}",
             fontSize = 20.sp,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -285,4 +295,20 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
     )
     }
+}
+
+/** 字数格式化：1.2万 / 12345。 */
+private fun formatWords(count: Int): String =
+    if (count >= 10000) {
+        "%.1f万字".format(count / 10000.0)
+    } else {
+        "${count}字"
+    }
+
+/** 时长格式化：2小时 / 25分钟 / 30秒。 */
+private fun formatDuration(seconds: Long): String = when {
+    seconds >= 3600 -> "${seconds / 3600}小时"
+    seconds >= 60 -> "${seconds / 60}分钟"
+    seconds > 0 -> "${seconds}秒"
+    else -> "0分钟"
 }

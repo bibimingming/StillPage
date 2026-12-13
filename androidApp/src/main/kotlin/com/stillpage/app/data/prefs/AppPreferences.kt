@@ -107,6 +107,36 @@ object AppPreferences {
             }
             .toMap()
 
+    /** 今日新增字数（按项目+日期累加）。 */
+    suspend fun addTodayWords(context: Context, projectId: String, delta: Int) {
+        if (delta == 0) return
+        val key = stringPreferencesKey("today_words_${projectId}_${java.time.LocalDate.now()}")
+        context.stillpagePrefs.edit { preferences ->
+            preferences[key] = ((preferences[key]?.toIntOrNull() ?: 0) + delta)
+                .coerceAtLeast(0)
+                .toString()
+        }
+    }
+
+    suspend fun getTodayWords(context: Context, projectId: String): Int {
+        val key = stringPreferencesKey("today_words_${projectId}_${java.time.LocalDate.now()}")
+        return context.stillpagePrefs.data.first()[key]?.toIntOrNull() ?: 0
+    }
+
+    /** 今日应用前台时长（秒）。 */
+    suspend fun addForegroundSeconds(context: Context, seconds: Long) {
+        if (seconds <= 0) return
+        val key = stringPreferencesKey("foreground_${java.time.LocalDate.now()}")
+        context.stillpagePrefs.edit { preferences ->
+            preferences[key] = ((preferences[key]?.toLongOrNull() ?: 0L) + seconds).toString()
+        }
+    }
+
+    suspend fun getForegroundSeconds(context: Context): Long {
+        val key = stringPreferencesKey("foreground_${java.time.LocalDate.now()}")
+        return context.stillpagePrefs.data.first()[key]?.toLongOrNull() ?: 0L
+    }
+
     suspend fun getProjectOpenedMap(context: Context): Map<String, String> =
         context.stillpagePrefs.data.first().asMap()
             .mapNotNull { (key, value) ->
