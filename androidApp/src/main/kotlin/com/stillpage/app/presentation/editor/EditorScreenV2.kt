@@ -28,6 +28,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -302,7 +304,11 @@ fun EditorScreenV2(
                 }
                 return@withContext items to ready.totalWords
             }
-            val numbering = ChapterNumbering.numbers(metadata, ChapterNumberingPolicy())
+            val numberingMode = AppPreferences.getNumberingMode(context)
+            val numbering = ChapterNumbering.numbers(
+                metadata,
+                ChapterNumberingPolicy(mode = numberingMode),
+            )
             val editedMap = runCatching { AppPreferences.getChapterEditedMap(context) }
                 .getOrDefault(emptyMap())
             val items = metadata.chapters.sortedBy { it.order }.map { ref ->
@@ -1207,6 +1213,62 @@ fun EditorScreenV2(
                                 }
                             }
                         },
+                        onDragChapter = { chapterId, steps ->
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                withContext(Dispatchers.IO) {
+                                    repeat(kotlin.math.abs(steps)) {
+                                        if (steps > 0) {
+                                            ChapterManager(access)
+                                                .moveChapterDown(current.folder, chapterId)
+                                        } else {
+                                            ChapterManager(access)
+                                                .moveChapterUp(current.folder, chapterId)
+                                        }
+                                    }
+                                }
+                                val metadata = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)
+                                }
+                                if (metadata != null) {
+                                    catalogVolumes = metadata.volumes
+                                    catalogItems = metadata.chapters.sortedBy { it.order }.map { ref ->
+                                        val existing = catalogItems.firstOrNull {
+                                            it.chapterId == ref.id
+                                        }
+                                        CatalogItem(
+                                            chapterId = ref.id,
+                                            title = existing?.title ?: stripChapterNumber(ref.title),
+                                            excerpt = existing?.excerpt.orEmpty(),
+                                            words = existing?.words ?: 0,
+                                            current = ref.id == current.chapterId,
+                                            volumeId = ref.volumeId,
+                                            numberLabel = existing?.numberLabel.orEmpty(),
+                                            editedAtMillis = existing?.editedAtMillis ?: 0L,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        onDragVolume = { volumeId, steps ->
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                withContext(Dispatchers.IO) {
+                                    repeat(kotlin.math.abs(steps)) {
+                                        if (steps > 0) {
+                                            ChapterManager(access)
+                                                .moveVolumeDown(current.folder, volumeId)
+                                        } else {
+                                            ChapterManager(access)
+                                                .moveVolumeUp(current.folder, volumeId)
+                                        }
+                                    }
+                                }
+                                catalogVolumes = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).readMetadata(current.folder)?.volumes
+                                } ?: catalogVolumes
+                            }
+                        },
                         onCreateVolume = {
                             scope.launch {
                                 val access = rootRepository.openFileAccess() ?: return@launch
@@ -1468,6 +1530,8 @@ private fun CatalogOverlay(
     onMoveVolumeUp: (String) -> Unit = {},
     onMoveVolumeDown: (String) -> Unit = {},
     onDeleteVolume: (String) -> Unit = {},
+    onDragChapter: (String, Int) -> Unit = { _, _ -> },
+    onDragVolume: (String, Int) -> Unit = { _, _ -> },
     onCreateVolume: () -> Unit,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
@@ -1480,6 +1544,7 @@ private fun CatalogOverlay(
         mutableStateOf<com.stillpage.core.domain.VolumeRef?>(null)
     }
     var renameDraft by remember { mutableStateOf("") }
+    var volumeDragOffset by remember { mutableStateOf(0f) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -1549,6 +1614,21 @@ private fun CatalogOverlay(
                                         menuVolume = volume
                                     },
                                 )
+                                .pointerInput(volume.id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { volumeDragOffset = 0f },
+                                        onDrag = { change, amount ->
+                                            volumeDragOffset += amount.y
+                                            change.consume()
+                                        },
+                                        onDragEnd = {
+                                            val steps = (volumeDragOffset / 120.dp.toPx()).toInt()
+                                            if (steps != 0) onDragVolume(volume.id, steps)
+                                            volumeDragOffset = 0f
+                                        },
+                                        onDragCancel = { volumeDragOffset = 0f },
+                                    )
+                                }
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1727,17 +1807,36 @@ private fun CatalogOverlay(
     }
 }
 
-/** 章节行：宽度统一；编号/编辑时间可开关。 */
+/** 章节行：宽度统一；编号/编辑时间可开关；长按拖动排序。 */
 @Composable
 private fun CatalogRow(
     item: CatalogItem,
     indent: Boolean,
     showMeta: Boolean,
     onSelect: (String) -> Unit,
+    onDrag: (String, Int) -> Unit = { _, _ -> },
 ) {
+    var dragOffset by remember { mutableStateOf(0f) }
+    val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { translationY = dragOffset }
+            .pointerInput(item.chapterId) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragOffset = 0f },
+                    onDrag = { change, amount ->
+                        dragOffset += amount.y
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        val steps = (dragOffset / rowHeightPx).toInt()
+                        if (steps != 0) onDrag(item.chapterId, steps)
+                        dragOffset = 0f
+                    },
+                    onDragCancel = { dragOffset = 0f },
+                )
+            }
             .clickable { onSelect(item.chapterId) }
             .background(
                 if (item.current) {

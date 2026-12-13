@@ -40,10 +40,13 @@ fun SettingsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var prefs by remember { mutableStateOf<EditorPreferences?>(null) }
     var showChapterMeta by remember { mutableStateOf(true) }
+    var numberingWholeBook by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         prefs = AppPreferences.getEditorPreferences(context)
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
+        numberingWholeBook = AppPreferences.getNumberingMode(context) ==
+            com.stillpage.core.domain.NumberingMode.WholeBook
     }
 
     fun update(new: EditorPreferences) {
@@ -99,6 +102,46 @@ fun SettingsScreen(onBack: () -> Unit) {
                         range = EditorPreferences.MIN_PADDING_DP.toFloat()..EditorPreferences.MAX_PADDING_DP.toFloat(),
                         onChange = { update(current.withHorizontalPadding(it.toInt())) },
                     )
+
+                    // 章节编号方式
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (numberingWholeBook) {
+                                "章节编号：全书连续"
+                            } else {
+                                "章节编号：卷内编号"
+                            },
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = numberingWholeBook,
+                            onCheckedChange = { checked ->
+                                numberingWholeBook = checked
+                                scope.launch {
+                                    AppPreferences.setNumberingMode(
+                                        context,
+                                        if (checked) {
+                                            com.stillpage.core.domain.NumberingMode.WholeBook
+                                        } else {
+                                            com.stillpage.core.domain.NumberingMode.VolumeLocal
+                                        },
+                                    )
+                                }
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onBackground,
+                                checkedTrackColor = MaterialTheme.colorScheme.surface,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                uncheckedTrackColor = MaterialTheme.colorScheme.surface,
+                                uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                            ),
+                        )
+                    }
 
                     // 目录显示开关
                     Row(

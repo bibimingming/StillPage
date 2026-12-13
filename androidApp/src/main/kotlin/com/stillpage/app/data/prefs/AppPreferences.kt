@@ -262,9 +262,10 @@ object AppPreferences {
 
     suspend fun getNumberingMode(context: Context): NumberingMode {
         val value = context.stillpagePrefs.data.first()[NUMBERING_MODE]
+        // 默认全书连续编号，可在设置中切换为卷内编号。
         return when (value) {
-            NumberingMode.WholeBook.name -> NumberingMode.WholeBook
-            else -> NumberingMode.VolumeLocal
+            NumberingMode.VolumeLocal.name -> NumberingMode.VolumeLocal
+            else -> NumberingMode.WholeBook
         }
     }
 
