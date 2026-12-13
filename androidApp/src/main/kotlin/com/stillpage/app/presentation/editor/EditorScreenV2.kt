@@ -687,11 +687,14 @@ fun EditorScreenV2(
                         ),
                     )
                 }
-                val undoStack = remember { mutableStateListOf<String>() }
+                // 撤销点：文本 + 当时光标位置（撤销后光标回到该点）。
+                val undoStack = remember { mutableStateListOf<Pair<String, Int>>() }
                 var saveCount by remember { mutableStateOf(0) }
 
                 fun insertAtSelection(insert: String) {
-                    undoStack.add(textState.text.toString())
+                    undoStack.add(
+                        textState.text.toString() to textState.selection.start,
+                    )
                     if (undoStack.size > 100) undoStack.removeAt(0)
                     textState.edit {
                         val start = selection.start
@@ -857,7 +860,7 @@ fun EditorScreenV2(
                         .collect { value ->
                             // 记录撤销点（每次文本变化前的内容）。
                             if (value != lastUndoText) {
-                                undoStack.add(lastUndoText)
+                                undoStack.add(lastUndoText to textState.selection.start)
                                 if (undoStack.size > 100) undoStack.removeAt(0)
                                 lastUndoText = value
                             }
@@ -885,7 +888,7 @@ fun EditorScreenV2(
                             kotlinx.coroutines.delay(2000)
                             val previous = lastSavedText
                             if (previous != value) {
-                                undoStack.add(previous)
+                                undoStack.add(previous to textState.selection.start)
                                 if (undoStack.size > 100) undoStack.removeAt(0)
                             }
                             withContext(kotlinx.coroutines.NonCancellable) { doSave() }
@@ -1163,19 +1166,15 @@ fun EditorScreenV2(
                             "↩" to {
                                 val previous = undoStack.removeLastOrNull()
                                 if (previous != null) {
+                                    val (prevText, prevCursor) = previous
                                     textState.edit {
-                                        replace(0, length, previous)
-                                        // 光标移到撤销后文本末尾。
+                                        replace(0, length, prevText)
+                                        // 光标回到撤销点位置（不跳到全文末尾）。
                                         selection = androidx.compose.ui.text.TextRange(
-                                            previous.length,
+                                            prevCursor.coerceIn(0, prevText.length),
                                         )
                                     }
-                                    lastUndoText = previous
-                                    // 滚到底部，保证末尾光标可见。
-                                    scope.launch {
-                                        kotlinx.coroutines.delay(80)
-                                        scrollState.animateScrollTo(scrollState.maxValue)
-                                    }
+                                    lastUndoText = prevText
                                 }
                             },
                             "“”" to { insertAtSelection("“”") },
