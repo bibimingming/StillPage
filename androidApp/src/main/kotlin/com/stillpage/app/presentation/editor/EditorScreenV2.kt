@@ -190,6 +190,7 @@ fun EditorScreenV2(
         catalogMeta?.volumes.orEmpty()
     var showCreateChapterDialog by remember { mutableStateOf(false) }
     var showToolMenu by remember { mutableStateOf(false) }
+    var currentFolderForExport by remember { mutableStateOf("") }
     var currentWords by remember { mutableStateOf(0) }
     var cursorWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
@@ -421,6 +422,47 @@ fun EditorScreenV2(
         animationSpec = tween(200),
         label = "plusRotation",
     )
+
+    val exportScope = rememberCoroutineScope()
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            exportScope.launch {
+                val access = rootRepository.openFileAccess() ?: return@launch
+                val merged = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val metadata = ChapterManager(access).readMetadata(currentFolderForExport)
+                            ?: return@runCatching ""
+                        val repository = ChapterContentRepository(access)
+                        val builder = StringBuilder()
+                        orderedChapters(metadata).forEach { ref ->
+                            val cid = runCatching { ChapterId.fromPersisted(ref.id) }.getOrNull()
+                                ?: return@forEach
+                            val body = (repository.read(currentFolderForExport, cid)
+                                as? ChapterTextResult.Success)?.text.orEmpty()
+                            builder.appendLine(stripChapterNumber(ref.title))
+                            builder.appendLine(body)
+                            builder.appendLine()
+                        }
+                        builder.toString()
+                    }.getOrDefault("")
+                }
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(merged.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }
+                android.widget.Toast.makeText(
+                    context,
+                    "已导出 ${merged.length} 字符",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     SelectionToolbarHost {
     Box(
@@ -721,6 +763,10 @@ fun EditorScreenV2(
                         textState.text.toString().substring(0, cursor) to cursor
                     }.collect { (before, _) ->
                         cursorWords = WordCount.count(before)
+                        android.util.Log.d(
+                            "StillpagePerf",
+                            "cursorWords=$cursorWords textTail=${before.takeLast(10)}",
+                        )
                     }
                 }
 
@@ -1151,11 +1197,21 @@ fun EditorScreenV2(
                                     .fillMaxWidth()
                                     .clickable {
                                         showToolMenu = false
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "「$label」即将接入",
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
+                                        if (label == "导出文本") {
+                                            val ready = state as? EditorV2State.Ready
+                                            if (ready != null) {
+                                                currentFolderForExport = ready.folder
+                                                exportLauncher.launch(
+                                                    "${stripChapterNumber(ready.projectTitle)}.txt",
+                                                )
+                                            }
+                                        } else {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "「$label」即将接入",
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 fontSize = 14.sp,

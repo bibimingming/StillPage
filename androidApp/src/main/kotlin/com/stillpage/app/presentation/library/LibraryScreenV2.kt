@@ -100,6 +100,63 @@ fun LibraryScreenV2(
     var visibleCount by remember { mutableStateOf(0) }
     var hasRoot by remember { mutableStateOf(true) }
 
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val access = rootRepository.openFileAccess() ?: return@launch
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)
+                            ?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                } ?: return@launch
+                val chapters = withContext(Dispatchers.IO) {
+                    com.stillpage.core.domain.TxtChapterParser.parse(text)
+                }
+                if (chapters.isEmpty()) return@launch
+                val name = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val index = context.contentResolver
+                            .query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        var displayName = "导入的书"
+                        index?.use {
+                            if (it.moveToFirst()) {
+                                displayName = it.getString(0)
+                            }
+                        }
+                        displayName.substringBeforeLast('.')
+                    }.getOrDefault("导入的书")
+                }
+                val created = withContext(Dispatchers.IO) {
+                    com.stillpage.app.data.library.ProjectCreator(access).create(name)
+                }.getOrNull()
+                if (created == null) {
+                    android.widget.Toast.makeText(
+                        context, "创建项目失败", android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
+                val folder = "$name"
+                withContext(Dispatchers.IO) {
+                    val manager = com.stillpage.core.domain.ChapterManager(access)
+                    val contentRepository = com.stillpage.core.domain.ChapterContentRepository(access)
+                    chapters.forEach { chapter ->
+                        val result = manager.createChapter(folder, null, chapter.title)
+                        val chapterId = result.getOrNull()?.id ?: return@forEach
+                        val cid = runCatching {
+                            com.stillpage.core.domain.ChapterId.fromPersisted(chapterId)
+                        }.getOrNull() ?: return@forEach
+                        contentRepository.write(folder, cid, chapter.content)
+                    }
+                }
+                cards = loadCards(context, rootRepository)
+                onOpenEditor(created.projectId.value)
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -310,6 +367,7 @@ fun LibraryScreenV2(
                             }
                         }
                         "创建新书" -> showCreateDialog = true
+                        "导入 TXT" -> importLauncher.launch(arrayOf("text/plain"))
                         else -> Unit
                     }
                 },
