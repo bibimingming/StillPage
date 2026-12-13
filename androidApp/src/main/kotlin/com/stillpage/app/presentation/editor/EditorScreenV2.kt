@@ -386,7 +386,20 @@ fun EditorScreenV2(
             items to items.sumOf { it.words }
         }
         if (loaded != null) {
-            catalogMeta = EditorCache.metadata
+            // 取消「未分卷」：把未分卷章节迁入第一卷（无卷则创建）。
+            val migratedMeta = runCatching {
+                val migrateAccess = rootRepository.openFileAccess()
+                if (migrateAccess != null && ready.folder.isNotBlank()) {
+                    (ChapterManager(migrateAccess).ensureDefaultVolume(ready.folder)
+                        as? Result<com.stillpage.core.domain.ProjectMetadata>)?.getOrNull()
+                } else {
+                    null
+                }
+            }.getOrNull()
+            if (migratedMeta != null) {
+                EditorCache.remember(projectId, ready.folder, migratedMeta)
+            }
+            catalogMeta = migratedMeta ?: EditorCache.metadata
             catalogWords = loaded.first.associate { it.chapterId to it.words }
             catalogExcerpts = loaded.first.associate { it.chapterId to it.excerpt }
             catalogEdited = loaded.first.associate { it.chapterId to it.editedAtMillis }
@@ -1476,10 +1489,18 @@ fun EditorScreenV2(
                                     val access = rootRepository.openFileAccess() ?: return@launch
                                     val lastVolume = AppPreferences
                                         .getLastCreatedVolume(context, projectId)
+                                    val volumeId = withContext(Dispatchers.IO) {
+                                        val manager = ChapterManager(access)
+                                        val meta = manager.ensureDefaultVolume(current.folder)
+                                            .getOrNull()
+                                        lastVolume
+                                            ?: meta?.volumes
+                                                ?.minByOrNull { it.order }?.id
+                                    }
                                     val result = withContext(Dispatchers.IO) {
                                         ChapterManager(access).createChapter(
                                             current.folder,
-                                            lastVolume,
+                                            volumeId,
                                             "新章节",
                                         )
                                     }

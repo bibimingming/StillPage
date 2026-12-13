@@ -174,6 +174,44 @@ class ChapterManager(private val access: ProjectFileAccess) {
         else Result.failure(IllegalStateException("写入元数据失败"))
     }
 
+    /**
+     * 确保项目有默认卷：无卷时创建「第一卷」；未分卷章节自动归入第一卷。
+     *
+     * 用于取消「未分卷」概念（新书直接使用第一卷）。
+     */
+    fun ensureDefaultVolume(folder: String): Result<ProjectMetadata> {
+        val metadata = readMetadata(folder)
+            ?: return Result.failure(IllegalStateException("无法读取 project.json"))
+        val hasVolume = metadata.volumes.isNotEmpty()
+        val looseChapters = metadata.chapters.filter { it.volumeId == null }
+        if (hasVolume && looseChapters.isEmpty()) {
+            return Result.success(metadata)
+        }
+        val defaultVolume = metadata.volumes.minByOrNull { it.order }
+            ?: com.stillpage.core.domain.VolumeRef(
+                id = java.util.UUID.randomUUID().toString(),
+                title = "第一卷",
+                order = 0,
+            )
+        val volumes = if (hasVolume) metadata.volumes else listOf(defaultVolume)
+        val orderedLoose = looseChapters.sortedBy { it.order }
+        val nextOrder = metadata.chapters
+            .filter { it.volumeId == defaultVolume.id }
+            .maxOfOrNull { it.order }
+            ?.plus(1) ?: 0
+        val renumbered = orderedLoose.mapIndexed { index, ref ->
+            ref.copy(volumeId = defaultVolume.id, order = nextOrder + index)
+        }
+        val updated = metadata.copy(
+            volumes = volumes,
+            chapters = metadata.chapters.map { ref ->
+                renumbered.firstOrNull { it.id == ref.id } ?: ref
+            },
+        )
+        return if (writeMetadata(folder, updated)) Result.success(updated)
+        else Result.failure(IllegalStateException("写入元数据失败"))
+    }
+
     fun deleteVolume(folder: String, volumeId: String): Result<Unit> {
         val metadata = readMetadata(folder)
             ?: return Result.failure(IllegalStateException("无法读取 project.json"))
