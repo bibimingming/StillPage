@@ -544,11 +544,24 @@ fun EditorScreenV2(
                         }
                 }
 
+                val scrollState = rememberScrollState()
+                var lastScroll by remember { mutableStateOf(0) }
+
                 // 返回前保存未落盘内容。
                 BackHandler {
                     scope.launch {
                         if (textState.text.toString() != lastSavedText) {
                             withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                        }
+                        runCatching {
+                            AppPreferences.setEditorPosition(
+                                context,
+                                current.chapterId,
+                                com.stillpage.core.domain.EditorPosition(
+                                    cursor = textState.selection.start,
+                                    scrollY = scrollState.value,
+                                ),
+                            )
                         }
                         onBack()
                     }
@@ -580,10 +593,19 @@ fun EditorScreenV2(
                         }
                     }
                 }
-                val scrollState = rememberScrollState()
-                var lastScroll by remember { mutableStateOf(0) }
-                // 内容就绪后定位到顶部（标题可见）。
-                LaunchedEffect(current.text) { scrollState.scrollTo(0) }
+                // 记录最后编辑章节，并恢复该章节的光标与滚动位置。
+                LaunchedEffect(current.chapterId) {
+                    AppPreferences.setLastChapterId(context, current.chapterId)
+                    val saved = AppPreferences.getEditorPosition(context, current.chapterId)
+                    if (saved != null) {
+                        textState.edit {
+                            selection = androidx.compose.ui.text.TextRange(
+                                saved.cursor.coerceIn(0, textState.text.toString().length),
+                            )
+                        }
+                        scrollState.scrollTo(saved.scrollY.coerceAtLeast(0))
+                    }
+                }
                 // 用 snapshotFlow 单协程监听滚动（避免每帧重启协程）。
                 LaunchedEffect(scrollState) {
                     androidx.compose.runtime.snapshotFlow { scrollState.value }

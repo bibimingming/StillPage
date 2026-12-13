@@ -59,8 +59,14 @@ fun StillpageNavHost() {
     // 有最近打开的作品时直接进入编辑页；否则显示欢迎页。异步读取，不阻塞主线程。
     var startDestination by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        val recent = com.stillpage.app.data.prefs.AppPreferences.getRecentProjectId(context)
-        startDestination = if (recent != null) Routes.editor(recent) else Routes.HOME
+        val prefs = com.stillpage.app.data.prefs.AppPreferences
+        val recent = prefs.getRecentProjectId(context)
+        val lastChapter = prefs.getLastChapterId(context)
+        startDestination = if (recent != null) {
+            Routes.editor(recent, lastChapter)
+        } else {
+            Routes.HOME
+        }
     }
 
     val destination = startDestination
