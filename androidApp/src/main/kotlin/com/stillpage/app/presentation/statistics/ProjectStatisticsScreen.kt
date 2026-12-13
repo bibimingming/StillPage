@@ -146,14 +146,15 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
     } ?: 0L
     val todayMinutes = state.todaySeconds / 60
 
+    Column(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .weight(1f)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // 顶部：封面 + 标题 + 基本信息
+        // 顶部：封面 + 信息块（与封面同高、四行均匀分布，和书库卡片一致）
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 modifier = Modifier
@@ -170,28 +171,34 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
                 )
             }
             Column(
-                modifier = Modifier.padding(start = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .padding(start = 16.dp)
+                    .height(88.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
                     text = state.project.title,
                     fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
-                    fontSize = 26.sp,
+                    fontSize = 24.sp,
+                    lineHeight = 26.sp,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = "共${state.metadata.chapters.size}章",
-                    fontSize = 15.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = "${state.counts.total}字",
-                    fontSize = 15.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = "创建${createdDays}天",
-                    fontSize = 15.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -239,16 +246,16 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             )
         }
-
-        // 底部标语
-        Text(
-            text = "文字，超脱飞扬",
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-        )
+    }
+    // 底部标语（固定最下方）
+    Text(
+        text = "文字，超脱飞扬",
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+    )
     }
 }
