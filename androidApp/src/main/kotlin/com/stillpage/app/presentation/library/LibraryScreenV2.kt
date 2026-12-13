@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,6 +129,15 @@ fun LibraryScreenV2(
                         }
                         displayName.substringBeforeLast('.')
                     }.getOrDefault("导入的书")
+                }
+                // 同名去重：避免同一本书多次导入导致数据混乱。
+                if (cards.any { it.project.title == name }) {
+                    android.widget.Toast.makeText(
+                        context,
+                        "已存在同名书籍「$name」，请先重命名或删除",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    return@launch
                 }
                 val created = withContext(Dispatchers.IO) {
                     com.stillpage.app.data.library.ProjectCreator(access).create(name)
@@ -291,7 +301,7 @@ fun LibraryScreenV2(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             StillpageTopBar(
                 onLeftMenu = { onOpenHome() },
                 onChapterMenu = { /* 章节目录占位 */ },

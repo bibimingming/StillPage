@@ -361,6 +361,8 @@ fun EditorScreenV2(
             )
             val editedMap = runCatching { AppPreferences.getChapterEditedMap(context) }
                 .getOrDefault(emptyMap())
+            val wordsMap = runCatching { AppPreferences.getChapterWordsMap(context) }
+                .getOrDefault(emptyMap())
             val items = orderedChapters(metadata).map { ref ->
                 val cid = runCatching { ChapterId.fromPersisted(ref.id) }.getOrNull()
                 val chapterText = if (cid != null) {
@@ -373,7 +375,7 @@ fun EditorScreenV2(
                     chapterId = ref.id,
                     title = stripChapterNumber(ref.title),
                     excerpt = chapterText.replace("\n", " ").trim().take(60),
-                    words = WordCount.count(chapterText),
+                    words = wordsMap[ref.id] ?: WordCount.count(chapterText),
                     current = ref.id == ready.chapterId,
                     volumeId = ref.volumeId,
                     numberLabel = numbering[ref.id]?.let { ChapterNumbering.label(it) } ?: "",
