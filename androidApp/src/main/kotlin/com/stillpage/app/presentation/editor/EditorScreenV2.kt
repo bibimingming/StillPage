@@ -648,22 +648,6 @@ fun EditorScreenV2(
                 // 记录最后编辑章节，并恢复该章节的光标与滚动位置。
                 LaunchedEffect(current.chapterId) {
                     AppPreferences.setLastChapterId(context, projectId, current.chapterId)
-                    val saved = AppPreferences.getEditorPosition(context, current.chapterId)
-                    android.util.Log.d("StillpagePerf", "restorePos saved=$saved")
-                    if (saved != null) {
-                        textState.edit {
-                            selection = androidx.compose.ui.text.TextRange(
-                                saved.cursor.coerceIn(0, textState.text.toString().length),
-                            )
-                        }
-                        // 等布局完成后再恢复滚动位置（否则内容高度尚未确定）。
-                        kotlinx.coroutines.delay(200)
-                        restoringPosition = true
-                        scrollState.scrollTo(saved.scrollY.coerceAtLeast(0))
-                        kotlinx.coroutines.delay(200)
-                        restoringPosition = false
-                        topBarVisible = true
-                    }
                 }
                 // 用 snapshotFlow 单协程监听滚动（避免每帧重启协程）。
                 LaunchedEffect(scrollState) {
