@@ -1320,6 +1320,36 @@ fun EditorScreenV2(
                                 }
                             }
                         },
+                        onDeleteChapter = { chapterId ->
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                val result = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).deleteChapter(current.folder, chapterId)
+                                }
+                                if (result.isSuccess) {
+                                    val remaining = withContext(Dispatchers.IO) {
+                                        ChapterManager(access).readMetadata(current.folder)
+                                    }
+                                    if (remaining != null) {
+                                        catalogMeta = remaining
+                                        if (chapterId == current.chapterId) {
+                                            val first = remaining.chapters.firstOrNull()
+                                            if (first != null) {
+                                                onOpenChapter(first.id)
+                                            } else {
+                                                onBack()
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "删除章节失败：${result.exceptionOrNull()?.message}",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        },
                         onDragVolume = { volumeId, steps ->
                             scope.launch {
                                 val access = rootRepository.openFileAccess() ?: return@launch
@@ -1699,6 +1729,7 @@ private fun CatalogOverlay(
     onDeleteVolume: (String) -> Unit = {},
     onDragChapter: (String, Int) -> Unit = { _, _ -> },
     onDragVolume: (String, Int) -> Unit = { _, _ -> },
+    onDeleteChapter: (String) -> Unit = {},
     onCreateVolume: () -> Unit,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
@@ -1713,6 +1744,7 @@ private fun CatalogOverlay(
     var renameDraft by remember { mutableStateOf("") }
     var volumeDragOffset by remember { mutableStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
+    var deleteChapterTarget by remember { mutableStateOf<CatalogItem?>(null) }
     // 拖动排序状态（同卷内）：拖拽章节、起始索引、当前偏移。
     var dragChapterId by remember { mutableStateOf<String?>(null) }
     var dragStartIndex by remember { mutableStateOf(-1) }
@@ -1979,12 +2011,39 @@ private fun CatalogOverlay(
                                     dragOffsetPx = 0f
                                     isDragging = false
                                 },
+                                onLongPress = { deleteChapterTarget = chapter },
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    // 删除章节确认
+    deleteChapterTarget?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = MaterialTheme.colorScheme.onBackground,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onDismissRequest = { deleteChapterTarget = null },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    onDeleteChapter(target.chapterId)
+                    deleteChapterTarget = null
+                }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { deleteChapterTarget = null }) {
+                    Text("取消")
+                }
+            },
+            title = { Text("删除章节") },
+            text = { Text("确定删除「${target.title}」？该操作会删除章节文件。") },
+        )
     }
 
     // 卷操作菜单
@@ -2088,11 +2147,15 @@ private fun CatalogRow(
     onDragStart: () -> Unit = {},
     onDragMove: (Float) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    onLongPress: () -> Unit = {},
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onSelect(item.chapterId) }
+            .combinedClickable(
+                onClick = { onSelect(item.chapterId) },
+                onLongClick = onLongPress,
+            )
             .background(
                 if (item.current) {
                     MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
