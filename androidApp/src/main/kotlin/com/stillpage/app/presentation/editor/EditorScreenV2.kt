@@ -172,6 +172,7 @@ fun EditorScreenV2(
             val editedMap = withContext(Dispatchers.IO) {
                 AppPreferences.getChapterEditedMap(context)
             }
+            android.util.Log.d("StillpagePerf", "editedMap size=${editedMap.size} keys=${editedMap.keys}")
             catalogItems = catalogItems.map { item ->
                 item.copy(editedAtMillis = editedMap[item.chapterId] ?: item.editedAtMillis)
             }
@@ -552,6 +553,10 @@ fun EditorScreenV2(
                                     context,
                                     current.chapterId,
                                     System.currentTimeMillis(),
+                                )
+                                android.util.Log.d(
+                                    "StillpagePerf",
+                                    "editedAt saved: chapter=${current.chapterId}",
                                 )
                             }
                             // 更新章节字数缓存 + 今日新增字数。
@@ -1690,9 +1695,13 @@ private fun CatalogRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 )
             }
-            if (showMeta && item.editedAtMillis > 0) {
+            if (showMeta) {
                 Text(
-                    text = "更新于 ${formatEditedTime(item.editedAtMillis)}",
+                    text = if (item.editedAtMillis > 0) {
+                        "更新于 ${formatEditedTime(item.editedAtMillis)}"
+                    } else {
+                        "未记录编辑时间"
+                    },
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 )
