@@ -252,7 +252,7 @@ fun FunctionMenu(
     onSelect: (String) -> Unit,
     onLongSelect: ((String) -> Unit)? = null,
 ) {
-    val items = listOf("创建新章", "设置", "书库", "统计", "快照", "创建新书", "导入 TXT")
+    val items = listOf("创建新章", "设置", "书库", "统计", "快照", "创建新书")
     Column(
         modifier = modifier
             .width(160.dp)

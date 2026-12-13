@@ -2015,7 +2015,36 @@ private fun CatalogOverlay(
                         .clickable(onClick = onClose),
                 )
             }
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(Unit) {
+                // 打开目录时定位到当前章节。
+                var targetIndex = 0
+                var found = false
+                volumes.sortedBy { it.order }.forEach { volume ->
+                    val group = items.filter { it.volumeId == volume.id }
+                    if (group.isNotEmpty() && !found) {
+                        val currentIndex = group.indexOfFirst { it.current }
+                        if (currentIndex >= 0) {
+                            targetIndex += 1 + currentIndex
+                            found = true
+                        } else {
+                            targetIndex += 1 + group.size
+                        }
+                    }
+                }
+                if (!found) {
+                    val loose = items.filter { it.volumeId == null }
+                    val currentIndex = loose.indexOfFirst { it.current }
+                    if (currentIndex >= 0) {
+                        targetIndex += 1 + currentIndex
+                    }
+                }
+                if (found || targetIndex > 0) {
+                    listState.scrollToItem(targetIndex.coerceAtLeast(0))
+                }
+            }
             androidx.compose.foundation.lazy.LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 userScrollEnabled = !isDragging,
             ) {
