@@ -188,20 +188,33 @@ fun LibraryScreenV2(
                     if (metaWrite is com.stillpage.core.domain.FileAccessResult.Failure) {
                         android.util.Log.w("Stillpage", "导入写入元数据失败")
                     }
-                    var totalWords = 0
-                    chapters.forEachIndexed { index, chapter ->
-                        val ref = refs[index]
-                        val cid = runCatching {
-                            com.stillpage.core.domain.ChapterId.fromPersisted(ref.id)
-                        }.getOrNull() ?: return@forEachIndexed
-                        contentRepository.write(folder, cid, chapter.content)
-                        val words = com.stillpage.core.domain.WordCount.count(chapter.content)
-                        totalWords += words
-                        runCatching {
-                            com.stillpage.app.data.prefs.AppPreferences.setChapterWords(
-                                context, ref.id, words,
-                            )
+                    // 并行写正文（限制并发 4，SAF 写盘提速）。
+                    val ioDispatcher = Dispatchers.IO.limitedParallelism(4)
+                    val wordsList = kotlinx.coroutines.withContext(ioDispatcher) {
+                        kotlinx.coroutines.coroutineScope {
+                            chapters.mapIndexed { index, chapter ->
+                                async {
+                                    val ref = refs[index]
+                                    val path = "$folder/chapters/${ref.id}.txt"
+                                    // 新文件：直接写入（无覆盖风险，免安全替换的双倍 IO）。
+                                    access.writeText(path, chapter.content)
+                                    ref.id to com.stillpage.core.domain.WordCount
+                                        .count(chapter.content)
+                                }
+                            }.awaitAll()
                         }
+                    }
+                    var totalWords = 0
+                    val wordsBatch = mutableMapOf<String, Int>()
+                    wordsList.forEach { (id, words) ->
+                        totalWords += words
+                        wordsBatch[id] = words
+                    }
+                    // 一次 DataStore 写入全部章节字数（避免逐章写）。
+                    runCatching {
+                        com.stillpage.app.data.prefs.AppPreferences.setChapterWordsBatch(
+                            context, wordsBatch,
+                        )
                     }
                     runCatching {
                         com.stillpage.app.data.prefs.AppPreferences.setProjectStatsCache(

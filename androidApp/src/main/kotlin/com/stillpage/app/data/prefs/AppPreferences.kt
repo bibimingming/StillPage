@@ -96,6 +96,16 @@ object AppPreferences {
         }
     }
 
+    /** 批量写入章节字数（一次 edit，导入时用）。 */
+    suspend fun setChapterWordsBatch(context: Context, words: Map<String, Int>) {
+        if (words.isEmpty()) return
+        context.stillpagePrefs.edit { preferences ->
+            words.forEach { (chapterId, count) ->
+                preferences[intPreferencesKey("chapter_words_$chapterId")] = count
+            }
+        }
+    }
+
     /** 一次读取所有章节字数缓存。 */
     suspend fun getChapterWordsMap(context: Context): Map<String, Int> =
         context.stillpagePrefs.data.first().asMap()
