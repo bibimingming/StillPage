@@ -525,6 +525,13 @@ fun EditorScreenV2(
             .statusBarsPadding()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        val currentState = state
+        if (currentState is EditorV2State.Ready) {
+            android.util.Log.d(
+                "Stillpage",
+                "编辑器渲染: 参数=$projectId 显示=${currentState.projectTitle}/${currentState.chapterTitle}",
+            )
+        }
         when (val current = state) {
             EditorV2State.Loading -> Box(
                 modifier = Modifier.fillMaxSize(),
