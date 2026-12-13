@@ -20,6 +20,8 @@ android {
 
     buildTypes {
         release {
+            // 测试版使用 debug 签名，便于直接安装验证。
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
