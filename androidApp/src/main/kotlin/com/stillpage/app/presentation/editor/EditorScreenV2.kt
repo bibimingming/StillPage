@@ -1141,6 +1141,13 @@ fun EditorScreenV2(
                                                                 refreshed,
                                                             )
                                                             catalogVolumes = refreshed.volumes
+                                                            catalogItems = withContext(Dispatchers.IO) {
+                                                                buildCatalogItems(
+                                                                    context,
+                                                                    refreshed,
+                                                                    current.chapterId,
+                                                                )
+                                                            }
                                                         }
                                                         if (newId != null) onOpenChapter(newId)
                                                     }
@@ -1302,20 +1309,9 @@ fun EditorScreenV2(
                                 }
                                 if (metadata != null) {
                                     catalogVolumes = metadata.volumes
-                                    catalogItems = orderedChapters(metadata).map { ref ->
-                                        val existing = catalogItems.firstOrNull {
-                                            it.chapterId == ref.id
-                                        }
-                                        CatalogItem(
-                                            chapterId = ref.id,
-                                            title = existing?.title ?: stripChapterNumber(ref.title),
-                                            excerpt = existing?.excerpt.orEmpty(),
-                                            words = existing?.words ?: 0,
-                                            current = ref.id == current.chapterId,
-                                            volumeId = ref.volumeId,
-                                            numberLabel = existing?.numberLabel.orEmpty(),
-                                            editedAtMillis = existing?.editedAtMillis ?: 0L,
-                                        )
+                                    EditorCache.remember(projectId, current.folder, metadata)
+                                    catalogItems = withContext(Dispatchers.IO) {
+                                        buildCatalogItems(context, metadata, current.chapterId)
                                     }
                                 }
                             }
@@ -1466,6 +1462,9 @@ fun EditorScreenV2(
                                         if (refreshed != null) {
                                             EditorCache.remember(projectId, current.folder, refreshed)
                                             catalogVolumes = refreshed.volumes
+                                            catalogItems = withContext(Dispatchers.IO) {
+                                                buildCatalogItems(context, refreshed, current.chapterId)
+                                            }
                                         }
                                         if (newId != null) onOpenChapter(newId)
                                     } else {
@@ -1507,7 +1506,43 @@ fun EditorScreenV2(
 
 
 /** 去掉标题里的「第 X 章」编号，只显示标题本身。 */
-fun orderedChapters(
+/** 用最新元数据重建目录项（卷顺序、编号、字数缓存），保证创建/拖拽后立即显示。 */
+private suspend fun buildCatalogItems(
+    context: android.content.Context,
+    metadata: com.stillpage.core.domain.ProjectMetadata,
+    currentChapterId: String,
+): List<CatalogItem> {
+    val numbering = ChapterNumbering.numbers(
+        metadata,
+        ChapterNumberingPolicy(mode = AppPreferences.getNumberingMode(context)),
+    )
+    val wordsMap = runCatching { AppPreferences.getChapterWordsMap(context) }
+        .getOrDefault(emptyMap())
+    val editedMap = runCatching { AppPreferences.getChapterEditedMap(context) }
+        .getOrDefault(emptyMap())
+    val volumeOrder = metadata.volumes.associate { it.id to it.order }
+    return metadata.chapters
+        .sortedWith(
+            compareBy(
+                { ref -> ref.volumeId?.let { volumeOrder[it] } ?: Int.MAX_VALUE },
+                { ref -> ref.order },
+            ),
+        )
+        .map { ref ->
+            CatalogItem(
+                chapterId = ref.id,
+                title = stripChapterNumber(ref.title),
+                excerpt = "",
+                words = wordsMap[ref.id] ?: 0,
+                current = ref.id == currentChapterId,
+                volumeId = ref.volumeId,
+                numberLabel = numbering[ref.id]?.let { ChapterNumbering.label(it) } ?: "",
+                editedAtMillis = editedMap[ref.id] ?: 0L,
+            )
+        }
+}
+
+private fun orderedChapters(
     metadata: com.stillpage.core.domain.ProjectMetadata,
 ): List<com.stillpage.core.domain.ChapterRef> {
     val volumeOrder = metadata.volumes.associate { it.id to it.order }
