@@ -485,14 +485,14 @@ fun EditorScreenV2(
                 // 加号菜单（与正常编辑器一致）
                 AnimatedVisibility(
                     visible = menuExpanded,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 32.dp, bottom = 108.dp),
                     enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.95f),
                     exit = fadeOut(tween(120)),
                 ) {
                     FunctionMenu(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 32.dp, bottom = 108.dp)
-                            .softShadow(cornerRadius = 10.dp),
+                        modifier = Modifier.softShadow(cornerRadius = 10.dp),
                         onLongSelect = { label ->
                             if (label == "创建新章") {
                                 menuExpanded = false
@@ -1513,14 +1513,14 @@ fun EditorScreenV2(
 
                 AnimatedVisibility(
                     visible = menuExpanded,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 32.dp, bottom = 108.dp),
                     enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.95f),
                     exit = fadeOut(tween(120)),
                 ) {
                     FunctionMenu(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 32.dp, bottom = 108.dp)
-                            .softShadow(cornerRadius = 10.dp),
+                        modifier = Modifier.softShadow(cornerRadius = 10.dp),
                         onLongSelect = { label ->
                             if (label == "创建新章") {
                                 menuExpanded = false
