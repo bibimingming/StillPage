@@ -241,7 +241,9 @@ fun LibraryScreenV2(
         loading = false
         // 字数后台填充：优先读章节字数缓存（快），缺失才计算并回填。
         val wordsCache = withContext(Dispatchers.IO) {
-            runCatching { AppPreferences.getChapterWordsMap(context) }.getOrDefault(emptyMap())
+            runCatching {
+                com.stillpage.app.data.prefs.AppPreferences.getChapterWordsMap(context)
+            }.getOrDefault(emptyMap<kotlin.String, kotlin.Int>())
         }
         for ((index, card) in cards.withIndex()) {
             val computed = withContext(Dispatchers.IO) {
@@ -256,7 +258,8 @@ fun LibraryScreenV2(
                         .countProject(card.project.folder, metadata)
                     runCatching {
                         counted.byChapter.forEach { (cid, words) ->
-                            AppPreferences.setChapterWords(context, cid, words)
+                            com.stillpage.app.data.prefs.AppPreferences
+                                .setChapterWords(context, cid, words)
                         }
                     }
                     counted.total
