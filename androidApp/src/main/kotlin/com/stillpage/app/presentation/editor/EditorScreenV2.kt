@@ -558,8 +558,8 @@ fun EditorScreenV2(
                 }
 
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
-                var lastScroll by remember { mutableStateOf(0) }
-                var restoringPosition by remember { mutableStateOf(false) }
+                var lastScroll by remember { mutableStateOf(current.initialScrollY) }
+                var firstScrollEvent by remember { mutableStateOf(true) }
 
                 // 返回前保存未落盘内容。
                 BackHandler {
@@ -669,6 +669,13 @@ fun EditorScreenV2(
                 LaunchedEffect(scrollState) {
                     androidx.compose.runtime.snapshotFlow { scrollState.value }
                         .collect { now ->
+                            // 打开时首个滚动事件（来自初始位置）保持顶栏显示，避免收缩一下。
+                            if (firstScrollEvent) {
+                                firstScrollEvent = false
+                                topBarVisible = true
+                                lastScroll = now
+                                return@collect
+                            }
                             topBarVisible = when {
                                 now <= (24 * density.density) -> true
                                 now < lastScroll -> true
