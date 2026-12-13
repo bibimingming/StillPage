@@ -142,13 +142,60 @@ fun LibraryScreenV2(
                 withContext(Dispatchers.IO) {
                     val manager = com.stillpage.core.domain.ChapterManager(access)
                     val contentRepository = com.stillpage.core.domain.ChapterContentRepository(access)
-                    chapters.forEach { chapter ->
-                        val result = manager.createChapter(folder, null, chapter.title)
-                        val chapterId = result.getOrNull()?.id ?: return@forEach
+                    val metadata = manager.readMetadata(folder) ?: return@withContext
+                    // 批量构建章节（一次写 project.json，避免逐章读写）。
+                    val refs = chapters.mapIndexed { index, chapter ->
+                        val id = java.util.UUID.randomUUID().toString()
+                        com.stillpage.core.domain.ChapterRef(
+                            id = id,
+                            title = chapter.title,
+                            order = index,
+                            file = "chapters/$id.txt",
+                        )
+                    }
+                    val updated = metadata.copy(chapters = refs)
+                    access.writeText(
+                        "$folder/project.json",
+                        com.stillpage.core.domain.ProjectMetadataCodec.encode(updated),
+                    )
+                    var totalWords = 0
+                    chapters.forEachIndexed { index, chapter ->
+                        val ref = refs[index]
                         val cid = runCatching {
-                            com.stillpage.core.domain.ChapterId.fromPersisted(chapterId)
-                        }.getOrNull() ?: return@forEach
+                            com.stillpage.core.domain.ChapterId.fromPersisted(ref.id)
+                        }.getOrNull() ?: return@forEachIndexed
                         contentRepository.write(folder, cid, chapter.content)
+                        val words = com.stillpage.core.domain.WordCount.count(chapter.content)
+                        totalWords += words
+                        runCatching {
+                            com.stillpage.app.data.prefs.AppPreferences.setChapterWords(
+                                context, ref.id, words,
+                            )
+                        }
+                    }
+                    runCatching {
+                        com.stillpage.app.data.prefs.AppPreferences.setProjectStatsCache(
+                            context, created.projectId.value, totalWords, refs.size, 0,
+                        )
+                    }
+                    // 新项目目录缓存（避免打开旧项目缓存）。
+                    com.stillpage.app.presentation.editor.EditorCache.remember(created.projectId.value, folder, updated)
+                }
+                runCatching {
+                    com.stillpage.app.data.prefs.AppPreferences.setRecentProject(
+                        context,
+                        created.projectId.value,
+                        java.time.Instant.now().toString(),
+                        folder,
+                    )
+                    val firstId = withContext(Dispatchers.IO) {
+                        com.stillpage.core.domain.ChapterManager(access)
+                            .readMetadata(folder)?.chapters?.firstOrNull()?.id
+                    }
+                    if (firstId != null) {
+                        com.stillpage.app.data.prefs.AppPreferences.setLastChapterId(
+                            context, created.projectId.value, firstId,
+                        )
                     }
                 }
                 cards = loadCards(context, rootRepository)

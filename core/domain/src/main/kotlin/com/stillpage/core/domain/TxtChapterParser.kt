@@ -42,7 +42,8 @@ object TxtChapterParser {
             val trimmed = line.trim()
             if (trimmed.isNotEmpty() &&
                 trimmed.length <= MAX_TITLE_LENGTH &&
-                chapterPattern.matches(trimmed)
+                chapterPattern.containsMatchIn(trimmed) &&
+                chapterPattern.find(trimmed)?.range?.first == 0
             ) {
                 index
             } else {

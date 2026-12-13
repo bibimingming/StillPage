@@ -281,7 +281,12 @@ fun EditorScreenV2(
             val chapter = (if (chapterIdParam != null) {
                 resolvedMetadata.chapters.firstOrNull { it.id == chapterIdParam }
             } else {
-                resolvedMetadata.chapters.sortedBy { it.order }.firstOrNull()
+                // 未指定章节：恢复该书上次编辑的章节，没有则回退第一章。
+                val lastId = runCatching {
+                    AppPreferences.getLastChapterId(context, projectId)
+                }.getOrNull()
+                resolvedMetadata.chapters.firstOrNull { it.id == lastId }
+                    ?: resolvedMetadata.chapters.sortedBy { it.order }.firstOrNull()
             })
                 ?: return@withContext EditorV2State.Failed(
                     "这个作品还没有章节",
