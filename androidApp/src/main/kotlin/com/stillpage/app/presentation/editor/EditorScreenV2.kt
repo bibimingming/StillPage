@@ -1690,6 +1690,7 @@ private fun CatalogOverlay(
                                 indent = true,
                                 showMeta = showMeta,
                                 onSelect = onSelect,
+                                onDrag = { id, steps -> onDragChapter(id, steps) },
                                 onDraggingChanged = { isDragging = it },
                             )
                         }
@@ -1738,6 +1739,7 @@ private fun CatalogOverlay(
                                 indent = false,
                                 showMeta = showMeta,
                                 onSelect = onSelect,
+                                onDrag = { id, steps -> onDragChapter(id, steps) },
                                 onDraggingChanged = { isDragging = it },
                             )
                         }
