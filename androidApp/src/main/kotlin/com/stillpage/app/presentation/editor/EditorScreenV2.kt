@@ -386,20 +386,21 @@ fun EditorScreenV2(
             items to items.sumOf { it.words }
         }
         if (loaded != null) {
-            // 取消「未分卷」：把未分卷章节迁入第一卷（无卷则创建）。
-            val migratedMeta = runCatching {
+            // 取消「未分卷」：把未分卷章节迁入第一卷（无卷则创建），然后重读最新元数据。
+            val freshMeta = runCatching {
                 val migrateAccess = rootRepository.openFileAccess()
                 if (migrateAccess != null && ready.folder.isNotBlank()) {
-                    (ChapterManager(migrateAccess).ensureDefaultVolume(ready.folder)
-                        as? Result<com.stillpage.core.domain.ProjectMetadata>)?.getOrNull()
+                    val manager = ChapterManager(migrateAccess)
+                    manager.ensureDefaultVolume(ready.folder)
+                    manager.readMetadata(ready.folder)
                 } else {
                     null
                 }
             }.getOrNull()
-            if (migratedMeta != null) {
-                EditorCache.remember(projectId, ready.folder, migratedMeta)
+            if (freshMeta != null) {
+                EditorCache.remember(projectId, ready.folder, freshMeta)
             }
-            catalogMeta = migratedMeta ?: EditorCache.metadata
+            catalogMeta = freshMeta ?: EditorCache.metadata
             catalogWords = loaded.first.associate { it.chapterId to it.words }
             catalogExcerpts = loaded.first.associate { it.chapterId to it.excerpt }
             catalogEdited = loaded.first.associate { it.chapterId to it.editedAtMillis }
