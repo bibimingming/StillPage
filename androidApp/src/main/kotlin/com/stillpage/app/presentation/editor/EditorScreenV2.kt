@@ -162,6 +162,9 @@ fun EditorScreenV2(
         mutableStateOf<List<com.stillpage.core.domain.VolumeRef>>(emptyList())
     }
     var showChapterMeta by remember { mutableStateOf(true) }
+    var numberingMode by remember {
+        mutableStateOf(com.stillpage.core.domain.NumberingMode.WholeBook)
+    }
     var showCreateChapterDialog by remember { mutableStateOf(false) }
     var currentWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
@@ -170,6 +173,7 @@ fun EditorScreenV2(
 
     LaunchedEffect(Unit) {
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
+        numberingMode = AppPreferences.getNumberingMode(context)
     }
     // 打开目录时刷新章节编辑时间。
     LaunchedEffect(showCatalog) {
@@ -1274,25 +1278,19 @@ fun EditorScreenV2(
                                             item
                                         }
                                     }
-                                    // 立即重算章节编号（按当前模式，协程内读取设置）。
-                                    scope.launch {
-                                        val meta = EditorCache.metadata
-                                        if (meta != null) {
-                                            val numbering = ChapterNumbering.numbers(
-                                                meta,
-                                                ChapterNumberingPolicy(
-                                                    mode = AppPreferences.getNumberingMode(
-                                                        context,
-                                                    ),
-                                                ),
+                                    // 立即同步重算编号（纯计算，主线程即可）。
+                                    val metaNow = EditorCache.metadata
+                                    if (metaNow != null) {
+                                        val numberingNow = ChapterNumbering.numbers(
+                                            metaNow,
+                                            ChapterNumberingPolicy(mode = numberingMode),
+                                        )
+                                        catalogItems = catalogItems.map { item ->
+                                            item.copy(
+                                                numberLabel = numberingNow[item.chapterId]
+                                                    ?.let { ChapterNumbering.label(it) }
+                                                    ?: item.numberLabel,
                                             )
-                                            catalogItems = catalogItems.map { item ->
-                                                item.copy(
-                                                    numberLabel = numbering[item.chapterId]
-                                                        ?.let { ChapterNumbering.label(it) }
-                                                        ?: item.numberLabel,
-                                                )
-                                            }
                                         }
                                     }
                                 }
