@@ -205,7 +205,11 @@ fun SnapshotsScreen(onBack: () -> Unit) {
                             SnapshotRepository(access).create(f, noteDraft.trim())
                         }
                         message = when (result) {
-                            is SnapshotResult.Created -> "快照已创建"
+                            is SnapshotResult.Created -> {
+                                // 立即插入列表（不等重新读取），符合实时反馈原则。
+                                snapshots = listOf(result.info) + snapshots
+                                "快照已创建"
+                            }
                             is SnapshotResult.Failed -> "创建失败：${result.message}"
                         }
                         refresh()
