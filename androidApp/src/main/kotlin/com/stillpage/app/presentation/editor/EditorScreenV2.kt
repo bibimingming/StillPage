@@ -554,10 +554,14 @@ fun EditorScreenV2(
                                     current.chapterId,
                                     System.currentTimeMillis(),
                                 )
-                                android.util.Log.d(
-                                    "StillpagePerf",
-                                    "editedAt saved: chapter=${current.chapterId}",
-                                )
+                                val now = System.currentTimeMillis()
+                                catalogItems = catalogItems.map { item ->
+                                    if (item.chapterId == current.chapterId) {
+                                        item.copy(editedAtMillis = now)
+                                    } else {
+                                        item
+                                    }
+                                }
                             }
                             // 更新章节字数缓存 + 今日新增字数。
                             runCatching {
@@ -1723,10 +1727,5 @@ private fun CatalogRow(
 private fun formatEditedTime(millis: Long): String {
     val zone = java.time.ZoneId.systemDefault()
     val time = java.time.Instant.ofEpochMilli(millis).atZone(zone)
-    val now = java.time.LocalDate.now()
-    return if (time.toLocalDate() == now) {
-        "%02d:%02d".format(time.hour, time.minute)
-    } else {
-        "%02d-%02d".format(time.monthValue, time.dayOfMonth)
-    }
+    return "%d年%02d月%02d日".format(time.year, time.monthValue, time.dayOfMonth)
 }

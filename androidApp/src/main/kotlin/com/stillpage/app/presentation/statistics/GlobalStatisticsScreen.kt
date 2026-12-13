@@ -1,5 +1,15 @@
 package com.stillpage.app.presentation.statistics
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +45,8 @@ private data class ProjectStat(
     val project: LibraryProject,
     val wordCount: Int,
     val todaySeconds: Long,
+    val chapterCount: Int = 0,
+    val todayWords: Int = 0,
 )
 
 private sealed interface GlobalState {
@@ -71,29 +83,23 @@ fun GlobalStatisticsScreen(onBack: () -> Unit) {
                     project.projectId.value,
                     today,
                 )
-                ProjectStat(project = project, wordCount = wordCount, todaySeconds = todaySeconds)
+                ProjectStat(
+                    project = project,
+                    wordCount = wordCount,
+                    todaySeconds = todaySeconds,
+                    chapterCount = metadata?.chapters?.size ?: 0,
+                    todayWords = AppPreferences.getTodayWords(context, project.projectId.value),
+                )
             }
             GlobalState.Loaded(items)
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = StillpageSpacing.sm),
-        ) {
-            TextButton(onClick = onBack) {
-                Text("返回", style = MaterialTheme.typography.bodyMedium)
-            }
-            Text(
-                "全局统计",
-                modifier = Modifier.padding(start = StillpageSpacing.md),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         when (val current = state) {
             GlobalState.Loading -> Text(
                 "正在统计…",
@@ -116,51 +122,133 @@ fun GlobalStatisticsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun GlobalContent(items: List<ProjectStat>) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(StillpageSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(StillpageSpacing.sm),
-    ) {
-        if (items.isEmpty()) {
+    val context = LocalContext.current
+    val totalWords = items.sumOf { it.wordCount }
+    val totalChapters = items.sumOf { it.chapterCount }
+    val todayMinutes = items.sumOf { it.todaySeconds } / 60
+    val todayWords = items.sumOf { it.todayWords }
+    val foregroundSeconds = runCatching {
+        kotlinx.coroutines.runBlocking { AppPreferences.getForegroundSeconds(context) }
+    }.getOrDefault(0L)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            // 顶部：图标 + 信息块
+            Row(verticalAlignment = Alignment.Top) {
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "静",
+                        fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                        fontSize = 40.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .padding(start = 16.dp)
+                        .height(88.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "静页",
+                        fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                        fontSize = 24.sp,
+                        lineHeight = 26.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "全部作品 ${items.size} 部",
+                        fontSize = 13.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "共 $totalChapters 章",
+                        fontSize = 13.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "$totalWords 字",
+                        fontSize = 13.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             Text(
-                "还没有作品。创建作品后这里会汇总全部字数与写作时长。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "今日写作：$todayMinutes 分钟",
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onBackground,
             )
-            return
-        }
-
-        val totalWords = items.sumOf { it.wordCount }
-        val todayMinutes = items.sumOf { it.todaySeconds } / 60
-
-        Text("全部作品：${items.size} 部", style = MaterialTheme.typography.bodyMedium)
-        Text("总字数：$totalWords", style = MaterialTheme.typography.bodyLarge)
-        Text(
-            "今日写作：$todayMinutes 分钟",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Text(
-            "各作品字数",
-            modifier = Modifier.padding(top = StillpageSpacing.md),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        items.sortedByDescending { it.wordCount }.forEach { item ->
             Text(
-                "${item.project.title}：${item.wordCount} 字 · 今日 ${item.todaySeconds / 60} 分钟",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "今日字数：${formatGlobalWords(todayWords)}",
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onBackground,
             )
-        }
+            Text(
+                text = "前台时间：${formatGlobalDuration(foregroundSeconds)}",
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
 
+            // 热力图占位
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface),
+            ) {
+                Text(
+                    text = "热力图",
+                    modifier = Modifier.align(Alignment.Center),
+                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                    fontSize = 28.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                )
+                Text(
+                    text = java.time.Year.now().value.toString(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                )
+            }
+        }
+        // 底部标语
         Text(
-            "今日新增字数与趋势数据积累中（暂不显示）",
-            modifier = Modifier.padding(top = StillpageSpacing.md),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = "文字，超脱飞扬",
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         )
     }
+}
+
+private fun formatGlobalWords(count: Int): String =
+    if (count >= 10000) "%.1f万字".format(count / 10000.0) else "${count}字"
+
+private fun formatGlobalDuration(seconds: Long): String = when {
+    seconds >= 3600 -> "${seconds / 3600}小时"
+    seconds >= 60 -> "${seconds / 60}分钟"
+    seconds > 0 -> "${seconds}秒"
+    else -> "0分钟"
 }
