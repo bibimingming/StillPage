@@ -256,8 +256,17 @@ fun EditorScreenV2(
                 }.getOrNull()
                 var json: String? = null
                 if (recentFolder != null) {
-                    json = (access.readText("$recentFolder/project.json")
+                    val candidate = (access.readText("$recentFolder/project.json")
                         as? FileAccessResult.Success)?.value
+                    // 校验：最近目录的项目必须就是目标项目（否则会读到别的书）。
+                    if (candidate != null) {
+                        val decodedCandidate = runCatching {
+                            com.stillpage.core.domain.ProjectMetadataCodec.decode(candidate)
+                        }.getOrNull()
+                        if (decodedCandidate?.metadata?.projectId == id.value) {
+                            json = candidate
+                        }
+                    }
                 }
                 if (json == null) {
                     // 回退：扫描全库定位。
