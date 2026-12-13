@@ -207,6 +207,10 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
     val dayCounts = remember { mutableStateMapOf<java.time.LocalDate, Int>() }
     LaunchedEffect(state.project.projectId.value) {
         val counts = AppPreferences.getDailyWordCounts(context, state.project.projectId.value)
+        android.util.Log.d(
+            "StillpagePerf",
+            "heatmap counts=${counts.size} keys=${counts.keys} today=${java.time.LocalDate.now()}",
+        )
         dayCounts.clear()
         dayCounts.putAll(counts)
     }
@@ -366,6 +370,10 @@ private fun WriteHeatmap(
     )
     val emptyColor = MaterialTheme.colorScheme.surface
     val scrollState = rememberScrollState()
+    // 默认滚动到最右（今天），让用户直接看到最近的写作。
+    LaunchedEffect(weekCount) {
+        scrollState.scrollTo(scrollState.maxValue.coerceAtLeast(0))
+    }
     Box(modifier = modifier.horizontalScroll(scrollState)) {
         Canvas(
             modifier = Modifier
