@@ -88,6 +88,9 @@ fun LibraryScreenV2(
     var loading by remember { mutableStateOf(true) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importDone by remember { mutableStateOf(0) }
+    var importTotal by remember { mutableStateOf(0) }
     var newBookTitle by remember { mutableStateOf("") }
     var actionCard by remember { mutableStateOf<LibraryCard?>(null) }
 
@@ -130,6 +133,9 @@ fun LibraryScreenV2(
                 val chapters = withContext(Dispatchers.IO) {
                     com.stillpage.core.domain.TxtChapterParser.parse(text)
                 }
+                importTotal = chapters.size
+                importDone = 0
+                importing = true
                 android.util.Log.d("Stillpage", "导入: 解析 ${chapters.size} 章")
                 if (chapters.isEmpty()) {
                     android.widget.Toast.makeText(
@@ -198,6 +204,9 @@ fun LibraryScreenV2(
                                     val path = "$folder/chapters/${ref.id}.txt"
                                     // 新文件：直接写入（无覆盖风险，免安全替换的双倍 IO）。
                                     access.writeText(path, chapter.content)
+                                    withContext(Dispatchers.Main) {
+                                        importDone = index + 1
+                                    }
                                     ref.id to com.stillpage.core.domain.WordCount
                                         .count(chapter.content)
                                 }
@@ -241,6 +250,7 @@ fun LibraryScreenV2(
                         )
                     }
                 }
+                importing = false
                 android.util.Log.d("Stillpage", "导入: 完成 folder=${created.folder}")
                 cards = loadCards(context, rootRepository)
                 android.widget.Toast.makeText(
@@ -606,6 +616,22 @@ fun LibraryScreenV2(
                 },
                 title = { Text("删除作品") },
                 text = { Text("「${card.project.title}」将被永久删除，无法恢复。确定吗？") },
+            )
+        }
+
+        if (importing) {
+            androidx.compose.material3.AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                onDismissRequest = {},
+                confirmButton = {},
+                title = { Text("正在导入", color = MaterialTheme.colorScheme.onBackground) },
+                text = {
+                    Text(
+                        text = "章节 $importDone / $importTotal",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
             )
         }
 
