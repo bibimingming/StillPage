@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 窗口背景与编辑器背景一致，避免键盘弹出动画期间露出灰色遮挡。 -->
+    <style name="StillpageTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/stillpage_background</item>
+    </style>
+</resources>

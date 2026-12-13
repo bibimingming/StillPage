@@ -1,0 +1,1161 @@
+package com.stillpage.app.presentation.editor
+
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.EditText
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import kotlin.math.roundToInt
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.viewinterop.AndroidView
+import com.stillpage.app.data.library.LibraryRootRepository
+import com.stillpage.app.data.library.LibraryScanner
+import com.stillpage.app.presentation.home.FunctionMenu
+import com.stillpage.app.presentation.home.StillpageTopBar
+import com.stillpage.app.presentation.home.softShadow
+import com.stillpage.app.data.prefs.AppPreferences
+import com.stillpage.core.domain.EditorFontFamily
+import com.stillpage.core.domain.EditorPreferences
+import com.stillpage.core.domain.FileAccessResult
+import com.stillpage.core.domain.AutoBackupService
+import com.stillpage.core.domain.ChapterContentRepository
+import com.stillpage.core.domain.ChapterId
+import com.stillpage.core.domain.ChapterManager
+import com.stillpage.core.domain.ChapterNumbering
+import com.stillpage.core.domain.ChapterNumberingPolicy
+import com.stillpage.core.domain.ChapterTextResult
+import com.stillpage.core.domain.WordCount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 编辑器显示模式：常规（工具栏）/ 全屏（纯正文）/ 呼出（全屏下点击正文后临时显示工具栏与字数）。 */
+private enum class EditorMode { Normal, Fullscreen, Revealed }
+
+/** 编辑器加载状态。 */
+private sealed interface EditorV2State {
+    data object Loading : EditorV2State
+    data class Ready(
+        val projectTitle: String,
+        val chapterTitle: String,
+        val chapterId: String,
+        val folder: String,
+        val text: String,
+        val totalWords: Int,
+    ) : EditorV2State
+
+    data class Failed(val message: String, val folder: String? = null) : EditorV2State
+}
+
+/**
+ * 编辑器（概念图风格版）。
+ *
+ * 本步只做 UI 与交互：顶栏、章节标题、正文、右下角加号菜单、全屏模式、呼出菜单、字数。
+ * 保存/冲突/搜索等能力后续从旧编辑器迁移。
+ */
+@Composable
+fun EditorScreenV2(
+    projectId: String,
+    onBack: () -> Unit,
+    chapterIdParam: String? = null,
+    onOpenLibrary: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenStatistics: () -> Unit = {},
+    onOpenSnapshots: () -> Unit = {},
+    onOpenChapter: (String) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val rootRepository = remember { LibraryRootRepository(context) }
+    var state by remember { mutableStateOf<EditorV2State>(EditorV2State.Loading) }
+    var mode by remember { mutableStateOf(EditorMode.Normal) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showCatalog by remember { mutableStateOf(false) }
+    var catalogItems by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var currentWords by remember { mutableStateOf(0) }
+    var scrollPx by remember { mutableStateOf(0f) }
+    var topBarVisible by remember { mutableStateOf(true) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+
+    LaunchedEffect(projectId, chapterIdParam) {
+        val id = runCatching { com.stillpage.core.domain.ProjectId.fromPersisted(projectId) }.getOrNull()
+        if (id == null) {
+            state = EditorV2State.Failed("项目标识非法")
+            return@LaunchedEffect
+        }
+        val access = rootRepository.openFileAccess()
+        if (access == null) {
+            state = EditorV2State.Failed("尚未选择小说库目录")
+            return@LaunchedEffect
+        }
+        state = withContext(Dispatchers.IO) {
+            var folder: String? = null
+            var metadata: com.stillpage.core.domain.ProjectMetadata? = null
+            var projectTitle: String? = null
+
+            // 1) 内存缓存命中（且能找到目标章节）：完全免读盘。
+            if (EditorCache.isFor(projectId)) {
+                val cachedMeta = EditorCache.metadata
+                val targetExists = chapterIdParam == null ||
+                    cachedMeta?.chapters?.any { it.id == chapterIdParam } == true
+                if (targetExists) {
+                    folder = EditorCache.folder
+                    metadata = cachedMeta
+                    projectTitle = cachedMeta?.title
+                }
+            }
+
+            // 2) 缓存未命中：优先用最近打开目录，读一次 project.json 同时得到 metadata。
+            if (folder == null || metadata == null) {
+                val recentFolder = runCatching {
+                    AppPreferences.getRecentProjectFolder(context)
+                }.getOrNull()
+                var json: String? = null
+                if (recentFolder != null) {
+                    json = (access.readText("$recentFolder/project.json")
+                        as? FileAccessResult.Success)?.value
+                }
+                if (json == null) {
+                    // 回退：扫描全库定位。
+                    val scan = LibraryScanner(access).scan()
+                    val found = scan.projects.firstOrNull { it.projectId == id }
+                        ?: return@withContext EditorV2State.Failed("未找到该作品")
+                    json = (access.readText("${found.folder}/project.json")
+                        as? FileAccessResult.Success)?.value
+                    folder = found.folder
+                }
+                if (json == null) {
+                    return@withContext EditorV2State.Failed("无法读取 project.json")
+                }
+                val decoded = runCatching {
+                    com.stillpage.core.domain.ProjectMetadataCodec.decode(json)
+                }.getOrNull() ?: return@withContext EditorV2State.Failed("无法读取 project.json")
+                metadata = decoded.metadata
+                projectTitle = decoded.metadata.title
+                val folderName = folder ?: recentFolder
+                if (folderName != null) {
+                    EditorCache.remember(projectId, folderName, decoded.metadata)
+                }
+                folder = folderName
+            }
+
+            val resolvedFolder = folder ?: return@withContext EditorV2State.Failed("未找到该作品")
+            val resolvedMetadata = metadata ?: return@withContext EditorV2State.Failed("无法读取 project.json")
+            val chapter = (if (chapterIdParam != null) {
+                resolvedMetadata.chapters.firstOrNull { it.id == chapterIdParam }
+            } else {
+                resolvedMetadata.chapters.sortedBy { it.order }.firstOrNull()
+            })
+                ?: return@withContext EditorV2State.Failed(
+                    "这个作品还没有章节",
+                    folder = resolvedFolder,
+                )
+            val chapterId = runCatching { ChapterId.fromPersisted(chapter.id) }.getOrNull()
+                ?: return@withContext EditorV2State.Failed("章节 ID 非法")
+            // 3) 正文：缓存优先，未命中才读文件（并写入缓存）。
+            val text = EditorCache.getText(chapter.id) ?: when (
+                val read = ChapterContentRepository(access).read(resolvedFolder, chapterId)
+            ) {
+                is ChapterTextResult.Success -> read.text.also {
+                    EditorCache.putText(chapter.id, it)
+                }
+                is ChapterTextResult.Failure -> ""
+            }
+            // 全书字数不在这里计算（避免打开时遍历所有章节正文），后台异步补齐。
+            val totalWords = 0
+            EditorV2State.Ready(
+                projectTitle = projectTitle ?: resolvedMetadata.title,
+                chapterTitle = chapter.title,
+                chapterId = chapter.id,
+                folder = resolvedFolder,
+                text = text,
+                totalWords = totalWords,
+            )
+        }
+        currentWords = (state as? EditorV2State.Ready)?.let { WordCount.count(it.text) } ?: 0
+
+        // 后台预加载：一次遍历所有章节，产出目录数据与全书字数（不阻塞打开）。
+        val ready = state as? EditorV2State.Ready ?: return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            val metadata = ChapterManager(access).readMetadata(ready.folder) ?: return@withContext null
+            val items = metadata.chapters.sortedBy { it.order }.map { ref ->
+                val cid = runCatching { ChapterId.fromPersisted(ref.id) }.getOrNull()
+                val chapterText = if (cid != null) {
+                    (ChapterContentRepository(access).read(ready.folder, cid)
+                        as? ChapterTextResult.Success)?.text.orEmpty()
+                } else {
+                    ""
+                }
+                CatalogItem(
+                    chapterId = ref.id,
+                    title = stripChapterNumber(ref.title),
+                    excerpt = chapterText.replace("\n", " ").trim().take(60),
+                    words = WordCount.count(chapterText),
+                    current = ref.id == ready.chapterId,
+                )
+            }
+            items to items.sumOf { it.words }
+        }
+        if (loaded != null) {
+            catalogItems = loaded.first
+            state = ready.copy(totalWords = loaded.second)
+        }
+    }
+
+    var editorPrefs by remember { mutableStateOf(EditorPreferences()) }
+    LaunchedEffect(Unit) {
+        editorPrefs = AppPreferences.getEditorPreferences(context)
+    }
+
+    val plusRotation by animateFloatAsState(
+        targetValue = if (menuExpanded) 45f else 0f,
+        animationSpec = tween(200),
+        label = "plusRotation",
+    )
+
+    SelectionToolbarHost {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        when (val current = state) {
+            EditorV2State.Loading -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("正在打开…", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            is EditorV2State.Failed -> {
+                // 无章节（如新建书籍）时显示欢迎页样式，而不是空白错误页。
+                val scope = rememberCoroutineScope()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    StillpageTopBar(
+                        title = "",
+                        onLeftMenu = onBack,
+                        onChapterMenu = {
+                            android.widget.Toast.makeText(
+                                context, "这个作品还没有章节", android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            modifier = Modifier.offset(y = (-60).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "「静页」思",
+                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                                fontSize = 50.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = "从这里开始",
+                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                                fontSize = 28.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (current.message.isNotBlank()) {
+                                Text(
+                                    text = current.message,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                )
+                            }
+                        }
+                    }
+                }
+                // 加号菜单（与正常编辑器一致）
+                if (menuExpanded) {
+                    FunctionMenu(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 32.dp, bottom = 108.dp)
+                            .softShadow(cornerRadius = 10.dp),
+                        onSelect = { label ->
+                            menuExpanded = false
+                            when (label) {
+                                "创建新章" -> {
+                                    val failedFolder = current.folder
+                                    if (failedFolder == null) {
+                                        android.widget.Toast.makeText(
+                                            context, "无法创建章节", android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } else {
+                                        scope.launch {
+                                            val access = rootRepository.openFileAccess() ?: return@launch
+                                            val result = withContext(Dispatchers.IO) {
+                                                ChapterManager(access).createChapter(
+                                                    failedFolder, null, "新章节",
+                                                )
+                                            }
+                                            val newId = result.getOrNull()?.id
+                                            if (newId != null) onOpenChapter(newId)
+                                        }
+                                    }
+                                }
+                                "设置" -> onOpenSettings()
+                                "书库" -> onOpenLibrary()
+                                "统计" -> onOpenStatistics()
+                                "快照" -> onOpenSnapshots()
+                                "创建新书" -> onOpenLibrary()
+                                else -> Unit
+                            }
+                        },
+                    )
+                }
+
+                // 加号按钮
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 32.dp, bottom = 36.dp)
+                        .size(64.dp)
+                        .softShadow(cornerRadius = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { menuExpanded = !menuExpanded },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (menuExpanded) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "关闭",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "功能菜单",
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            }
+
+            is EditorV2State.Ready -> {
+                // state-based 文本输入：光标由 TextFieldState 内部管理，点击位置定位准确。
+                val textState = remember(current.chapterId) {
+                    androidx.compose.foundation.text.input.TextFieldState(current.text)
+                }
+                val undoStack = remember { mutableStateListOf<String>() }
+                var saveCount by remember { mutableStateOf(0) }
+
+                fun insertAtSelection(insert: String) {
+                    undoStack.add(textState.text.toString())
+                    if (undoStack.size > 100) undoStack.removeAt(0)
+                    textState.edit {
+                        val start = selection.start
+                        val end = selection.end
+                        replace(start, end, insert)
+                        selection = androidx.compose.ui.text.TextRange(start + insert.length)
+                    }
+                }
+
+                fun copySelection() {
+                    val sel = textState.selection
+                    val toCopy = if (sel.start != sel.end) {
+                        textState.text.toString().substring(sel.start, sel.end)
+                    } else {
+                        textState.text.toString()
+                    }
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("stillpage", toCopy))
+                }
+
+                fun pasteFromClipboard() {
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    val pasted = clipboard?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                    if (pasted.isNotEmpty()) {
+                        insertAtSelection(pasted)
+                    }
+                }
+                var chapterTitle by remember(current.chapterId) {
+                    mutableStateOf(stripChapterNumber(current.chapterTitle))
+                }
+                val scope = rememberCoroutineScope()
+                val saveMutex = remember { Mutex() }
+                var lastSavedText by remember { mutableStateOf(current.text) }
+                var conflictExternal by remember { mutableStateOf(false) }
+
+                suspend fun doSave(force: Boolean = false) {
+                    val t0 = System.currentTimeMillis()
+                    saveMutex.withLock {
+                        val access = rootRepository.openFileAccess() ?: return
+                        val contentRepository = ChapterContentRepository(access)
+                        val chapterIdValue = runCatching {
+                            ChapterId.fromPersisted(current.chapterId)
+                        }.getOrNull() ?: return
+                        val snapshot = textState.text.toString()
+                        if (!force) {
+                            val onDisk = (
+                                withContext(Dispatchers.IO) {
+                                    contentRepository.read(current.folder, chapterIdValue)
+                                } as? ChapterTextResult.Success
+                                )?.text
+                            if (onDisk != null) {
+                                if (onDisk == snapshot) {
+                                    // 磁盘已与当前编辑内容一致（并发保存的中间态），直接更新基线。
+                                    lastSavedText = snapshot
+                                    return
+                                }
+                                if (onDisk != lastSavedText) {
+                                    conflictExternal = true
+                                    return
+                                }
+                            }
+                        }
+                        val result = withContext(Dispatchers.IO) {
+                            contentRepository.write(current.folder, chapterIdValue, snapshot)
+                        }
+                        android.util.Log.d("StillpagePerf", "save done in ${System.currentTimeMillis() - t0}ms")
+                        if (result is ChapterTextResult.Success) {
+                            lastSavedText = snapshot
+                            // 同步目录项：正文变化后更新摘要与字数。
+                            catalogItems = catalogItems.map { item ->
+                                if (item.chapterId == current.chapterId) {
+                                    item.copy(
+                                        excerpt = snapshot.replace("\n", " ").trim().take(60),
+                                        words = WordCount.count(snapshot),
+                                    )
+                                } else {
+                                    item
+                                }
+                            }
+                            // 自动备份：每 5 次保存备份一次（减少频繁写盘）。
+                            saveCount += 1
+                            if (saveCount % 5 == 0) {
+                                runCatching {
+                                    AutoBackupService(access).backup(current.folder, chapterIdValue, snapshot)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2000ms 防抖：输入停顿足够久才写盘（SAF 写盘较慢，减少 IO 抢占）。
+                LaunchedEffect(textState) {
+                    androidx.compose.runtime.snapshotFlow { textState.text.toString() }
+                        .collectLatest { value ->
+                            if (value == lastSavedText) return@collectLatest
+                            kotlinx.coroutines.delay(2000)
+                            val previous = lastSavedText
+                            if (previous != value) {
+                                undoStack.add(previous)
+                                if (undoStack.size > 100) undoStack.removeAt(0)
+                            }
+                            val words = WordCount.count(value)
+                            currentWords = words
+                            catalogItems = catalogItems.map { item ->
+                                if (item.chapterId == current.chapterId) {
+                                    item.copy(
+                                        excerpt = value.replace("\n", " ").trim().take(60),
+                                        words = words,
+                                    )
+                                } else {
+                                    item
+                                }
+                            }
+                            withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                        }
+                }
+
+                // 返回前保存未落盘内容。
+                BackHandler {
+                    scope.launch {
+                        if (textState.text.toString() != lastSavedText) {
+                            withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                        }
+                        onBack()
+                    }
+                }
+
+                // 标题防抖保存（停止输入 800ms 后写入 project.json）。
+                LaunchedEffect(chapterTitle) {
+                    if (chapterTitle.isNotBlank() &&
+                        chapterTitle != stripChapterNumber(current.chapterTitle)
+                    ) {
+                        kotlinx.coroutines.delay(800)
+                        scope.launch {
+                            val access = rootRepository.openFileAccess() ?: return@launch
+                            withContext(Dispatchers.IO) {
+                                ChapterManager(access).renameChapter(
+                                    current.folder,
+                                    current.chapterId,
+                                    chapterTitle,
+                                )
+                            }
+                            // 同步目录项标题。
+                            catalogItems = catalogItems.map { item ->
+                                if (item.chapterId == current.chapterId) {
+                                    item.copy(title = chapterTitle)
+                                } else {
+                                    item
+                                }
+                            }
+                        }
+                    }
+                }
+                val scrollState = rememberScrollState()
+                var lastScroll by remember { mutableStateOf(0) }
+                // 内容就绪后定位到顶部（标题可见）。
+                LaunchedEffect(current.text) { scrollState.scrollTo(0) }
+                // 用 snapshotFlow 单协程监听滚动（避免每帧重启协程）。
+                LaunchedEffect(scrollState) {
+                    androidx.compose.runtime.snapshotFlow { scrollState.value }
+                        .collect { now ->
+                            android.util.Log.d("StillpagePerf", "scroll $now")
+                            topBarVisible = when {
+                                now <= (24 * density.density) -> true
+                                now < lastScroll -> true
+                                else -> false
+                            }
+                            lastScroll = now
+                        }
+                }
+
+                // 参考纯纯写作：底部永久预留键盘大小的空白，文字最底行始终在空白上方，
+                // 呼出键盘时不需要再滚动文字。
+                // 底部预留固定高度的空白（与编辑器背景同色），不随键盘变化，避免布局跳动。
+                val keyboardHeightPx = (220 * density.density).toInt()
+                val imeBottomPx = WindowInsets.ime.getBottom(density)
+                val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+                var layoutResult by remember {
+                    mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
+                }
+                val screenHeightPx = context.resources.displayMetrics.heightPixels
+
+                // 记录键盘高度（用于点击时预估，保证滚动与键盘呼出同时进行）。
+                var estimatedKeyboardPx by remember {
+                    mutableStateOf((440 * density.density).toInt())
+                }
+                LaunchedEffect(imeBottomPx) {
+                    if (imeBottomPx > 0) estimatedKeyboardPx = imeBottomPx
+                }
+
+                // 光标键盘避让（简单版）：键盘弹出且布局稳定后，把光标行滚到工具栏上方。
+                LaunchedEffect(imeBottomPx) {
+                    if (imeBottomPx <= 0) return@LaunchedEffect
+                    kotlinx.coroutines.delay(350)
+                    val layout = layoutResult ?: return@LaunchedEffect
+                    val cursor = textState.selection.start.coerceIn(0, textState.text.toString().length)
+                    val cursorRect = layout.getCursorRect(cursor)
+                    val bodyOffset = statusBarTopPx + 140 * density.density
+                    val cursorAbsoluteBottom = bodyOffset + cursorRect.bottom
+                    val toolbarTop = screenHeightPx - imeBottomPx - 40 * density.density
+                    val desiredScroll = (cursorAbsoluteBottom - (toolbarTop - 80)).toInt().coerceAtLeast(0)
+                    if (desiredScroll > scrollState.value) {
+                        scrollState.animateScrollTo(desiredScroll)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(
+                            start = 24.dp,
+                            end = 24.dp,
+                            top = 88.dp,
+                            bottom = 64.dp + with(density) { keyboardHeightPx.toDp() },
+                        ),
+                ) {
+                    val textFieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    // 章节标题：就地编辑，与正文同色；空白时用占位色。
+                    BasicTextField(
+                        value = chapterTitle,
+                        onValueChange = { chapterTitle = it },
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                            fontSize = 28.sp,
+                            lineHeight = 36.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = if (chapterTitle.isBlank()) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(
+                            MaterialTheme.colorScheme.onBackground,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.size(16.dp))
+                    BasicTextField(
+                        state = textState,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontFamily = if (editorPrefs.fontFamily == EditorFontFamily.SERIF) {
+                                com.stillpage.app.presentation.theme.StillpageSerif
+                            } else {
+                                FontFamily.SansSerif
+                            },
+                            fontSize = editorPrefs.fontSizeSp.sp,
+                            lineHeight = (editorPrefs.fontSizeSp * editorPrefs.lineSpacingMultiplier).sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(textFieldFocus),
+                        onTextLayout = { getResult -> layoutResult = getResult() },
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(
+                            MaterialTheme.colorScheme.onBackground,
+                        ),
+                    )
+                    // 底部色块：永久预留的键盘空间，点击可呼出输入法（无按压反馈）。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(with(density) { keyboardHeightPx.toDp() })
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    textState.edit {
+                                        val end = length
+                                        selection = androidx.compose.ui.text.TextRange(end)
+                                    }
+                                    textFieldFocus.requestFocus()
+                                }
+                            },
+                    )
+                }
+
+                // 底部工具栏：全宽、高度减半；仅键盘弹出时显示，随键盘同步出现/消失。
+                AnimatedVisibility(
+                    visible = mode != EditorMode.Fullscreen && imeBottomPx > 0,
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .align(Alignment.BottomCenter)
+                        .offset(y = with(density) { (-imeBottomPx).toDp() }),
+                    enter = fadeIn(tween(120)),
+                    exit = fadeOut(tween(120)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF1A1A1A))
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            "↩" to {
+                                val previous = undoStack.removeLastOrNull()
+                                if (previous != null) {
+                                    textState.edit {
+                                        replace(0, length, previous)
+                                        selection = androidx.compose.ui.text.TextRange(previous.length)
+                                    }
+                                }
+                            },
+                            "“”" to { insertAtSelection("“”") },
+                            "「」" to { insertAtSelection("「」") },
+                            "复制" to { copySelection() },
+                            "粘贴" to { pasteFromClipboard() },
+                        ).forEach { (label, action) ->
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                color = Color(0xFFBBBBBB),
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 1.dp)
+                                    .clickable { action() },
+                            )
+                        }
+                    }
+                }
+
+                // 顶栏：悬浮覆盖，检测到滚动时自动收缩隐藏。
+                AnimatedVisibility(
+                    visible = topBarVisible && mode != EditorMode.Fullscreen,
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .align(Alignment.TopCenter),
+                    enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it },
+                    exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it },
+                ) {
+                    StillpageTopBar(
+                        title = current.projectTitle,
+                        onLeftMenu = { /* 左侧菜单占位 */ },
+                        onChapterMenu = {
+                            showCatalog = true
+                        },
+                    )
+                }
+
+                // 右上角字数（全屏呼出时显示）。
+                // 字数：紧贴字体的半透明小标签，配色与加号按钮一致。
+                Text(
+                    text = "$currentWords/${current.totalWords}",
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .align(Alignment.TopEnd)
+                        .padding(top = 64.dp, end = 24.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                        .padding(horizontal = 2.dp, vertical = 0.dp),
+                    fontSize = 8.sp,
+                    lineHeight = 8.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+
+                // 加号与菜单：全屏呼出时显示。
+                AnimatedVisibility(
+                    visible = mode != EditorMode.Fullscreen && topBarVisible,
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 32.dp, bottom = 36.dp),
+                    enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it },
+                    exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .softShadow(cornerRadius = 8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .clickable { menuExpanded = !menuExpanded },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (menuExpanded) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "关闭",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        } else {
+                            Box(modifier = Modifier.rotate(plusRotation)) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "功能菜单",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (menuExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { menuExpanded = false },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showCatalog,
+                    modifier = Modifier.zIndex(2f),
+                    enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it },
+                    exit = fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it },
+                ) {
+                    CatalogOverlay(
+                        items = catalogItems,
+                        projectTitle = current.projectTitle,
+                        onSelect = { chapterId ->
+                            showCatalog = false
+                            onOpenChapter(chapterId)
+                        },
+                        onClose = { showCatalog = false },
+                    )
+                }
+
+                if (conflictExternal) {
+                    androidx.compose.material3.AlertDialog(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onDismissRequest = { },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    doSave(force = true)
+                                    conflictExternal = false
+                                }
+                            }) { Text("保留我的版本") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val access = rootRepository.openFileAccess()
+                                    val chapterIdValue = runCatching {
+                                        ChapterId.fromPersisted(current.chapterId)
+                                    }.getOrNull()
+                                    if (access != null && chapterIdValue != null) {
+                                        val onDisk = withContext(Dispatchers.IO) {
+                                            ChapterContentRepository(access).read(current.folder, chapterIdValue)
+                                        }
+                                        if (onDisk is ChapterTextResult.Success) {
+                                            textState.edit {
+                                                replace(0, length, onDisk.text)
+                                                selection = androidx.compose.ui.text.TextRange(onDisk.text.length)
+                                            }
+                                            lastSavedText = onDisk.text
+                                        }
+                                    }
+                                    conflictExternal = false
+                                }
+                            }) { Text("重新加载") }
+                        },
+                        title = { Text("检测到外部修改") },
+                        text = { Text("文件在外部被修改。重新加载会丢弃当前编辑内容；保留我的版本会覆盖文件。") },
+                    )
+                }
+
+                if (menuExpanded) {
+                    FunctionMenu(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 32.dp, bottom = 108.dp)
+                            .softShadow(cornerRadius = 10.dp),
+                        onSelect = { label ->
+                            menuExpanded = false
+                            when (label) {
+                                "创建新章" -> scope.launch {
+                                    val access = rootRepository.openFileAccess() ?: return@launch
+                                    val result = withContext(Dispatchers.IO) {
+                                        ChapterManager(access).createChapter(
+                                            current.folder,
+                                            null,
+                                            "新章节",
+                                        )
+                                    }
+                                    if (result.isSuccess) {
+                                        val newId = result.getOrNull()?.id
+                                        // 刷新缓存中的 metadata，避免跳转后缓存过期。
+                                        val refreshed = withContext(Dispatchers.IO) {
+                                            ChapterManager(access).readMetadata(current.folder)
+                                        }
+                                        if (refreshed != null) {
+                                            EditorCache.remember(projectId, current.folder, refreshed)
+                                        }
+                                        if (newId != null) onOpenChapter(newId)
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "创建章节失败",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                                "设置", "书库", "统计", "快照" -> {
+                                    val action = when (label) {
+                                        "设置" -> onOpenSettings
+                                        "书库" -> onOpenLibrary
+                                        "统计" -> onOpenStatistics
+                                        else -> onOpenSnapshots
+                                    }
+                                    if (textState.text.toString() != lastSavedText) {
+                                        scope.launch {
+                                            withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                                            action()
+                                        }
+                                    } else {
+                                        action()
+                                    }
+                                }
+                                "创建新书" -> android.widget.Toast.makeText(
+                                    context, "创建新书功能即将接入", android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                                else -> Unit
+                            }
+                        },
+                    )
+                }
+
+            }
+        }
+    }
+    }
+}
+
+
+/** 去掉标题里的「第 X 章」编号，只显示标题本身。 */
+private fun stripChapterNumber(title: String): String =
+    title.replace(Regex("^第[0-9零一二三四五六七八九十百千]+章\\s*"), "").ifBlank { title }
+
+
+private data class SelectionMenu(
+    val rect: Rect,
+    val onCopy: (() -> Unit)?,
+    val onPaste: (() -> Unit)?,
+    val onCut: (() -> Unit)?,
+    val onSelectAll: (() -> Unit)?,
+)
+
+/** 自定义文本选择工具栏：菜单显示在选中区域/光标下方。 */
+@Composable
+private fun SelectionToolbarHost(content: @Composable () -> Unit) {
+    var menu by remember { mutableStateOf<SelectionMenu?>(null) }
+    val toolbar = remember {
+        object : TextToolbar {
+            override val status: TextToolbarStatus
+                get() = TextToolbarStatus.Shown
+
+            override fun hide() {
+                menu = null
+            }
+
+            override fun showMenu(
+                rect: Rect,
+                onCopyRequested: (() -> Unit)?,
+                onPasteRequested: (() -> Unit)?,
+                onCutRequested: (() -> Unit)?,
+                onSelectAllRequested: (() -> Unit)?,
+            ) {
+                menu = SelectionMenu(rect, onCopyRequested, onPasteRequested, onCutRequested, onSelectAllRequested)
+            }
+        }
+    }
+    CompositionLocalProvider(LocalTextToolbar provides toolbar) {
+        content()
+        menu?.let { state ->
+            Popup(
+                offset = IntOffset(
+                    state.rect.center.x.roundToInt(),
+                    state.rect.bottom.roundToInt() + 12,
+                ),
+                onDismissRequest = { menu = null },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                ) {
+                    state.onCopy?.let {
+                        TextButton(onClick = { it(); menu = null }) { Text("复制", fontSize = 13.sp) }
+                    }
+                    state.onCut?.let {
+                        TextButton(onClick = { it(); menu = null }) { Text("剪切", fontSize = 13.sp) }
+                    }
+                    state.onPaste?.let {
+                        TextButton(onClick = { it(); menu = null }) { Text("粘贴", fontSize = 13.sp) }
+                    }
+                    state.onSelectAll?.let {
+                        TextButton(onClick = { it(); menu = null }) { Text("全选", fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** 目录项。 */
+private data class CatalogItem(
+    val chapterId: String,
+    val title: String,
+    val excerpt: String,
+    val words: Int,
+    val current: Boolean,
+)
+
+/** 章节目录侧边抽屉（样式参考纯纯写作：标题 + 摘要 + 字数，当前章节高亮）。 */
+@Composable
+private fun CatalogOverlay(
+    items: List<CatalogItem>,
+    projectTitle: String,
+    onSelect: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 半透明遮罩，点击关闭
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable(onClick = onClose),
+        )
+        // 右侧抽屉：宽约 82%，左侧圆角
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .fillMaxWidth(0.82f)
+                .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "篇章（${items.size}）",
+                        fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                        fontSize = 22.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = projectTitle,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "关闭目录",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(onClick = onClose),
+                )
+            }
+            androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f)) {
+                items.forEach { item ->
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(item.chapterId) }
+                                .background(
+                                    if (item.current) {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .height(52.dp)
+                                    .background(
+                                        if (item.current) {
+                                            MaterialTheme.colorScheme.onBackground
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    ),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 18.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                if (item.excerpt.isNotBlank()) {
+                                    Text(
+                                        text = item.excerpt,
+                                        fontSize = 13.sp,
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    )
+                                }
+                                Text(
+                                    text = "${item.words} 字",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

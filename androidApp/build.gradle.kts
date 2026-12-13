@@ -48,6 +48,7 @@ dependencies {
     implementation(project(":core:domain"))
 
     implementation(platform(libs.compose.bom))
+    implementation("androidx.compose.material:material-icons-core")
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

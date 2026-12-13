@@ -29,6 +29,7 @@ object AppPreferences {
     private val LIBRARY_ROOT_URI = stringPreferencesKey("library_root_uri")
     private val RECENT_PROJECT_ID = stringPreferencesKey("recent_project_id")
     private val RECENT_OPENED_AT = stringPreferencesKey("recent_opened_at")
+    private val RECENT_PROJECT_FOLDER = stringPreferencesKey("recent_project_folder")
     private val EDITOR_FONT_SIZE = floatPreferencesKey("editor_font_size_sp")
     private val EDITOR_LINE_SPACING = floatPreferencesKey("editor_line_spacing")
     private val EDITOR_PADDING = intPreferencesKey("editor_padding_dp")
@@ -62,12 +63,41 @@ object AppPreferences {
         }
     }
 
-    suspend fun setRecentProject(context: Context, projectId: String, openedAt: String) {
+    suspend fun setRecentProject(
+        context: Context,
+        projectId: String,
+        openedAt: String,
+        folder: String? = null,
+    ) {
         context.stillpagePrefs.edit { preferences ->
             preferences[RECENT_PROJECT_ID] = projectId
             preferences[RECENT_OPENED_AT] = openedAt
+            if (folder != null) preferences[RECENT_PROJECT_FOLDER] = folder
         }
     }
+
+    /** 最近打开项目的目录名（用于免扫描定位）。 */
+    suspend fun getRecentProjectFolder(context: Context): String? =
+        context.stillpagePrefs.data.first()[RECENT_PROJECT_FOLDER]
+
+    /** 记录某个项目的打开时间（用于书库「最近打开」排序）。 */
+    suspend fun setProjectOpened(context: Context, projectId: String, openedAt: String) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[stringPreferencesKey("opened_$projectId")] = openedAt
+        }
+    }
+
+    /** 一次读取全部项目的打开时间（避免逐项目读 DataStore）。 */
+    suspend fun getProjectOpenedMap(context: Context): Map<String, String> =
+        context.stillpagePrefs.data.first().asMap()
+            .mapNotNull { (key, value) ->
+                if (key.name.startsWith("opened_") && value is String) {
+                    key.name.removePrefix("opened_") to value
+                } else {
+                    null
+                }
+            }
+            .toMap()
 
     suspend fun getRecentProjectId(context: Context): String? =
         context.stillpagePrefs.data.first()[RECENT_PROJECT_ID]

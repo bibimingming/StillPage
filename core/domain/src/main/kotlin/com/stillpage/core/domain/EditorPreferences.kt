@@ -15,7 +15,7 @@ data class EditorPreferences(
     val fontSizeSp: Float = DEFAULT_FONT_SIZE_SP,
     val lineSpacingMultiplier: Float = DEFAULT_LINE_SPACING,
     val horizontalPaddingDp: Int = DEFAULT_PADDING_DP,
-    val fontFamily: EditorFontFamily = EditorFontFamily.SANS,
+    val fontFamily: EditorFontFamily = EditorFontFamily.SERIF,
 ) {
     fun withFontSize(sp: Float): EditorPreferences =
         copy(fontSizeSp = sp.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP))

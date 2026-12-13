@@ -12,7 +12,7 @@ class EditorPreferencesTest {
         assertEquals(17f, preferences.fontSizeSp)
         assertEquals(1.6f, preferences.lineSpacingMultiplier)
         assertEquals(16, preferences.horizontalPaddingDp)
-        assertEquals(EditorFontFamily.SANS, preferences.fontFamily)
+        assertEquals(EditorFontFamily.SERIF, preferences.fontFamily)
     }
 
     @Test

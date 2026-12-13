@@ -1,0 +1,590 @@
+package com.stillpage.app.presentation.library
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.stillpage.app.data.library.LibraryRootRepository
+import com.stillpage.app.data.library.LibraryScanner
+import com.stillpage.core.domain.ChapterManager
+import com.stillpage.app.presentation.home.FunctionMenu
+import com.stillpage.app.presentation.home.StillpageTopBar
+import com.stillpage.app.presentation.home.softShadow
+import com.stillpage.core.domain.LibraryProject
+import com.stillpage.core.domain.WordCountRepository
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 书库页卡片数据。 */
+private data class LibraryCard(
+    val project: LibraryProject,
+    val wordCount: Int,
+    val chapterCount: Int,
+    val createdDays: Long,
+)
+
+/** 书库页：概念图中的作品卡片列表（含入场动画）。 */
+@Composable
+fun LibraryScreenV2(
+    onOpenEditor: (String) -> Unit,
+    onOpenHome: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onOpenStatistics: () -> Unit = {},
+    onOpenSnapshots: () -> Unit = {},
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val rootRepository = remember { LibraryRootRepository(context) }
+    val scope = rememberCoroutineScope()
+
+    var cards by remember { mutableStateOf<List<LibraryCard>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var newBookTitle by remember { mutableStateOf("") }
+    var actionCard by remember { mutableStateOf<LibraryCard?>(null) }
+    var renameCard by remember { mutableStateOf<LibraryCard?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var deleteCard by remember { mutableStateOf<LibraryCard?>(null) }
+    var visibleCount by remember { mutableStateOf(0) }
+    var hasRoot by remember { mutableStateOf(true) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                rootRepository.saveRoot(uri)
+                loadCards(context, rootRepository).also {
+                    cards = it
+                    hasRoot = true
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val access = rootRepository.openFileAccess()
+        if (access == null) {
+            hasRoot = false
+            loading = false
+            return@LaunchedEffect
+        }
+        val loaded = loadCards(context, rootRepository)
+        // 按「最近打开」降序；从未打开过的排在后面（按更新时间）。
+        val opened = com.stillpage.app.data.prefs.AppPreferences.getProjectOpenedMap(context)
+        cards = loaded.sortedWith(
+            compareByDescending<LibraryCard> { opened[it.project.projectId.value] ?: "" }
+                .thenByDescending { it.project.updatedAt },
+        )
+        loading = false
+        // 字数后台填充（每次进入书库都会执行，保证同步）。
+        for ((index, card) in cards.withIndex()) {
+            val computed = withContext(Dispatchers.IO) {
+                val metadata = ChapterManager(access).readMetadata(card.project.folder)
+                    ?: return@withContext 0
+                WordCountRepository(access).countProject(card.project.folder, metadata).total
+            }
+            cards = cards.toMutableList().also {
+                it[index] = card.copy(wordCount = computed)
+            }
+        }
+    }
+
+    // 卡片逐个淡入：只在数量变化时执行（字数填充、排序不重复播放）。
+    LaunchedEffect(cards.size) {
+        visibleCount = 0
+        repeat(cards.size) { index ->
+            delay(45)
+            visibleCount = index + 1
+        }
+    }
+
+    val plusRotation by animateFloatAsState(
+        targetValue = if (menuExpanded) 45f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "plusRotation",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            StillpageTopBar(
+                onLeftMenu = { onOpenHome() },
+                onChapterMenu = { /* 章节目录占位 */ },
+            )
+
+            when {
+                loading -> Text(
+                    "正在读取书库…",
+                    modifier = Modifier.padding(24.dp),
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                !hasRoot -> Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            "还没有选择小说库目录",
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            "点击选择目录",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable { picker.launch(null) }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+
+                else -> LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = 8.dp,
+                        bottom = 120.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (cards.isEmpty()) {
+                        item {
+                            Text(
+                                "还没有作品，点击右下角加号创建",
+                                modifier = Modifier.padding(top = 48.dp),
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(cards) { card ->
+                        AnimatedVisibility(
+                            visible = cards.indexOf(card) < visibleCount,
+                            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 6 },
+                        ) {
+                            LibraryCardRow(
+                                card = card,
+                                onClick = {
+                                    val now = java.time.Instant.now().toString()
+                                    scope.launch {
+                                        com.stillpage.app.data.prefs.AppPreferences.setRecentProject(
+                                            context,
+                                            card.project.projectId.value,
+                                            now,
+                                            card.project.folder,
+                                        )
+                                        com.stillpage.app.data.prefs.AppPreferences.setProjectOpened(
+                                            context,
+                                            card.project.projectId.value,
+                                            now,
+                                        )
+                                    }
+                                    onOpenEditor(card.project.projectId.value)
+                                },
+                                onLongClick = { actionCard = card },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (menuExpanded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { menuExpanded = false },
+            )
+        }
+
+        if (menuExpanded) {
+            FunctionMenu(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 32.dp, bottom = 108.dp)
+                    .softShadow(cornerRadius = 10.dp),
+                onSelect = { label ->
+                    menuExpanded = false
+                    when (label) {
+                        "设置" -> onOpenSettings()
+                        "统计" -> onOpenStatistics()
+                        "快照" -> onOpenSnapshots()
+                        "创建新章" -> android.widget.Toast.makeText(
+                            context, "请先打开作品再创建章节", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        "创建新书" -> showCreateDialog = true
+                        else -> Unit
+                    }
+                },
+            )
+        }
+
+        // 卡片操作菜单
+        actionCard?.let { card ->
+            androidx.compose.material3.AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onDismissRequest = { actionCard = null },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        renameCard = card
+                        renameDraft = card.project.title
+                        actionCard = null
+                    }) { Text("重命名") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        deleteCard = card
+                        actionCard = null
+                    }) { Text("删除") }
+                },
+                title = { Text(card.project.title) },
+                text = { Text("选择要执行的操作") },
+            )
+        }
+
+        // 重命名对话框
+        renameCard?.let { card ->
+            androidx.compose.material3.AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onDismissRequest = { renameCard = null },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        val newTitle = renameDraft.trim()
+                        if (newTitle.isEmpty()) return@TextButton
+                        scope.launch {
+                            val access = rootRepository.openFileAccess() ?: return@launch
+                            val result = withContext(Dispatchers.IO) {
+                                com.stillpage.app.data.library.ProjectRenamer(access)
+                                    .rename(card.project.folder, newTitle)
+                            }
+                            if (result.isSuccess) {
+                                renameCard = null
+                                cards = loadCards(context, rootRepository)
+                                android.widget.Toast.makeText(
+                                    context, "已重命名为「$newTitle」", android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                android.util.Log.w("Stillpage", "重命名失败", result.exceptionOrNull())
+                                android.widget.Toast.makeText(
+                                    context,
+                                    result.exceptionOrNull()?.message ?: "重命名失败",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }) { Text("保存") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { renameCard = null }) {
+                        Text("取消")
+                    }
+                },
+                title = { Text("重命名作品") },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = renameDraft,
+                        onValueChange = { renameDraft = it },
+                        singleLine = true,
+                    )
+                },
+            )
+        }
+
+        // 删除确认对话框
+        deleteCard?.let { card ->
+            androidx.compose.material3.AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onDismissRequest = { deleteCard = null },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        scope.launch {
+                            val access = rootRepository.openFileAccess() ?: return@launch
+                            val result = withContext(Dispatchers.IO) {
+                                com.stillpage.app.data.library.ProjectDeleter(access)
+                                    .delete(card.project.folder)
+                            }
+                            if (result.isSuccess) {
+                                deleteCard = null
+                                cards = loadCards(context, rootRepository)
+                                android.widget.Toast.makeText(
+                                    context, "已删除", android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                android.util.Log.w("Stillpage", "删除失败", result.exceptionOrNull())
+                                android.widget.Toast.makeText(
+                                    context,
+                                    result.exceptionOrNull()?.message ?: "删除失败",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }) { Text("删除") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { deleteCard = null }) {
+                        Text("取消")
+                    }
+                },
+                title = { Text("删除作品") },
+                text = { Text("「${card.project.title}」将被永久删除，无法恢复。确定吗？") },
+            )
+        }
+
+        if (showCreateDialog) {
+            androidx.compose.material3.AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onDismissRequest = { showCreateDialog = false },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val title = newBookTitle.trim()
+                            if (title.isEmpty()) return@TextButton
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                val result = withContext(Dispatchers.IO) {
+                                    com.stillpage.app.data.library.ProjectCreator(access).create(title)
+                                }
+                                if (result.isSuccess) {
+                                    showCreateDialog = false
+                                    newBookTitle = ""
+                                    cards = loadCards(context, rootRepository)
+                                    android.widget.Toast.makeText(
+                                        context, "已创建作品「$title」", android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    android.util.Log.w(
+                                        "Stillpage",
+                                        "创建作品失败",
+                                        result.exceptionOrNull(),
+                                    )
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        result.exceptionOrNull()?.message ?: "创建失败",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        },
+                    ) { Text("创建") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showCreateDialog = false }) {
+                        Text("取消")
+                    }
+                },
+                title = { Text("创建新书") },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = newBookTitle,
+                        onValueChange = { newBookTitle = it },
+                        singleLine = true,
+                        label = { Text("书名") },
+                    )
+                },
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 32.dp, bottom = 36.dp)
+                .size(64.dp)
+                .softShadow(cornerRadius = 8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable { menuExpanded = !menuExpanded },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (menuExpanded) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "关闭",
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
+            } else {
+                Box(modifier = Modifier.rotate(plusRotation)) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "功能菜单",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun LibraryCardRow(
+    card: LibraryCard,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = card.project.title.take(1),
+                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                fontSize = 34.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        // 文字块与封面方块同高（72dp），四行紧凑均分、行间不留空隙。
+        Column(
+            modifier = Modifier
+                .padding(start = 16.dp)
+                .height(72.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = card.project.title,
+                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                fontSize = 18.sp,
+                lineHeight = 20.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "${formatWords(card.wordCount)}字",
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "共${card.chapterCount}章",
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "已创建${card.createdDays}天",
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun formatWords(count: Int): String =
+    if (count >= 10000) {
+        val wan = count / 10000
+        val rest = (count % 10000) / 1000
+        if (rest > 0) "${wan}万${rest}千" else "${wan}万"
+    } else {
+        count.toString()
+    }
+
+private suspend fun loadCards(
+    context: android.content.Context,
+    rootRepository: LibraryRootRepository,
+): List<LibraryCard> {
+    val access = rootRepository.openFileAccess() ?: return emptyList()
+    return withContext(Dispatchers.IO) {
+        val scan = LibraryScanner(access).scan()
+        val now = Instant.now()
+        // 快速路径：只读 metadata（章节数、创建时间），字数先置 0，由界面后台填充。
+        val deferred = scan.projects.map { project ->
+            async {
+                val metadata = ChapterManager(access).readMetadata(project.folder)
+                val createdDays = metadata?.createdAt
+                    ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                    ?.let { Duration.between(it, now).toDays() }
+                    ?: 0L
+                LibraryCard(
+                    project = project,
+                    wordCount = 0,
+                    chapterCount = metadata?.chapters?.size ?: 0,
+                    createdDays = createdDays,
+                )
+            }
+        }
+        deferred.awaitAll()
+    }
+}

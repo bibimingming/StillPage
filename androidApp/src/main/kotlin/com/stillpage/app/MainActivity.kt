@@ -3,6 +3,7 @@ package com.stillpage.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import com.stillpage.app.presentation.navigation.StillpageNavHost
 import com.stillpage.app.presentation.theme.StillpageTheme
 
@@ -16,6 +17,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             StillpageTheme {
                 StillpageNavHost()
