@@ -118,6 +118,16 @@ object AppPreferences {
             }
             .toMap()
 
+    /** 目录缓存（JSON，按项目；冷启动直接读取，避免逐章读正文）。 */
+    suspend fun setCatalogCache(context: Context, projectId: String, json: String) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[stringPreferencesKey("catalog_cache_$projectId")] = json
+        }
+    }
+
+    suspend fun getCatalogCache(context: Context, projectId: String): String? =
+        context.stillpagePrefs.data.first()[stringPreferencesKey("catalog_cache_$projectId")]
+
     /** 项目统计缓存（字数/章节数/今日写作秒数，逗号分隔）。 */
     suspend fun setProjectStatsCache(
         context: Context,

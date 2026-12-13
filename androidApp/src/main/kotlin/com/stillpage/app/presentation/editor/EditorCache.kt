@@ -39,6 +39,7 @@ object EditorCache {
 }
 
 /** 目录缓存项（与界面 CatalogItem 对应）。 */
+@kotlinx.serialization.Serializable
 data class CatalogCacheItem(
     val chapterId: String,
     val title: String,

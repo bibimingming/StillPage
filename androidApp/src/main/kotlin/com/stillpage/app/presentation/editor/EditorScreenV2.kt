@@ -354,6 +354,33 @@ fun EditorScreenV2(
                 }
                 return@withContext items to ready.totalWords
             }
+            // 冷启动：磁盘目录缓存优先（免逐章读正文，体感即时）。
+            val diskJson = runCatching {
+                AppPreferences.getCatalogCache(context, projectId)
+            }.getOrNull()
+            if (diskJson != null) {
+                val diskItems = runCatching {
+                    kotlinx.serialization.json.Json.decodeFromString<List<CatalogCacheItem>>(
+                        diskJson,
+                    )
+                }.getOrNull()
+                if (diskItems != null && diskItems.isNotEmpty()) {
+                    val items = diskItems.map { c ->
+                        CatalogItem(
+                            chapterId = c.chapterId,
+                            title = c.title,
+                            excerpt = c.excerpt,
+                            words = c.words,
+                            current = c.chapterId == ready.chapterId,
+                            volumeId = c.volumeId,
+                            numberLabel = c.numberLabel,
+                            editedAtMillis = c.editedAtMillis,
+                        )
+                    }
+                    EditorCache.rememberCatalog(projectId, diskItems)
+                    return@withContext items to ready.totalWords
+                }
+            }
             val numberingMode = AppPreferences.getNumberingMode(context)
             val numbering = ChapterNumbering.numbers(
                 metadata,
@@ -382,20 +409,21 @@ fun EditorScreenV2(
                     editedAtMillis = editedMap[ref.id] ?: 0L,
                 )
             }
-            // 写入目录缓存。
+            // 写入目录缓存（内存 + 磁盘）。
+            val cacheItems = items.map { i ->
+                CatalogCacheItem(
+                    chapterId = i.chapterId,
+                    title = i.title,
+                    excerpt = i.excerpt,
+                    words = i.words,
+                    volumeId = i.volumeId,
+                    numberLabel = i.numberLabel,
+                    editedAtMillis = i.editedAtMillis,
+                )
+            }
             EditorCache.rememberCatalog(
                 projectId,
-                items.map { i ->
-                    CatalogCacheItem(
-                        chapterId = i.chapterId,
-                        title = i.title,
-                        excerpt = i.excerpt,
-                        words = i.words,
-                        volumeId = i.volumeId,
-                        numberLabel = i.numberLabel,
-                        editedAtMillis = i.editedAtMillis,
-                    )
-                },
+                cacheItems,
             )
             items to items.sumOf { it.words }
         }
