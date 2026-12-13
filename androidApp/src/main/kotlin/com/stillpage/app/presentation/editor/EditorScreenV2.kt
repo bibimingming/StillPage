@@ -1228,6 +1228,10 @@ fun EditorScreenV2(
                             }
                         },
                         onDragChapter = { chapterId, steps ->
+                            android.util.Log.d(
+                                "StillpagePerf",
+                                "onDragChapter chapter=${chapterId.take(8)} steps=$steps",
+                            )
                             // 1) 立即本地重排（视觉即时落位，不等 IO）。
                             val moved = catalogItems.firstOrNull { it.chapterId == chapterId }
                             if (moved != null) {
@@ -1249,6 +1253,27 @@ fun EditorScreenV2(
                                             reordered[cursor++]
                                         } else {
                                             item
+                                        }
+                                    }
+                                    // 立即重算章节编号（按当前模式，协程内读取设置）。
+                                    scope.launch {
+                                        val meta = EditorCache.metadata
+                                        if (meta != null) {
+                                            val numbering = ChapterNumbering.numbers(
+                                                meta,
+                                                ChapterNumberingPolicy(
+                                                    mode = AppPreferences.getNumberingMode(
+                                                        context,
+                                                    ),
+                                                ),
+                                            )
+                                            catalogItems = catalogItems.map { item ->
+                                                item.copy(
+                                                    numberLabel = numbering[item.chapterId]
+                                                        ?.let { ChapterNumbering.label(it) }
+                                                        ?: item.numberLabel,
+                                                )
+                                            }
                                         }
                                     }
                                 }
