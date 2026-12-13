@@ -356,6 +356,16 @@ fun EditorScreenV2(
                         editedAtMillis = c.editedAtMillis,
                     )
                 }
+                // 内存缓存命中：同时把磁盘缓存补齐（冷启动可用）。
+                runCatching {
+                    AppPreferences.setCatalogCache(
+                        context,
+                        projectId,
+                        kotlinx.serialization.json.Json.encodeToString(
+                            cachedCatalog,
+                        ),
+                    )
+                }
                 return@withContext items to ready.totalWords
             }
             // 冷启动：磁盘目录缓存优先（免逐章读正文，体感即时）。
