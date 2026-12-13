@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1565,6 +1566,13 @@ private fun CatalogOverlay(
     var renameDraft by remember { mutableStateOf("") }
     var volumeDragOffset by remember { mutableStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
+    // 拖动排序状态（同卷内）：拖拽章节、起始索引、当前偏移。
+    var dragChapterId by remember { mutableStateOf<String?>(null) }
+    var dragStartIndex by remember { mutableStateOf(-1) }
+    var dragOffsetPx by remember { mutableStateOf(0f) }
+    val dragRowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        96.dp.toPx()
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -1684,14 +1692,53 @@ private fun CatalogOverlay(
                         }
                     }
                     if (!isCollapsed) {
-                        items(volumeChapters) { chapter ->
+                        itemsIndexed(volumeChapters) { index, chapter ->
+                            val isDragItem = dragChapterId == chapter.chapterId
+                            val targetIndex = if (isDragItem) {
+                                (dragStartIndex + kotlin.math.round(
+                                    dragOffsetPx / dragRowHeightPx,
+                                ).toInt()).coerceIn(0, volumeChapters.size - 1)
+                            } else {
+                                null
+                            }
+                            // 拖动项跟随手指；其余项实时让位。
+                            val shift = when {
+                                isDragItem -> dragOffsetPx
+                                targetIndex != null && dragStartIndex >= 0 &&
+                                    index > dragStartIndex && index <= targetIndex ->
+                                    -dragRowHeightPx
+                                targetIndex != null && dragStartIndex >= 0 &&
+                                    index < dragStartIndex && index >= targetIndex ->
+                                    dragRowHeightPx
+                                else -> 0f
+                            }
                             CatalogRow(
                                 item = chapter,
                                 indent = true,
                                 showMeta = showMeta,
                                 onSelect = onSelect,
-                                onDrag = { id, steps -> onDragChapter(id, steps) },
-                                onDraggingChanged = { isDragging = it },
+                                modifier = Modifier.graphicsLayer { translationY = shift },
+                                onDragStart = {
+                                    dragChapterId = chapter.chapterId
+                                    dragStartIndex = index
+                                    dragOffsetPx = 0f
+                                    isDragging = true
+                                },
+                                onDragMove = { delta ->
+                                    dragOffsetPx += delta
+                                },
+                                onDragEnd = {
+                                    val target = (dragStartIndex + kotlin.math.round(
+                                        dragOffsetPx / dragRowHeightPx,
+                                    ).toInt()).coerceIn(0, volumeChapters.size - 1)
+                                    if (target != dragStartIndex) {
+                                        onDragChapter(chapter.chapterId, target - dragStartIndex)
+                                    }
+                                    dragChapterId = null
+                                    dragStartIndex = -1
+                                    dragOffsetPx = 0f
+                                    isDragging = false
+                                },
                             )
                         }
                     }
@@ -1733,14 +1780,52 @@ private fun CatalogOverlay(
                         }
                     }
                     if (collapsed["__loose__"] != true) {
-                        items(looseChapters) { chapter ->
+                        itemsIndexed(looseChapters) { index, chapter ->
+                            val isDragItem = dragChapterId == chapter.chapterId
+                            val targetIndex = if (isDragItem) {
+                                (dragStartIndex + kotlin.math.round(
+                                    dragOffsetPx / dragRowHeightPx,
+                                ).toInt()).coerceIn(0, looseChapters.size - 1)
+                            } else {
+                                null
+                            }
+                            val shift = when {
+                                isDragItem -> dragOffsetPx
+                                targetIndex != null && dragStartIndex >= 0 &&
+                                    index > dragStartIndex && index <= targetIndex ->
+                                    -dragRowHeightPx
+                                targetIndex != null && dragStartIndex >= 0 &&
+                                    index < dragStartIndex && index >= targetIndex ->
+                                    dragRowHeightPx
+                                else -> 0f
+                            }
                             CatalogRow(
                                 item = chapter,
                                 indent = false,
                                 showMeta = showMeta,
                                 onSelect = onSelect,
-                                onDrag = { id, steps -> onDragChapter(id, steps) },
-                                onDraggingChanged = { isDragging = it },
+                                modifier = Modifier.graphicsLayer { translationY = shift },
+                                onDragStart = {
+                                    dragChapterId = chapter.chapterId
+                                    dragStartIndex = index
+                                    dragOffsetPx = 0f
+                                    isDragging = true
+                                },
+                                onDragMove = { delta ->
+                                    dragOffsetPx += delta
+                                },
+                                onDragEnd = {
+                                    val target = (dragStartIndex + kotlin.math.round(
+                                        dragOffsetPx / dragRowHeightPx,
+                                    ).toInt()).coerceIn(0, looseChapters.size - 1)
+                                    if (target != dragStartIndex) {
+                                        onDragChapter(chapter.chapterId, target - dragStartIndex)
+                                    }
+                                    dragChapterId = null
+                                    dragStartIndex = -1
+                                    dragOffsetPx = 0f
+                                    isDragging = false
+                                },
                             )
                         }
                     }
@@ -1839,54 +1924,21 @@ private fun CatalogOverlay(
     }
 }
 
-/** 章节行：宽度统一；编号/编辑时间可开关；长按拖动排序。 */
+/** 章节行：宽度统一；编号/编辑时间可开关；右侧把手拖动排序（外部控制让位）。 */
 @Composable
 private fun CatalogRow(
     item: CatalogItem,
     indent: Boolean,
     showMeta: Boolean,
     onSelect: (String) -> Unit,
-    onDrag: (String, Int) -> Unit = { _, _ -> },
-    onDraggingChanged: (Boolean) -> Unit = {},
+    modifier: Modifier = Modifier,
+    onDragStart: () -> Unit = {},
+    onDragMove: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
 ) {
-    var dragOffset by remember { mutableStateOf(0f) }
-    val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { translationY = dragOffset }
-            .pointerInput(item.chapterId) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = {
-                        dragOffset = 0f
-                        onDraggingChanged(true)
-                    },
-                    onDrag = { change, amount ->
-                        dragOffset += amount.y
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        val halfRow = rowHeightPx * 0.5f
-                        val steps = if (kotlin.math.abs(dragOffset) >= halfRow) {
-                            (dragOffset / (rowHeightPx * 0.6f)).toInt()
-                                .let { if (it == 0) (if (dragOffset > 0) 1 else -1) else it }
-                        } else {
-                            0
-                        }
-                        android.util.Log.d(
-                            "StillpagePerf",
-                            "dragEnd chapter=${item.chapterId.take(8)} offset=$dragOffset steps=$steps",
-                        )
-                        if (steps != 0) onDrag(item.chapterId, steps)
-                        dragOffset = 0f
-                        onDraggingChanged(false)
-                    },
-                    onDragCancel = {
-                        dragOffset = 0f
-                        onDraggingChanged(false)
-                    },
-                )
-            }
             .clickable { onSelect(item.chapterId) }
             .background(
                 if (item.current) {
@@ -1954,42 +2006,20 @@ private fun CatalogRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             )
         }
-        // 拖动把手：按住把手上下拖动调整顺序。
+        // 拖动把手：按住把手拖动，其他章节实时让位。
         Box(
             modifier = Modifier
                 .padding(start = 8.dp)
                 .size(32.dp)
                 .pointerInput(item.chapterId) {
                     detectDragGestures(
-                        onDragStart = {
-                            dragOffset = 0f
-                            onDraggingChanged(true)
-                        },
+                        onDragStart = { onDragStart() },
                         onDrag = { change, amount ->
-                            dragOffset += amount.y
+                            onDragMove(amount.y)
                             change.consume()
                         },
-                        onDragEnd = {
-                            val halfRow = rowHeightPx * 0.5f
-                            val steps = if (kotlin.math.abs(dragOffset) >= halfRow) {
-                                kotlin.math.round(dragOffset / rowHeightPx).toInt()
-                                    .let { if (it == 0) (if (dragOffset > 0) 1 else -1) else it }
-                            } else {
-                                0
-                            }
-                            android.util.Log.d(
-                                "StillpagePerf",
-                                "handleDragEnd chapter=${item.chapterId.take(8)} " +
-                                    "offset=$dragOffset steps=$steps",
-                            )
-                            if (steps != 0) onDrag(item.chapterId, steps)
-                            dragOffset = 0f
-                            onDraggingChanged(false)
-                        },
-                        onDragCancel = {
-                            dragOffset = 0f
-                            onDraggingChanged(false)
-                        },
+                        onDragEnd = { onDragEnd() },
+                        onDragCancel = { onDragEnd() },
                     )
                 },
             contentAlignment = Alignment.Center,
