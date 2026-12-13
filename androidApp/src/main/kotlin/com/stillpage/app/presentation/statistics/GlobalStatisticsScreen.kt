@@ -92,30 +92,16 @@ fun GlobalStatisticsScreen(onBack: () -> Unit) {
                         ),
                     )
                 } else {
-                    val metadata = ChapterManager(access).readMetadata(project.folder)
-                    val wordCount = if (metadata != null) {
-                        WordCountRepository(access).countProject(project.folder, metadata).total
-                    } else {
-                        0
-                    }
-                    val todaySeconds = AppPreferences.getWritingSeconds(
-                        context,
-                        project.projectId.value,
-                        today,
-                    )
-                    // 回填缓存，下次秒开。
-                    AppPreferences.setProjectStatsCache(
-                        context,
-                        project.projectId.value,
-                        wordCount,
-                        metadata?.chapters?.size ?: 0,
-                        todaySeconds,
-                    )
+                    // 缓存缺失：先显示 0（保证秒开），后台回填。
                     ProjectStat(
                         project = project,
-                        wordCount = wordCount,
-                        todaySeconds = todaySeconds,
-                        chapterCount = metadata?.chapters?.size ?: 0,
+                        wordCount = 0,
+                        todaySeconds = AppPreferences.getWritingSeconds(
+                            context,
+                            project.projectId.value,
+                            today,
+                        ),
+                        chapterCount = 0,
                         todayWords = AppPreferences.getTodayWords(
                             context,
                             project.projectId.value,
@@ -124,6 +110,41 @@ fun GlobalStatisticsScreen(onBack: () -> Unit) {
                 }
             }
             GlobalState.Loaded(items)
+        }
+        // 后台回填缺失缓存，回填后刷新界面。
+        val current = state as? GlobalState.Loaded ?: return@LaunchedEffect
+        val missing = current.items.filter { it.wordCount == 0 && it.chapterCount == 0 }
+        if (missing.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                missing.forEach { stat ->
+                    val metadata = runCatching {
+                        ChapterManager(access).readMetadata(stat.project.folder)
+                    }.getOrNull() ?: return@forEach
+                    val wordCount = runCatching {
+                        WordCountRepository(access)
+                            .countProject(stat.project.folder, metadata).total
+                    }.getOrDefault(0)
+                    AppPreferences.setProjectStatsCache(
+                        context,
+                        stat.project.projectId.value,
+                        wordCount,
+                        metadata.chapters.size,
+                        stat.todaySeconds,
+                    )
+                }
+            }
+            // 重新读取缓存刷新。
+            val refreshed = AppPreferences.getProjectStatsCacheMap(context)
+            state = GlobalState.Loaded(
+                current.items.map { stat ->
+                    val value = refreshed[stat.project.projectId.value] ?: return@map stat
+                    val parts = value.split(",")
+                    stat.copy(
+                        wordCount = parts.getOrNull(0)?.toIntOrNull() ?: stat.wordCount,
+                        chapterCount = parts.getOrNull(1)?.toIntOrNull() ?: stat.chapterCount,
+                    )
+                },
+            )
         }
     }
 
