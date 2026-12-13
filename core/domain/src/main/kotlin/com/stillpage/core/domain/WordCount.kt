@@ -57,7 +57,12 @@ object WordCount {
 
                 Character.isLetter(codePoint) -> {
                     if (policy.englishByWord) {
-                        while (index < length && Character.isLetter(text.codePointAt(index))) {
+                        // 只吞非 CJK 字母：英文单词遇到中文立即结束，中文单独计字。
+                        while (
+                            index < length &&
+                            Character.isLetter(text.codePointAt(index)) &&
+                            !isCjk(text.codePointAt(index))
+                        ) {
                             index += Character.charCount(text.codePointAt(index))
                         }
                         total += 1
