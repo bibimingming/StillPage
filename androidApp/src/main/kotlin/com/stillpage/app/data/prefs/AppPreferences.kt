@@ -88,6 +88,25 @@ object AppPreferences {
     }
 
     /** 一次读取全部项目的打开时间（避免逐项目读 DataStore）。 */
+    /** 章节字数缓存（保存时更新，统计页免读正文）。 */
+    suspend fun setChapterWords(context: Context, chapterId: String, words: Int) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[intPreferencesKey("chapter_words_$chapterId")] = words
+        }
+    }
+
+    /** 一次读取所有章节字数缓存。 */
+    suspend fun getChapterWordsMap(context: Context): Map<String, Int> =
+        context.stillpagePrefs.data.first().asMap()
+            .mapNotNull { (key, value) ->
+                if (key.name.startsWith("chapter_words_") && value is Int) {
+                    key.name.removePrefix("chapter_words_") to value
+                } else {
+                    null
+                }
+            }
+            .toMap()
+
     suspend fun getProjectOpenedMap(context: Context): Map<String, String> =
         context.stillpagePrefs.data.first().asMap()
             .mapNotNull { (key, value) ->

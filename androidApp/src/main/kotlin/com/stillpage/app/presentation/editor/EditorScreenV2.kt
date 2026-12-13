@@ -508,6 +508,14 @@ fun EditorScreenV2(
                         android.util.Log.d("StillpagePerf", "save done in ${System.currentTimeMillis() - t0}ms")
                         if (result is ChapterTextResult.Success) {
                             lastSavedText = snapshot
+                            // 更新章节字数缓存（统计页免读正文）。
+                            runCatching {
+                                AppPreferences.setChapterWords(
+                                    context,
+                                    current.chapterId,
+                                    WordCount.count(snapshot),
+                                )
+                            }
                             // 同步目录项：正文变化后更新摘要与字数。
                             catalogItems = catalogItems.map { item ->
                                 if (item.chapterId == current.chapterId) {

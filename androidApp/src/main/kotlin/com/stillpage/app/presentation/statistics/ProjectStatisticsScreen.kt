@@ -107,8 +107,29 @@ fun ProjectStatisticsScreen(
                 ?: return@withContext StatisticsState.Failed("未找到该作品")
             val metadata = ChapterManager(access).readMetadata(project.folder)
                 ?: return@withContext StatisticsState.Failed("无法读取 project.json")
-            val counts = WordCountRepository(access).also { it.invalidate() }
-                .countProject(project.folder, metadata)
+            // 秒开路径：优先用章节字数缓存求和，避免读全部正文。
+            val cachedWords = AppPreferences.getChapterWordsMap(context)
+            val cachedTotal = metadata.chapters.sumOf { cachedWords[it.id] ?: -1 }
+            val counts = if (metadata.chapters.isNotEmpty() &&
+                metadata.chapters.all { cachedWords.containsKey(it.id) }
+            ) {
+                ProjectWordCount(
+                    total = cachedTotal,
+                    byChapter = metadata.chapters.associate { it.id to (cachedWords[it.id] ?: 0) },
+                    byVolume = emptyMap(),
+                )
+            } else {
+                WordCountRepository(access).also { it.invalidate() }
+                    .countProject(project.folder, metadata)
+                    .also { computed ->
+                        // 回填缓存，下一次秒开。
+                        runCatching {
+                            computed.byChapter.forEach { (chapterKey, words) ->
+                                AppPreferences.setChapterWords(context, chapterKey, words)
+                            }
+                        }
+                    }
+            }
             val todaySeconds = AppPreferences.getWritingSeconds(
                 context,
                 projectId,
