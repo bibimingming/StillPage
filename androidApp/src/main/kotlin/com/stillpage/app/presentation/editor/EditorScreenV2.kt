@@ -1924,6 +1924,7 @@ private fun CatalogOverlay(
                                     dragOffsetPx = 0f
                                     isDragging = false
                                 },
+                                onLongPress = { deleteChapterTarget = chapter },
                             )
                         }
                     }
