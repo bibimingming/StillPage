@@ -116,6 +116,8 @@ private sealed interface EditorV2State {
         val folder: String,
         val text: String,
         val totalWords: Int,
+        val initialScrollY: Int = 0,
+        val initialCursor: Int = 0,
     ) : EditorV2State
 
     data class Failed(val message: String, val folder: String? = null) : EditorV2State
@@ -237,6 +239,9 @@ fun EditorScreenV2(
             }
             // 全书字数不在这里计算（避免打开时遍历所有章节正文），后台异步补齐。
             val totalWords = 0
+            val savedPosition = runCatching {
+                AppPreferences.getEditorPosition(context, chapter.id)
+            }.getOrNull()
             EditorV2State.Ready(
                 projectTitle = projectTitle ?: resolvedMetadata.title,
                 chapterTitle = chapter.title,
@@ -244,6 +249,8 @@ fun EditorScreenV2(
                 folder = resolvedFolder,
                 text = text,
                 totalWords = totalWords,
+                initialScrollY = savedPosition?.scrollY ?: 0,
+                initialCursor = savedPosition?.cursor ?: 0,
             )
         }
         currentWords = (state as? EditorV2State.Ready)?.let { WordCount.count(it.text) } ?: 0
@@ -421,7 +428,12 @@ fun EditorScreenV2(
             is EditorV2State.Ready -> {
                 // state-based 文本输入：光标由 TextFieldState 内部管理，点击位置定位准确。
                 val textState = remember(current.chapterId) {
-                    androidx.compose.foundation.text.input.TextFieldState(current.text)
+                    androidx.compose.foundation.text.input.TextFieldState(
+                        initialText = current.text,
+                        initialSelection = androidx.compose.ui.text.TextRange(
+                            current.initialCursor.coerceIn(0, current.text.length),
+                        ),
+                    )
                 }
                 val undoStack = remember { mutableStateListOf<String>() }
                 var saveCount by remember { mutableStateOf(0) }
@@ -545,7 +557,7 @@ fun EditorScreenV2(
                         }
                 }
 
-                val scrollState = rememberScrollState()
+                val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
                 var lastScroll by remember { mutableStateOf(0) }
                 var restoringPosition by remember { mutableStateOf(false) }
 
@@ -657,7 +669,6 @@ fun EditorScreenV2(
                 LaunchedEffect(scrollState) {
                     androidx.compose.runtime.snapshotFlow { scrollState.value }
                         .collect { now ->
-                            if (restoringPosition) return@collect
                             topBarVisible = when {
                                 now <= (24 * density.density) -> true
                                 now < lastScroll -> true
