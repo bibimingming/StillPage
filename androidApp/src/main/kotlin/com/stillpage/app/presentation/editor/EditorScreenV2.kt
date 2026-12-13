@@ -28,6 +28,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
@@ -1948,6 +1950,53 @@ private fun CatalogRow(
                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+        }
+        // 拖动把手：按住把手上下拖动调整顺序。
+        Box(
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .size(32.dp)
+                .pointerInput(item.chapterId) {
+                    detectDragGestures(
+                        onDragStart = {
+                            dragOffset = 0f
+                            onDraggingChanged(true)
+                        },
+                        onDrag = { change, amount ->
+                            dragOffset += amount.y
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            val halfRow = rowHeightPx * 0.5f
+                            val steps = if (kotlin.math.abs(dragOffset) >= halfRow) {
+                                kotlin.math.round(dragOffset / rowHeightPx).toInt()
+                                    .let { if (it == 0) (if (dragOffset > 0) 1 else -1) else it }
+                            } else {
+                                0
+                            }
+                            android.util.Log.d(
+                                "StillpagePerf",
+                                "handleDragEnd chapter=${item.chapterId.take(8)} " +
+                                    "offset=$dragOffset steps=$steps",
+                            )
+                            if (steps != 0) onDrag(item.chapterId, steps)
+                            dragOffset = 0f
+                            onDraggingChanged(false)
+                        },
+                        onDragCancel = {
+                            dragOffset = 0f
+                            onDraggingChanged(false)
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Menu,
+                contentDescription = "拖动排序",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(18.dp),
             )
         }
     }
