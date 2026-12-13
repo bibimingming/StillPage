@@ -966,6 +966,83 @@ fun EditorScreenV2(
                     )
                 }
 
+                // 长按「创建新章」：选择卷后再创建。
+                if (showCreateChapterDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onDismissRequest = { showCreateChapterDialog = false },
+                        confirmButton = {},
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { showCreateChapterDialog = false },
+                            ) { Text("取消") }
+                        },
+                        title = { Text("选择要创建章节的卷") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val volumeOptions = listOf<Pair<String?, String>>(
+                                    null to "未分卷",
+                                ) + catalogVolumes.sortedBy { it.order }
+                                    .map { it.id to it.title }
+                                volumeOptions.forEach { (volumeId, label) ->
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                MaterialTheme.colorScheme.surface
+                                                    .copy(alpha = 0.6f),
+                                            )
+                                            .clickable {
+                                                showCreateChapterDialog = false
+                                                scope.launch {
+                                                    val access = rootRepository
+                                                        .openFileAccess() ?: return@launch
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        ChapterManager(access).createChapter(
+                                                            current.folder,
+                                                            volumeId,
+                                                            "新章节",
+                                                        )
+                                                    }
+                                                    if (result.isSuccess) {
+                                                        AppPreferences.setLastCreatedVolume(
+                                                            context,
+                                                            projectId,
+                                                            volumeId,
+                                                        )
+                                                        val newId = result.getOrNull()?.id
+                                                        val refreshed = withContext(Dispatchers.IO) {
+                                                            ChapterManager(access)
+                                                                .readMetadata(current.folder)
+                                                        }
+                                                        if (refreshed != null) {
+                                                            EditorCache.remember(
+                                                                projectId,
+                                                                current.folder,
+                                                                refreshed,
+                                                            )
+                                                            catalogVolumes = refreshed.volumes
+                                                        }
+                                                        if (newId != null) onOpenChapter(newId)
+                                                    }
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                        fontFamily = FontFamily.Serif,
+                                        fontSize = 16.sp,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+
                 AnimatedVisibility(
                     visible = showCatalog,
                     modifier = Modifier.zIndex(2f),
