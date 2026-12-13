@@ -196,6 +196,7 @@ fun EditorScreenV2(
     var exportKeepNumber by remember { mutableStateOf(true) }
     var exportByVolumeOrder by remember { mutableStateOf(true) }
     var currentWords by remember { mutableStateOf(0) }
+    var skipAvoidScroll by remember { mutableStateOf(false) }
     var cursorWords by remember { mutableStateOf(0) }
     var scrollPx by remember { mutableStateOf(0f) }
     var topBarVisible by remember { mutableStateOf(true) }
@@ -1050,7 +1051,9 @@ fun EditorScreenV2(
                             start = 24.dp,
                             end = 24.dp,
                             top = 88.dp,
-                            bottom = 64.dp + with(density) { keyboardHeightPx.toDp() },
+                            // 底部留白：工具栏高度 + 余量（色块本身提供滚动空间，
+                            // 内容不再延伸到键盘下方，避免选择柄透过键盘显示）。
+                            bottom = 56.dp,
                         ),
                 ) {
                     val textFieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -1156,7 +1159,7 @@ fun EditorScreenV2(
                                 if (previous != null) {
                                     textState.edit {
                                         replace(0, length, previous)
-                                        // 光标移到撤销后文本末尾（视觉反馈）。
+                                        // 光标移到撤销后文本末尾；避让逻辑会平滑滚动到光标（可见）。
                                         selection = androidx.compose.ui.text.TextRange(
                                             previous.length,
                                         )
