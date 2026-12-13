@@ -120,6 +120,7 @@ private enum class EditorMode { Normal, Fullscreen, Revealed }
 private sealed interface EditorV2State {
     data object Loading : EditorV2State
     data class Ready(
+        val projectId: String = "",
         val projectTitle: String,
         val chapterTitle: String,
         val chapterId: String,
@@ -215,6 +216,8 @@ fun EditorScreenV2(
         }
     }
     LaunchedEffect(projectId, chapterIdParam) {
+        // 切换项目时先重置状态（避免显示上一个项目内容）。
+        state = EditorV2State.Loading
         android.util.Log.d(
             "Stillpage",
             "编辑器加载: projectId=$projectId chapterId=$chapterIdParam",
@@ -313,6 +316,7 @@ fun EditorScreenV2(
                 AppPreferences.getEditorPosition(context, chapter.id)
             }.getOrNull()
             EditorV2State.Ready(
+                projectId = id.value,
                 projectTitle = projectTitle ?: resolvedMetadata.title,
                 chapterTitle = chapter.title,
                 chapterId = chapter.id,
@@ -526,10 +530,14 @@ fun EditorScreenV2(
             .background(MaterialTheme.colorScheme.background),
     ) {
         val currentState = state
+        if (currentState is EditorV2State.Ready && currentState.projectId != projectId) {
+            // 状态属于其他项目（导航复用残留）：强制重新加载。
+            state = EditorV2State.Loading
+        }
         if (currentState is EditorV2State.Ready) {
             android.util.Log.d(
                 "Stillpage",
-                "编辑器渲染: 参数=$projectId 显示=${currentState.projectTitle}/${currentState.chapterTitle}",
+                "编辑器渲染: 参数=$projectId 显示=${currentState.projectTitle}/${currentState.chapterTitle} statePid=${currentState.projectId}",
             )
         }
         when (val current = state) {
