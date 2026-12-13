@@ -324,7 +324,12 @@ fun LibraryScreenV2(
 
     // 卡片逐个淡入：只在数量变化时执行（字数填充、排序不重复播放）。
     LaunchedEffect(cards.size) {
-        visibleCount = 0
+        if (cards.size <= visibleCount) {
+            // 删除（数量减少）：不重播渐显，立即全部可见。
+            visibleCount = cards.size
+            return@LaunchedEffect
+        }
+        // 首次加载或新增：逐条渐显。
         repeat(cards.size) { index ->
             delay(45)
             visibleCount = index + 1
@@ -594,7 +599,9 @@ fun LibraryScreenV2(
                             }
                             if (result.isSuccess) {
                                 deleteCard = null
-                                cards = loadCards(context, rootRepository)
+                                // 本地移除（不重新加载：保留其他作品字数、避免列表动画重播）。
+                                val deletedId = card.project.projectId.value
+                                cards = cards.filterNot { it.project.projectId.value == deletedId }
                                 android.widget.Toast.makeText(
                                     context, "已删除", android.widget.Toast.LENGTH_SHORT,
                                 ).show()
