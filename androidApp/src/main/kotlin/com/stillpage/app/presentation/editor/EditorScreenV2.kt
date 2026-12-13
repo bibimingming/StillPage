@@ -562,6 +562,10 @@ fun EditorScreenV2(
                                     scrollY = scrollState.value,
                                 ),
                             )
+                            android.util.Log.d(
+                                "StillpagePerf",
+                                "savePos chapter=${current.chapterId} cursor=${textState.selection.start} scroll=${scrollState.value}",
+                            )
                         }
                         onBack()
                     }
@@ -597,12 +601,15 @@ fun EditorScreenV2(
                 LaunchedEffect(current.chapterId) {
                     AppPreferences.setLastChapterId(context, projectId, current.chapterId)
                     val saved = AppPreferences.getEditorPosition(context, current.chapterId)
+                    android.util.Log.d("StillpagePerf", "restorePos saved=$saved")
                     if (saved != null) {
                         textState.edit {
                             selection = androidx.compose.ui.text.TextRange(
                                 saved.cursor.coerceIn(0, textState.text.toString().length),
                             )
                         }
+                        // 等布局完成后再恢复滚动位置（否则内容高度尚未确定）。
+                        kotlinx.coroutines.delay(200)
                         scrollState.scrollTo(saved.scrollY.coerceAtLeast(0))
                     }
                 }
