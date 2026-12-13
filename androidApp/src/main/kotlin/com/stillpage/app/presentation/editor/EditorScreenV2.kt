@@ -1129,9 +1129,8 @@ fun EditorScreenV2(
                         title = { Text("选择要创建章节的卷") },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val volumeOptions = listOf<Pair<String?, String>>(
-                                    null to "未分卷",
-                                ) + catalogVolumes.sortedBy { it.order }
+                                // 取消未分卷：只显示现有卷。
+                                val volumeOptions = catalogVolumes.sortedBy { it.order }
                                     .map { it.id to it.title }
                                 volumeOptions.forEach { (volumeId, label) ->
                                     Text(
