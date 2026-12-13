@@ -1633,7 +1633,9 @@ private fun CatalogOverlay(
                                             change.consume()
                                         },
                                         onDragEnd = {
-                                            val steps = (volumeDragOffset / 120.dp.toPx()).toInt()
+                                            val steps = kotlin.math.round(
+                                                volumeDragOffset / (120.dp.toPx() * 0.6f),
+                                            ).toInt()
                                             if (steps != 0) onDragVolume(volume.id, steps)
                                             volumeDragOffset = 0f
                                         },
@@ -1841,7 +1843,7 @@ private fun CatalogRow(
                         change.consume()
                     },
                     onDragEnd = {
-                        val steps = (dragOffset / rowHeightPx).toInt()
+                        val steps = kotlin.math.round(dragOffset / (rowHeightPx * 0.6f)).toInt()
                         if (steps != 0) onDrag(item.chapterId, steps)
                         dragOffset = 0f
                     },
