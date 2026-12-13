@@ -73,8 +73,8 @@ fun StoragePrototype(modifier: Modifier = Modifier) {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         runCatching {
-                            AppPreferences.setLastChapterId(context, "chapter-42")
-                            "DataStore 读取成功：last=${AppPreferences.getLastChapterId(context)}"
+                            AppPreferences.setLastChapterId(context, "demo-project", "chapter-42")
+                            "DataStore 读取成功：last=${AppPreferences.getLastChapterId(context, "demo-project")}"
                         }
                     }
                     status = result.fold(

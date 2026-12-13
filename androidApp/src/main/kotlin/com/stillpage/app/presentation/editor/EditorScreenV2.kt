@@ -595,7 +595,7 @@ fun EditorScreenV2(
                 }
                 // 记录最后编辑章节，并恢复该章节的光标与滚动位置。
                 LaunchedEffect(current.chapterId) {
-                    AppPreferences.setLastChapterId(context, current.chapterId)
+                    AppPreferences.setLastChapterId(context, projectId, current.chapterId)
                     val saved = AppPreferences.getEditorPosition(context, current.chapterId)
                     if (saved != null) {
                         textState.edit {

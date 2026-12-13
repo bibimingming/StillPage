@@ -61,7 +61,7 @@ fun StillpageNavHost() {
     LaunchedEffect(Unit) {
         val prefs = com.stillpage.app.data.prefs.AppPreferences
         val recent = prefs.getRecentProjectId(context)
-        val lastChapter = prefs.getLastChapterId(context)
+        val lastChapter = recent?.let { prefs.getLastChapterId(context, it) }
         startDestination = if (recent != null) {
             Routes.editor(recent, lastChapter)
         } else {

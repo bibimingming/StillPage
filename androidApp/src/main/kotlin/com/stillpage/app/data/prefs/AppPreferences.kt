@@ -39,14 +39,14 @@ object AppPreferences {
     private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
     private val NUMBERING_MODE = stringPreferencesKey("chapter_numbering_mode")
 
-    suspend fun setLastChapterId(context: Context, chapterId: String) {
+    suspend fun setLastChapterId(context: Context, projectId: String, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
-            preferences[LAST_CHAPTER_ID] = chapterId
+            preferences[stringPreferencesKey("last_chapter_$projectId")] = chapterId
         }
     }
 
-    suspend fun getLastChapterId(context: Context): String? =
-        context.stillpagePrefs.data.first()[LAST_CHAPTER_ID]
+    suspend fun getLastChapterId(context: Context, projectId: String): String? =
+        context.stillpagePrefs.data.first()[stringPreferencesKey("last_chapter_$projectId")]
 
     suspend fun setLibraryRootUri(context: Context, uri: String) {
         context.stillpagePrefs.edit { preferences ->
