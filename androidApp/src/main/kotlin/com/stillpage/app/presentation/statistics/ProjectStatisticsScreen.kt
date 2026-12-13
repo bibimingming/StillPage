@@ -293,14 +293,48 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
             color = MaterialTheme.colorScheme.onBackground,
         )
 
-        // 年度写作热力图（近 12 个月）
-        Text(
-            text = "写作热力图",
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // 年度写作热力图（可切换年份）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "写作热力图",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Box(modifier = Modifier.padding(start = 8.dp)) {
+                Text(
+                    text = "$heatmapYear \u25BE",
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { yearMenuExpanded = true }
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.DropdownMenu(
+                    expanded = yearMenuExpanded,
+                    onDismissRequest = { yearMenuExpanded = false },
+                ) {
+                    val currentYear = java.time.LocalDate.now().year
+                    (0..3).forEach { offset ->
+                        val y = currentYear - offset
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("$y 年") },
+                            onClick = {
+                                heatmapYear = y
+                                yearMenuExpanded = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
         WriteHeatmap(
             dayCounts = dayCounts,
+            year = heatmapYear,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp),
