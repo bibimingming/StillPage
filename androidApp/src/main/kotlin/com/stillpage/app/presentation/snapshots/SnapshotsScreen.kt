@@ -63,6 +63,7 @@ fun SnapshotsScreen(onBack: () -> Unit) {
     var noteDraft by remember { mutableStateOf("") }
     var restoreTarget by remember { mutableStateOf<SnapshotInfo?>(null) }
     var message by remember { mutableStateOf("") }
+    var bookTitle by remember { mutableStateOf("") }
 
     fun refresh() {
         scope.launch {
@@ -75,9 +76,31 @@ fun SnapshotsScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
+        // 每次进入都按「当前最近打开的书籍」加载，保证各书快照独立显示。
         folder = AppPreferences.getRecentProjectFolder(context)
         loading = false
         refresh()
+        // 显示当前书籍名（快照按书籍独立）。
+        folder?.let { f ->
+            val access = rootRepository.openFileAccess()
+            if (access != null) {
+                bookTitle = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val json = (
+                            access.readText("$f/project.json")
+                                as? com.stillpage.core.domain.FileAccessResult.Success
+                            )?.value
+                        if (json != null) {
+                            val meta = com.stillpage.core.domain.ProjectMetadataParser.parse(json)
+                            (meta as? com.stillpage.core.domain.ProjectMetadataResult.Success)
+                                ?.metadata?.title.orEmpty()
+                        } else {
+                            ""
+                        }
+                    }.getOrDefault("")
+                }
+            }
+        }
     }
 
     Column(
@@ -97,7 +120,11 @@ fun SnapshotsScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "手动快照（与自动备份相互独立）",
+                text = if (bookTitle.isNotBlank()) {
+                    "《$bookTitle》· 手动快照（与自动备份相互独立）"
+                } else {
+                    "手动快照（与自动备份相互独立）"
+                },
                 modifier = Modifier.weight(1f),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -172,15 +199,7 @@ fun SnapshotsScreen(onBack: () -> Unit) {
                                 )
                             }
                         }
-                        Text(
-                            text = "恢复",
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+
                     }
                 }
             }
