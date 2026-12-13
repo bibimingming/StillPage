@@ -113,10 +113,17 @@ fun LibraryScreenV2(
                             ?.bufferedReader()?.use { it.readText() }
                     }.getOrNull()
                 } ?: return@launch
+                android.util.Log.d("Stillpage", "导入: 读取 ${text.length} 字符")
                 val chapters = withContext(Dispatchers.IO) {
                     com.stillpage.core.domain.TxtChapterParser.parse(text)
                 }
-                if (chapters.isEmpty()) return@launch
+                android.util.Log.d("Stillpage", "导入: 解析 ${chapters.size} 章")
+                if (chapters.isEmpty()) {
+                    android.widget.Toast.makeText(
+                        context, "未识别到章节内容", android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
                 val name = withContext(Dispatchers.IO) {
                     runCatching {
                         val index = context.contentResolver
@@ -216,7 +223,13 @@ fun LibraryScreenV2(
                         )
                     }
                 }
+                android.util.Log.d("Stillpage", "导入: 完成 folder=${created.folder}")
                 cards = loadCards(context, rootRepository)
+                android.widget.Toast.makeText(
+                    context,
+                    "已导入「$name」（${chapters.size} 章）",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
                 onOpenEditor(created.projectId.value)
             }
         }
