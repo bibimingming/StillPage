@@ -80,8 +80,30 @@ fun ProjectStatisticsScreen(
             return@LaunchedEffect
         }
         state = withContext(Dispatchers.IO) {
-            val scan = LibraryScanner(access).scan()
-            val project = scan.projects.firstOrNull { it.projectId == id }
+            // 优先用最近打开目录定位，避免全库扫描。
+            val recentFolder = runCatching {
+                AppPreferences.getRecentProjectFolder(context)
+            }.getOrNull()
+            val quick = recentFolder?.let { folder ->
+                runCatching {
+                    val json = (access.readText("$folder/project.json")
+                        as? com.stillpage.core.domain.FileAccessResult.Success)?.value
+                        ?: return@runCatching null
+                    val decoded = com.stillpage.core.domain.ProjectMetadataCodec.decode(json)
+                    if (decoded.metadata.projectId == id.value) {
+                        com.stillpage.core.domain.LibraryProject(
+                            folder = folder,
+                            projectId = id,
+                            title = decoded.metadata.title,
+                            updatedAt = null,
+                        )
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+            }
+            val project = quick
+                ?: LibraryScanner(access).scan().projects.firstOrNull { it.projectId == id }
                 ?: return@withContext StatisticsState.Failed("未找到该作品")
             val metadata = ChapterManager(access).readMetadata(project.folder)
                 ?: return@withContext StatisticsState.Failed("无法读取 project.json")
@@ -101,22 +123,6 @@ fun ProjectStatisticsScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = StillpageSpacing.sm),
-        ) {
-            TextButton(onClick = onBack) {
-                Text("返回", style = MaterialTheme.typography.bodyMedium)
-            }
-            Text(
-                "统计",
-                modifier = Modifier.padding(start = StillpageSpacing.md),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
         when (val current = state) {
             StatisticsState.Loading -> Text(
                 "正在统计…",
