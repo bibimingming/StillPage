@@ -215,6 +215,10 @@ fun EditorScreenV2(
         }
     }
     LaunchedEffect(projectId, chapterIdParam) {
+        android.util.Log.d(
+            "Stillpage",
+            "编辑器加载: projectId=$projectId chapterId=$chapterIdParam",
+        )
         val id = runCatching { com.stillpage.core.domain.ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
             state = EditorV2State.Failed("项目标识非法")

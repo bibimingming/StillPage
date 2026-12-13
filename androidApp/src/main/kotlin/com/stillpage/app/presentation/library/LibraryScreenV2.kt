@@ -433,6 +433,10 @@ fun LibraryScreenV2(
                                             now,
                                         )
                                     }
+                                    android.util.Log.d(
+                                        "Stillpage",
+                                        "书库点击: title=${card.project.title} id=${card.project.projectId.value}",
+                                    )
                                     onOpenEditor(card.project.projectId.value)
                                 },
                                 onLongClick = { actionCard = card },
