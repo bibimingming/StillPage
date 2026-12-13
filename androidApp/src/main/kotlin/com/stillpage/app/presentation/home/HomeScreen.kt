@@ -2,6 +2,7 @@ package com.stillpage.app.presentation.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -249,6 +250,7 @@ fun Modifier.softShadow(
 fun FunctionMenu(
     modifier: Modifier = Modifier,
     onSelect: (String) -> Unit,
+    onLongSelect: ((String) -> Unit)? = null,
 ) {
     val items = listOf("创建新章", "设置", "书库", "统计", "快照", "创建新书")
     Column(
@@ -263,7 +265,10 @@ fun FunctionMenu(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
-                    .clickable { onSelect(label) },
+                    .combinedClickable(
+                        onClick = { onSelect(label) },
+                        onLongClick = { onLongSelect?.invoke(label) },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

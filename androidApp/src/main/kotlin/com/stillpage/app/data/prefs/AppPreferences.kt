@@ -108,6 +108,17 @@ object AppPreferences {
             }
             .toMap()
 
+    /** 上次创建章节的卷（用于单击「创建新章」直接创建）。 */
+    suspend fun setLastCreatedVolume(context: Context, projectId: String, volumeId: String?) {
+        context.stillpagePrefs.edit { preferences ->
+            val key = stringPreferencesKey("last_volume_$projectId")
+            if (volumeId == null) preferences.remove(key) else preferences[key] = volumeId
+        }
+    }
+
+    suspend fun getLastCreatedVolume(context: Context, projectId: String): String? =
+        context.stillpagePrefs.data.first()[stringPreferencesKey("last_volume_$projectId")]
+
     /** 章节最后编辑时间（毫秒时间戳）。 */
     suspend fun setChapterEditedAt(context: Context, chapterId: String, atMillis: Long) {
         context.stillpagePrefs.edit { preferences ->

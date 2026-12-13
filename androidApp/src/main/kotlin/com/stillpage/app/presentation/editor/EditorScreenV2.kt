@@ -166,6 +166,17 @@ fun EditorScreenV2(
     LaunchedEffect(Unit) {
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
     }
+    // 打开目录时刷新章节编辑时间。
+    LaunchedEffect(showCatalog) {
+        if (showCatalog && catalogItems.isNotEmpty()) {
+            val editedMap = withContext(Dispatchers.IO) {
+                AppPreferences.getChapterEditedMap(context)
+            }
+            catalogItems = catalogItems.map { item ->
+                item.copy(editedAtMillis = editedMap[item.chapterId] ?: item.editedAtMillis)
+            }
+        }
+    }
     LaunchedEffect(projectId, chapterIdParam) {
         val id = runCatching { com.stillpage.core.domain.ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
@@ -383,6 +394,12 @@ fun EditorScreenV2(
                             .align(Alignment.BottomEnd)
                             .padding(end = 32.dp, bottom = 108.dp)
                             .softShadow(cornerRadius = 10.dp),
+                        onLongSelect = { label ->
+                            if (label == "创建新章") {
+                                menuExpanded = false
+                                showCreateChapterDialog = true
+                            }
+                        },
                         onSelect = { label ->
                             menuExpanded = false
                             when (label) {
@@ -1113,11 +1130,48 @@ fun EditorScreenV2(
                             .align(Alignment.BottomEnd)
                             .padding(end = 32.dp, bottom = 108.dp)
                             .softShadow(cornerRadius = 10.dp),
+                        onLongSelect = { label ->
+                            if (label == "创建新章") {
+                                menuExpanded = false
+                                showCreateChapterDialog = true
+                            }
+                        },
                         onSelect = { label ->
                             menuExpanded = false
                             when (label) {
-                                "创建新章" -> {
-                                    showCreateChapterDialog = true
+                                "创建新章" -> scope.launch {
+                                    val access = rootRepository.openFileAccess() ?: return@launch
+                                    val lastVolume = AppPreferences
+                                        .getLastCreatedVolume(context, projectId)
+                                    val result = withContext(Dispatchers.IO) {
+                                        ChapterManager(access).createChapter(
+                                            current.folder,
+                                            lastVolume,
+                                            "新章节",
+                                        )
+                                    }
+                                    if (result.isSuccess) {
+                                        AppPreferences.setLastCreatedVolume(
+                                            context,
+                                            projectId,
+                                            lastVolume,
+                                        )
+                                        val newId = result.getOrNull()?.id
+                                        val refreshed = withContext(Dispatchers.IO) {
+                                            ChapterManager(access).readMetadata(current.folder)
+                                        }
+                                        if (refreshed != null) {
+                                            EditorCache.remember(projectId, current.folder, refreshed)
+                                            catalogVolumes = refreshed.volumes
+                                        }
+                                        if (newId != null) onOpenChapter(newId)
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "创建章节失败",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
                                 }
                                 "设置", "书库", "统计", "快照" -> {
                                     val action = when (label) {
