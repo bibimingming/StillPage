@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -482,7 +483,11 @@ fun EditorScreenV2(
                     }
                 }
                 // 加号菜单（与正常编辑器一致）
-                if (menuExpanded) {
+                AnimatedVisibility(
+                    visible = menuExpanded,
+                    enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.95f),
+                    exit = fadeOut(tween(120)),
+                ) {
                     FunctionMenu(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -539,21 +544,14 @@ fun EditorScreenV2(
                         .clickable { menuExpanded = !menuExpanded },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (menuExpanded) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "关闭",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "功能菜单",
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = if (menuExpanded) "关闭" else "功能菜单",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .rotate(plusRotation),
+                    )
                 }
             }
 
@@ -1114,7 +1112,11 @@ fun EditorScreenV2(
                 }
 
                 // 工具菜单（占位原型）：悬浮长方形工具列表
-                if (showToolMenu) {
+                AnimatedVisibility(
+                    visible = showToolMenu,
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120)),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1509,7 +1511,11 @@ fun EditorScreenV2(
                     )
                 }
 
-                if (menuExpanded) {
+                AnimatedVisibility(
+                    visible = menuExpanded,
+                    enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.95f),
+                    exit = fadeOut(tween(120)),
+                ) {
                     FunctionMenu(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)

@@ -82,6 +82,10 @@ fun StillpageNavHost() {
     NavHost(
         navController = navController,
         startDestination = destination,
+        enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) },
+        exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) },
+        popEnterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) },
+        popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) },
     ) {
         composable(Routes.HOME) {
             HomeScreen(
