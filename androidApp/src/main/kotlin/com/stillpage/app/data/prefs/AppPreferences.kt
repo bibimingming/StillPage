@@ -209,6 +209,22 @@ object AppPreferences {
             .toMap()
     }
 
+    /** 全局每日字数（所有项目按日期求和，热力图数据）。 */
+    suspend fun getGlobalDailyWordCounts(context: Context): Map<java.time.LocalDate, Int> {
+        val result = mutableMapOf<java.time.LocalDate, Int>()
+        context.stillpagePrefs.data.first().asMap().forEach { (key, value) ->
+            if (key.name.startsWith("today_words_") && value is String) {
+                val suffix = key.name.removePrefix("today_words_")
+                val datePart = suffix.substringAfterLast('_', missingDelimiterValue = "")
+                val date = runCatching { java.time.LocalDate.parse(datePart) }.getOrNull()
+                if (date != null) {
+                    result[date] = (result[date] ?: 0) + (value.toIntOrNull() ?: 0)
+                }
+            }
+        }
+        return result
+    }
+
     /** 今日应用前台时长（秒）。 */
     suspend fun addForegroundSeconds(context: Context, seconds: Long) {
         if (seconds <= 0) return

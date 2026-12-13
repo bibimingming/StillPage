@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -176,6 +177,12 @@ fun GlobalStatisticsScreen(onBack: () -> Unit) {
 @Composable
 private fun GlobalContent(items: List<ProjectStat>) {
     val context = LocalContext.current
+    val dayCounts = remember { mutableStateMapOf<java.time.LocalDate, Int>() }
+    LaunchedEffect(Unit) {
+        val counts = AppPreferences.getGlobalDailyWordCounts(context)
+        dayCounts.clear()
+        dayCounts.putAll(counts)
+    }
     val totalWords = items.sumOf { it.wordCount }
     val totalChapters = items.sumOf { it.chapterCount }
     val todayMinutes = items.sumOf { it.todaySeconds } / 60
@@ -258,30 +265,18 @@ private fun GlobalContent(items: List<ProjectStat>) {
                 color = MaterialTheme.colorScheme.onBackground,
             )
 
-            // 热力图占位
-            Box(
+            // 全局写作热力图（所有作品每日字数合计）
+            Text(
+                text = "写作热力图（全部作品）",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            WriteHeatmap(
+                dayCounts = dayCounts,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface),
-            ) {
-                Text(
-                    text = "热力图",
-                    modifier = Modifier.align(Alignment.Center),
-                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
-                    fontSize = 28.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-                Text(
-                    text = java.time.Year.now().value.toString(),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(12.dp),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                )
-            }
+                    .height(120.dp),
+            )
         }
         // 底部标语
         Text(
