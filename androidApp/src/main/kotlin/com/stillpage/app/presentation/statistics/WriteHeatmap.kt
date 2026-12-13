@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 internal fun WriteHeatmap(
     dayCounts: Map<java.time.LocalDate, Int>,
     modifier: Modifier = Modifier,
+    year: Int = java.time.LocalDate.now().year,
 ) {
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
     val labelStyle = androidx.compose.ui.text.TextStyle(
@@ -41,12 +42,15 @@ internal fun WriteHeatmap(
     )
     val cell = 10.dp
     val gap = 2.dp
-    val startDate = remember {
-        java.time.LocalDate.now()
-            .minusMonths(11)
+    val startDate = remember(year) {
+        java.time.LocalDate.of(year, 1, 1)
             .with(java.time.DayOfWeek.MONDAY)
     }
-    val endDate = remember { java.time.LocalDate.now() }
+    val endDate = remember(year) {
+        val lastDay = java.time.LocalDate.of(year, 12, 31)
+        val today = java.time.LocalDate.now()
+        if (lastDay.isAfter(today)) today else lastDay
+    }
     val weekCount = remember {
         var weeks = 1
         var d = startDate

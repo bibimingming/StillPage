@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.drawText
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -205,6 +206,8 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
     } ?: 0L
     val todayMinutes = state.todaySeconds / 60
     val dayCounts = remember { mutableStateMapOf<java.time.LocalDate, Int>() }
+    var heatmapYear by remember { androidx.compose.runtime.mutableIntStateOf(java.time.LocalDate.now().year) }
+    var yearMenuExpanded by remember { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(state.project.projectId.value) {
         val counts = AppPreferences.getDailyWordCounts(context, state.project.projectId.value)
         android.util.Log.d(
