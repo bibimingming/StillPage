@@ -1148,6 +1148,17 @@ fun EditorScreenV2(
                                                                     current.chapterId,
                                                                 )
                                                             }
+                                                            EditorCache.rememberCatalog(
+                                                                projectId,
+                                                                catalogItems.map { i ->
+                                                                    CatalogCacheItem(
+                                                                        i.chapterId, i.title,
+                                                                        i.excerpt, i.words,
+                                                                        i.volumeId, i.numberLabel,
+                                                                        i.editedAtMillis,
+                                                                    )
+                                                                },
+                                                            )
                                                         }
                                                         if (newId != null) onOpenChapter(newId)
                                                     }
@@ -1465,6 +1476,17 @@ fun EditorScreenV2(
                                             catalogItems = withContext(Dispatchers.IO) {
                                                 buildCatalogItems(context, refreshed, current.chapterId)
                                             }
+                                            // 同步目录缓存，新编辑器实例打开目录时立即包含新章节。
+                                            EditorCache.rememberCatalog(
+                                                projectId,
+                                                catalogItems.map { i ->
+                                                    CatalogCacheItem(
+                                                        i.chapterId, i.title, i.excerpt,
+                                                        i.words, i.volumeId, i.numberLabel,
+                                                        i.editedAtMillis,
+                                                    )
+                                                },
+                                            )
                                         }
                                         if (newId != null) onOpenChapter(newId)
                                     } else {
