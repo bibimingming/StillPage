@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -118,6 +121,7 @@ private sealed interface EditorV2State {
         val totalWords: Int,
         val initialScrollY: Int = 0,
         val initialCursor: Int = 0,
+        val volumes: List<com.stillpage.core.domain.VolumeRef> = emptyList(),
     ) : EditorV2State
 
     data class Failed(val message: String, val folder: String? = null) : EditorV2State
@@ -251,6 +255,7 @@ fun EditorScreenV2(
                 totalWords = totalWords,
                 initialScrollY = savedPosition?.scrollY ?: 0,
                 initialCursor = savedPosition?.cursor ?: 0,
+                volumes = resolvedMetadata.volumes,
             )
         }
         currentWords = (state as? EditorV2State.Ready)?.let { WordCount.count(it.text) } ?: 0
@@ -273,6 +278,7 @@ fun EditorScreenV2(
                     excerpt = chapterText.replace("\n", " ").trim().take(60),
                     words = WordCount.count(chapterText),
                     current = ref.id == ready.chapterId,
+                    volumeId = ref.volumeId,
                 )
             }
             items to items.sumOf { it.words }
@@ -928,7 +934,44 @@ fun EditorScreenV2(
                 ) {
                     CatalogOverlay(
                         items = catalogItems,
+                        volumes = current.volumes,
                         projectTitle = current.projectTitle,
+                        onCreateVolume = {
+                            scope.launch {
+                                val access = rootRepository.openFileAccess() ?: return@launch
+                                val result = withContext(Dispatchers.IO) {
+                                    ChapterManager(access).createVolume(current.folder, "新卷")
+                                }
+                                if (result.isSuccess) {
+                                    // 刷新目录
+                                    val metadata = withContext(Dispatchers.IO) {
+                                        ChapterManager(access).readMetadata(current.folder)
+                                    }
+                                    if (metadata != null) {
+                                        catalogItems = withContext(Dispatchers.IO) {
+                                            metadata.chapters.sortedBy { it.order }.map { ref ->
+                                                val cid = runCatching {
+                                                    ChapterId.fromPersisted(ref.id)
+                                                }.getOrNull()
+                                                val text = if (cid != null) {
+                                                    (ChapterContentRepository(access)
+                                                        .read(current.folder, cid)
+                                                        as? ChapterTextResult.Success)?.text.orEmpty()
+                                                } else ""
+                                                CatalogItem(
+                                                    chapterId = ref.id,
+                                                    title = stripChapterNumber(ref.title),
+                                                    excerpt = text.replace("\n", " ").trim().take(60),
+                                                    words = WordCount.count(text),
+                                                    current = ref.id == current.chapterId,
+                                                    volumeId = ref.volumeId,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
                         onSelect = { chapterId ->
                             showCatalog = false
                             onOpenChapter(chapterId)
@@ -1125,25 +1168,29 @@ private data class CatalogItem(
     val excerpt: String,
     val words: Int,
     val current: Boolean,
+    val volumeId: String? = null,
 )
 
 /** 章节目录侧边抽屉（样式参考纯纯写作：标题 + 摘要 + 字数，当前章节高亮）。 */
 @Composable
 private fun CatalogOverlay(
     items: List<CatalogItem>,
+    volumes: List<com.stillpage.core.domain.VolumeRef>,
     projectTitle: String,
+    onCreateVolume: () -> Unit,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
 ) {
+    // 卷折叠状态：默认展开。
+    val collapsed = remember { mutableStateMapOf<String, Boolean>() }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // 半透明遮罩，点击关闭
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.35f))
                 .clickable(onClick = onClose),
         )
-        // 右侧抽屉：宽约 82%，左侧圆角
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -1161,7 +1208,7 @@ private fun CatalogOverlay(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "篇章（${items.size}）",
-                        fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                        fontFamily = FontFamily.Serif,
                         fontSize = 22.sp,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
@@ -1171,80 +1218,174 @@ private fun CatalogOverlay(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Text(
+                    text = "创建卷",
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable(onClick = onCreateVolume)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "关闭目录",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
+                        .padding(start = 12.dp)
                         .size(24.dp)
                         .clickable(onClick = onClose),
                 )
             }
             androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f)) {
-                items.forEach { item ->
+                // 有卷章节分组
+                volumes.sortedBy { it.order }.forEach { volume ->
+                    val volumeChapters = items.filter { it.volumeId == volume.id }
+                    if (volumeChapters.isEmpty()) return@forEach
+                    val isCollapsed = collapsed[volume.id] == true
                     item {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelect(item.chapterId) }
-                                .background(
-                                    if (item.current) {
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                )
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                                .clickable {
+                                    collapsed[volume.id] = !isCollapsed
+                                }
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .height(52.dp)
-                                    .background(
-                                        if (item.current) {
-                                            MaterialTheme.colorScheme.onBackground
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    ),
+                            Text(
+                                text = if (isCollapsed) "▸" else "▾",
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Column(
+                            Text(
+                                text = volume.title,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(start = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = item.title,
-                                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
-                                    fontSize = 18.sp,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                if (item.excerpt.isNotBlank()) {
-                                    Text(
-                                        text = item.excerpt,
-                                        fontSize = 13.sp,
-                                        maxLines = 2,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                    )
-                                }
-                                Text(
-                                    text = "${item.words} 字",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                )
-                            }
+                                    .padding(start = 8.dp),
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "${volumeChapters.sumOf { it.words }} 字",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
                         }
-                        Box(
+                    }
+                    if (!isCollapsed) {
+                        items(volumeChapters) { chapter ->
+                            CatalogRow(chapter, indent = true, onSelect = onSelect)
+                        }
+                    }
+                }
+                // 无卷章节
+                val looseChapters = items.filter { it.volumeId == null }
+                if (looseChapters.isNotEmpty()) {
+                    item {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(0.5.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                        )
+                                .clickable {
+                                    collapsed["__loose__"] = collapsed["__loose__"] != true
+                                }
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (collapsed["__loose__"] == true) "▸" else "▾",
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "未分卷",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 8.dp),
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "${looseChapters.sumOf { it.words }} 字",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
+                        }
+                    }
+                    if (collapsed["__loose__"] != true) {
+                        items(looseChapters) { chapter ->
+                            CatalogRow(chapter, indent = false, onSelect = onSelect)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** 章节行：宽度统一，字数固定宽度右对齐。 */
+@Composable
+private fun CatalogRow(
+    item: CatalogItem,
+    indent: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelect(item.chapterId) }
+            .background(
+                if (item.current) {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+                } else {
+                    Color.Transparent
+                },
+            )
+            .padding(start = if (indent) 32.dp else 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 当前章节左侧竖线
+        Box(
+            modifier = Modifier
+                .width(2.dp)
+                .height(36.dp)
+                .background(
+                    if (item.current) MaterialTheme.colorScheme.onBackground else Color.Transparent,
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = item.title,
+                fontFamily = FontFamily.Serif,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            if (item.excerpt.isNotBlank()) {
+                Text(
+                    text = item.excerpt,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                )
+            }
+        }
+        Text(
+            text = "${item.words} 字",
+            modifier = Modifier.width(64.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        )
     }
 }
