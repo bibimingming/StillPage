@@ -547,6 +547,7 @@ fun EditorScreenV2(
 
                 val scrollState = rememberScrollState()
                 var lastScroll by remember { mutableStateOf(0) }
+                var restoringPosition by remember { mutableStateOf(false) }
 
                 // 返回前保存未落盘内容。
                 BackHandler {
@@ -645,14 +646,18 @@ fun EditorScreenV2(
                         }
                         // 等布局完成后再恢复滚动位置（否则内容高度尚未确定）。
                         kotlinx.coroutines.delay(200)
+                        restoringPosition = true
                         scrollState.scrollTo(saved.scrollY.coerceAtLeast(0))
+                        kotlinx.coroutines.delay(200)
+                        restoringPosition = false
+                        topBarVisible = true
                     }
                 }
                 // 用 snapshotFlow 单协程监听滚动（避免每帧重启协程）。
                 LaunchedEffect(scrollState) {
                     androidx.compose.runtime.snapshotFlow { scrollState.value }
                         .collect { now ->
-                            android.util.Log.d("StillpagePerf", "scroll $now")
+                            if (restoringPosition) return@collect
                             topBarVisible = when {
                                 now <= (24 * density.density) -> true
                                 now < lastScroll -> true
