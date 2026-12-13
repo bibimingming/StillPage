@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -327,13 +328,18 @@ private fun formatDuration(seconds: Long): String = when {
     else -> "0分钟"
 }
 
-/** 近 12 个月写作热力图（横向滚动，每周一列、每天一格）。 */
+/** 近 12 个月写作热力图：绿色色阶 + 月份/周标签 + 图例（纯纯写作风格）。 */
 @Composable
 private fun WriteHeatmap(
     dayCounts: Map<java.time.LocalDate, Int>,
     modifier: Modifier = Modifier,
 ) {
-    val cell = 9.dp
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val labelStyle = androidx.compose.ui.text.TextStyle(
+        fontSize = 10.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val cell = 10.dp
     val gap = 2.dp
     val startDate = remember {
         java.time.LocalDate.now()
@@ -350,44 +356,119 @@ private fun WriteHeatmap(
         }
         weeks
     }
-    val base = MaterialTheme.colorScheme.surface
-    val hi = MaterialTheme.colorScheme.onBackground
+    // 绿色色阶（深→亮）
+    val greens = listOf(
+        androidx.compose.ui.graphics.Color(0xFF123D1A),
+        androidx.compose.ui.graphics.Color(0xFF1E5E28),
+        androidx.compose.ui.graphics.Color(0xFF2E7D32),
+        androidx.compose.ui.graphics.Color(0xFF4CAF50),
+        androidx.compose.ui.graphics.Color(0xFF7CFC8C),
+    )
+    val emptyColor = MaterialTheme.colorScheme.surface
     val scrollState = rememberScrollState()
     Box(modifier = modifier.horizontalScroll(scrollState)) {
         Canvas(
             modifier = Modifier
-                .width((weekCount * (cell.value + gap.value) + gap.value).dp)
-                .height((7 * (cell.value + gap.value) + gap.value).dp),
+                .width((weekCount * (cell.value + gap.value) + 44.dp.value).dp)
+                .height((7 * (cell.value + gap.value) + 30.dp.value + 18.dp.value).dp),
         ) {
             val cellPx = cell.toPx()
             val gapPx = gap.toPx()
+            val leftPad = 32.dp.toPx()
+            val topPad = 18.dp.toPx()
+            // 月份标签：每列开始新月份时绘制
             var date = startDate
             var weekIndex = 0
+            var lastMonth = -1
+            while (date <= endDate) {
+                if (date.dayOfWeek == java.time.DayOfWeek.MONDAY) {
+                    if (date.monthValue != lastMonth) {
+                        lastMonth = date.monthValue
+                        val label = "${date.monthValue}月"
+                        drawText(
+                            textMeasurer,
+                            label,
+                            topLeft = androidx.compose.ui.geometry.Offset(
+                                leftPad + weekIndex * (cellPx + gapPx),
+                                topPad - 16.dp.toPx(),
+                            ),
+                            style = labelStyle,
+                        )
+                    }
+                    weekIndex++
+                }
+                date = date.plusDays(1)
+            }
+            // 周标签：周一、三、五
+            val dayLabels = listOf(0 to "一", 2 to "三", 4 to "五")
+            dayLabels.forEach { (idx, label) ->
+                drawText(
+                    textMeasurer,
+                    label,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        0f,
+                        topPad + idx * (cellPx + gapPx),
+                    ),
+                    style = labelStyle,
+                )
+            }
+            // 网格
+            date = startDate
+            weekIndex = 0
             while (date <= endDate) {
                 val dayIndex = date.dayOfWeek.value - 1
                 val words = dayCounts[date] ?: 0
                 val color = when {
-                    words <= 0 -> base
-                    words < 300 -> hi.copy(alpha = 0.22f)
-                    words < 1000 -> hi.copy(alpha = 0.4f)
-                    words < 3000 -> hi.copy(alpha = 0.62f)
-                    else -> hi
+                    words <= 0 -> emptyColor
+                    words < 200 -> greens[0]
+                    words < 500 -> greens[1]
+                    words < 1200 -> greens[2]
+                    words < 2500 -> greens[3]
+                    else -> greens[4]
                 }
                 drawRoundRect(
                     color = color,
                     topLeft = androidx.compose.ui.geometry.Offset(
-                        x = weekIndex * (cellPx + gapPx) + gapPx,
-                        y = dayIndex * (cellPx + gapPx) + gapPx,
+                        x = leftPad + weekIndex * (cellPx + gapPx),
+                        y = topPad + dayIndex * (cellPx + gapPx),
                     ),
                     size = androidx.compose.ui.geometry.Size(cellPx, cellPx),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                        cellPx * 0.2f,
-                        cellPx * 0.2f,
+                        cellPx * 0.18f,
+                        cellPx * 0.18f,
                     ),
                 )
                 if (date.dayOfWeek == java.time.DayOfWeek.MONDAY) weekIndex++
                 date = date.plusDays(1)
             }
+            // 图例
+            val legendY = topPad + 7 * (cellPx + gapPx) + 6.dp.toPx()
+            var legendX = leftPad
+            drawText(
+                textMeasurer,
+                "1",
+                topLeft = androidx.compose.ui.geometry.Offset(legendX, legendY),
+                style = labelStyle,
+            )
+            legendX += 12.dp.toPx()
+            greens.forEach { c ->
+                drawRoundRect(
+                    color = c,
+                    topLeft = androidx.compose.ui.geometry.Offset(legendX, legendY - 6.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(cellPx, cellPx),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        cellPx * 0.18f,
+                        cellPx * 0.18f,
+                    ),
+                )
+                legendX += cellPx + gapPx
+            }
+            drawText(
+                textMeasurer,
+                "2000+",
+                topLeft = androidx.compose.ui.geometry.Offset(legendX + 2.dp.toPx(), legendY),
+                style = labelStyle,
+            )
         }
     }
 }
