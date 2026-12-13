@@ -154,10 +154,18 @@ fun LibraryScreenV2(
                         )
                     }
                     val updated = metadata.copy(chapters = refs)
-                    access.writeText(
+                    // 确保 chapters 目录存在（否则正文写入失败）。
+                    val chaptersDir = "$folder/chapters"
+                    if (!access.exists(chaptersDir)) {
+                        access.createDirectory(chaptersDir)
+                    }
+                    val metaWrite = access.writeText(
                         "$folder/project.json",
                         com.stillpage.core.domain.ProjectMetadataCodec.encode(updated),
                     )
+                    if (metaWrite is com.stillpage.core.domain.FileAccessResult.Failure) {
+                        android.util.Log.w("Stillpage", "导入写入元数据失败")
+                    }
                     var totalWords = 0
                     chapters.forEachIndexed { index, chapter ->
                         val ref = refs[index]
@@ -231,12 +239,28 @@ fun LibraryScreenV2(
                 .thenByDescending { it.project.updatedAt },
         )
         loading = false
-        // 字数后台填充（每次进入书库都会执行，保证同步）。
+        // 字数后台填充：优先读章节字数缓存（快），缺失才计算并回填。
+        val wordsCache = withContext(Dispatchers.IO) {
+            runCatching { AppPreferences.getChapterWordsMap(context) }.getOrDefault(emptyMap())
+        }
         for ((index, card) in cards.withIndex()) {
             val computed = withContext(Dispatchers.IO) {
                 val metadata = ChapterManager(access).readMetadata(card.project.folder)
                     ?: return@withContext 0
-                WordCountRepository(access).countProject(card.project.folder, metadata).total
+                if (metadata.chapters.isNotEmpty() &&
+                    metadata.chapters.all { wordsCache.containsKey(it.id) }
+                ) {
+                    metadata.chapters.sumOf { wordsCache[it.id] ?: 0 }
+                } else {
+                    val counted = WordCountRepository(access)
+                        .countProject(card.project.folder, metadata)
+                    runCatching {
+                        counted.byChapter.forEach { (cid, words) ->
+                            AppPreferences.setChapterWords(context, cid, words)
+                        }
+                    }
+                    counted.total
+                }
             }
             cards = cards.toMutableList().also {
                 it[index] = card.copy(wordCount = computed)
