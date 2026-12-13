@@ -375,17 +375,28 @@ private fun WriteHeatmap(
         scrollState.scrollTo(scrollState.maxValue.coerceAtLeast(0))
     }
     Row(modifier = modifier) {
-    // 左侧固定周标签（不随热力图滚动）
-    Column(
-        modifier = Modifier.padding(top = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    // 左侧固定周标签（Canvas 精确对齐网格行）
+    val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (cell + gap).toPx()
+    }
+    val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { 18.dp.toPx() }
+    Canvas(
+        modifier = Modifier
+            .width(20.dp)
+            .height((18 + 7 * 12 + 8).dp),
     ) {
-        Text("一", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Box(modifier = Modifier.size(10.dp))
-        Text("三", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Box(modifier = Modifier.size(10.dp))
-        Text("五", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val dayLabels = listOf(0 to "一", 2 to "三", 4 to "五")
+        dayLabels.forEach { (idx, label) ->
+            drawText(
+                textMeasurer,
+                label,
+                topLeft = androidx.compose.ui.geometry.Offset(
+                    x = 0f,
+                    y = topPadPx + idx * rowHeightPx,
+                ),
+                style = labelStyle,
+            )
+        }
     }
     Box(modifier = Modifier.weight(1f).horizontalScroll(scrollState)) {
         Canvas(
