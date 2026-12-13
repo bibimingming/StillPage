@@ -1146,6 +1146,7 @@ fun EditorScreenV2(
                                                                     context,
                                                                     refreshed,
                                                                     current.chapterId,
+                                                                    catalogItems,
                                                                 )
                                                             }
                                                             EditorCache.rememberCatalog(
@@ -1322,7 +1323,7 @@ fun EditorScreenV2(
                                     catalogVolumes = metadata.volumes
                                     EditorCache.remember(projectId, current.folder, metadata)
                                     catalogItems = withContext(Dispatchers.IO) {
-                                        buildCatalogItems(context, metadata, current.chapterId)
+                                        buildCatalogItems(context, metadata, current.chapterId, catalogItems)
                                     }
                                 }
                             }
@@ -1474,7 +1475,7 @@ fun EditorScreenV2(
                                             EditorCache.remember(projectId, current.folder, refreshed)
                                             catalogVolumes = refreshed.volumes
                                             catalogItems = withContext(Dispatchers.IO) {
-                                                buildCatalogItems(context, refreshed, current.chapterId)
+                                                buildCatalogItems(context, refreshed, current.chapterId, catalogItems)
                                             }
                                             // 同步目录缓存，新编辑器实例打开目录时立即包含新章节。
                                             EditorCache.rememberCatalog(
@@ -1533,6 +1534,7 @@ private suspend fun buildCatalogItems(
     context: android.content.Context,
     metadata: com.stillpage.core.domain.ProjectMetadata,
     currentChapterId: String,
+    existing: List<CatalogItem> = emptyList(),
 ): List<CatalogItem> {
     val numbering = ChapterNumbering.numbers(
         metadata,
@@ -1551,11 +1553,12 @@ private suspend fun buildCatalogItems(
             ),
         )
         .map { ref ->
+            val previous = existing.firstOrNull { it.chapterId == ref.id }
             CatalogItem(
                 chapterId = ref.id,
                 title = stripChapterNumber(ref.title),
-                excerpt = "",
-                words = wordsMap[ref.id] ?: 0,
+                excerpt = previous?.excerpt ?: "",
+                words = wordsMap[ref.id] ?: previous?.words ?: 0,
                 current = ref.id == currentChapterId,
                 volumeId = ref.volumeId,
                 numberLabel = numbering[ref.id]?.let { ChapterNumbering.label(it) } ?: "",
