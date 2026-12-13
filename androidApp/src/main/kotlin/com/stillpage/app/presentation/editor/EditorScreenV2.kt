@@ -1045,7 +1045,13 @@ fun EditorScreenV2(
 
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        // 可见区域限制在键盘上方：光标/选择柄不会进入键盘区域。
+                        .height(
+                            with(density) {
+                                (screenHeightPx - imeBottomPx).toDp()
+                            },
+                        )
                         .verticalScroll(scrollState)
                         .padding(
                             start = 24.dp,
@@ -1159,12 +1165,17 @@ fun EditorScreenV2(
                                 if (previous != null) {
                                     textState.edit {
                                         replace(0, length, previous)
-                                        // 光标移到撤销后文本末尾；避让逻辑会平滑滚动到光标（可见）。
+                                        // 光标移到撤销后文本末尾。
                                         selection = androidx.compose.ui.text.TextRange(
                                             previous.length,
                                         )
                                     }
                                     lastUndoText = previous
+                                    // 滚到底部，保证末尾光标可见。
+                                    scope.launch {
+                                        kotlinx.coroutines.delay(80)
+                                        scrollState.animateScrollTo(scrollState.maxValue)
+                                    }
                                 }
                             },
                             "“”" to { insertAtSelection("“”") },
