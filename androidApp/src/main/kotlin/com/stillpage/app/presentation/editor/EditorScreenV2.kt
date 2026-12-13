@@ -1140,7 +1140,7 @@ fun EditorScreenV2(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFF1A1A1A))
-                            .zIndex(5f)
+                            .zIndex(10f)
                             .pointerInput(Unit) {
                                 // 工具栏拦截点击，避免穿透到下方输入区。
                                 detectTapGestures { }
@@ -1154,11 +1154,11 @@ fun EditorScreenV2(
                             "↩" to {
                                 val previous = undoStack.removeLastOrNull()
                                 if (previous != null) {
-                                    val cursor = textState.selection.start
                                     textState.edit {
                                         replace(0, length, previous)
+                                        // 光标移到撤销后文本末尾（视觉反馈）。
                                         selection = androidx.compose.ui.text.TextRange(
-                                            cursor.coerceIn(0, previous.length),
+                                            previous.length,
                                         )
                                     }
                                     lastUndoText = previous
