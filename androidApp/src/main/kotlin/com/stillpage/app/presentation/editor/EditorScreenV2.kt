@@ -1145,10 +1145,11 @@ fun EditorScreenV2(
                                 // 工具栏拦截点击，避免穿透到下方输入区。
                                 detectTapGestures { }
                             }
-                            .padding(vertical = 4.dp),
+                            .height(40.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // 5 个等宽块：整块可点击，视觉与触控一致。
                         listOf(
                             "↩" to {
                                 val previous = undoStack.removeLastOrNull()
@@ -1168,16 +1169,27 @@ fun EditorScreenV2(
                             "复制" to { copySelection() },
                             "粘贴" to { pasteFromClipboard() },
                         ).forEach { (label, action) ->
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                lineHeight = 14.sp,
-                                color = Color(0xFFBBBBBB),
+                            Box(
                                 modifier = Modifier
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                                    .padding(horizontal = 8.dp, vertical = 1.dp)
-                                    .clickable { action() },
-                            )
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = remember {
+                                            androidx.compose.foundation.interaction
+                                                .MutableInteractionSource()
+                                        },
+                                        indication = null,
+                                    ) { action() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    lineHeight = 15.sp,
+                                    color = Color(0xFFBBBBBB),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
