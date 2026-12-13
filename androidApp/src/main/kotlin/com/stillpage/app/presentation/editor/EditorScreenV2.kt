@@ -290,6 +290,16 @@ fun EditorScreenV2(
             // 目录缓存命中：直接复用（切换章节秒开目录）。
             val cachedCatalog = EditorCache.catalog
             if (cachedCatalog != null && EditorCache.isFor(projectId)) {
+                // 编号按当前模式重算（缓存可能来自旧的编号设置）。
+                val cacheMetadata = EditorCache.metadata
+                val cacheNumbering = if (cacheMetadata != null) {
+                    ChapterNumbering.numbers(
+                        cacheMetadata,
+                        ChapterNumberingPolicy(mode = AppPreferences.getNumberingMode(context)),
+                    )
+                } else {
+                    emptyMap()
+                }
                 val items = cachedCatalog.map { c ->
                     CatalogItem(
                         chapterId = c.chapterId,
@@ -298,7 +308,8 @@ fun EditorScreenV2(
                         words = c.words,
                         current = c.chapterId == ready.chapterId,
                         volumeId = c.volumeId,
-                        numberLabel = c.numberLabel,
+                        numberLabel = cacheNumbering[c.chapterId]
+                            ?.let { ChapterNumbering.label(it) } ?: c.numberLabel,
                         editedAtMillis = c.editedAtMillis,
                     )
                 }
