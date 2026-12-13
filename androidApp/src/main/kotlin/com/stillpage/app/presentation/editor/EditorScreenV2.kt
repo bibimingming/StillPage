@@ -660,6 +660,7 @@ fun EditorScreenV2(
                                 MaterialTheme.colorScheme.onBackground
                             },
                         ),
+                        modifier = Modifier.fillMaxWidth(),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(
                             MaterialTheme.colorScheme.onBackground,
                         ),
