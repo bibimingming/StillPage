@@ -1228,6 +1228,31 @@ fun EditorScreenV2(
                             }
                         },
                         onDragChapter = { chapterId, steps ->
+                            // 1) 立即本地重排（视觉即时落位，不等 IO）。
+                            val moved = catalogItems.firstOrNull { it.chapterId == chapterId }
+                            if (moved != null) {
+                                val sameVolume = catalogItems
+                                    .filter { it.volumeId == moved.volumeId }
+                                    .sortedBy { it.words }
+                                // 用现有顺序重排：该组内把 moved 移到目标位置。
+                                val group = catalogItems.filter { it.volumeId == moved.volumeId }
+                                val idx = group.indexOfFirst { it.chapterId == chapterId }
+                                if (idx >= 0) {
+                                    val target = (idx + steps).coerceIn(0, group.size - 1)
+                                    val reordered = group.toMutableList().apply {
+                                        removeAt(idx)
+                                        add(target, moved)
+                                    }
+                                    var cursor = 0
+                                    catalogItems = catalogItems.map { item ->
+                                        if (item.volumeId == moved.volumeId) {
+                                            reordered[cursor++]
+                                        } else {
+                                            item
+                                        }
+                                    }
+                                }
+                            }
                             scope.launch {
                                 val access = rootRepository.openFileAccess() ?: return@launch
                                 withContext(Dispatchers.IO) {
