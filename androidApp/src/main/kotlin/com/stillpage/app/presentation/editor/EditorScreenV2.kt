@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -597,6 +598,40 @@ fun EditorScreenV2(
                         }
                     }
                 }
+                // 滚动与光标位置防抖保存（不依赖退出方式）。
+                LaunchedEffect(scrollState, textState) {
+                    androidx.compose.runtime.snapshotFlow { scrollState.value }
+                        .debounce(600)
+                        .collect { y ->
+                            runCatching {
+                                AppPreferences.setEditorPosition(
+                                    context,
+                                    current.chapterId,
+                                    com.stillpage.core.domain.EditorPosition(
+                                        cursor = textState.selection.start,
+                                        scrollY = y,
+                                    ),
+                                )
+                            }
+                        }
+                }
+                LaunchedEffect(textState) {
+                    androidx.compose.runtime.snapshotFlow { textState.selection }
+                        .debounce(600)
+                        .collect { sel ->
+                            runCatching {
+                                AppPreferences.setEditorPosition(
+                                    context,
+                                    current.chapterId,
+                                    com.stillpage.core.domain.EditorPosition(
+                                        cursor = sel.start,
+                                        scrollY = scrollState.value,
+                                    ),
+                                )
+                            }
+                        }
+                }
+
                 // 记录最后编辑章节，并恢复该章节的光标与滚动位置。
                 LaunchedEffect(current.chapterId) {
                     AppPreferences.setLastChapterId(context, projectId, current.chapterId)
