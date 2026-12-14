@@ -464,6 +464,29 @@ fun EditorScreenV2(
             )
             items to items.sumOf { it.words }
         }
+        // 数据健康检测：孤儿章节文件 / 残留 .bak（仅记录日志，不自动删除）。
+        runCatching {
+            val scanAccess = rootRepository.openFileAccess()
+            val scanMeta = EditorCache.metadata
+            if (scanAccess != null && scanMeta != null && ready.folder.isNotBlank()) {
+                val known = scanMeta.chapters
+                    .map { it.file.substringAfterLast('/') }
+                    .toSet()
+                val chapterList = scanAccess.list("${ready.folder}/chapters")
+                if (chapterList is FileAccessResult.Success) {
+                    val orphans = chapterList.value
+                        .filter { !it.isDirectory }
+                        .map { it.path.substringAfterLast('/') }
+                        .filter { it !in known && !it.endsWith(".bak.txt") && !it.endsWith(".tmp.txt") }
+                    if (orphans.isNotEmpty()) {
+                        android.util.Log.w("Stillpage", "数据健康：发现 ${orphans.size} 个孤儿章节文件: $orphans")
+                    }
+                }
+                if (scanAccess.exists("${ready.folder}/project.json.bak.txt")) {
+                    android.util.Log.w("Stillpage", "数据健康：存在残留 project.json.bak.txt")
+                }
+            }
+        }
         if (loaded != null) {
             // 取消「未分卷」：把未分卷章节迁入第一卷（无卷则创建），然后重读最新元数据。
             val freshMeta = runCatching {
