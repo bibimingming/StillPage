@@ -196,22 +196,42 @@ fun LibraryScreenV2(
                     }
                     // 并行写正文（限制并发 4，SAF 写盘提速）。
                     val ioDispatcher = Dispatchers.IO.limitedParallelism(4)
-                    val wordsList = kotlinx.coroutines.withContext(ioDispatcher) {
+                    val writeResults = kotlinx.coroutines.withContext(ioDispatcher) {
                         kotlinx.coroutines.coroutineScope {
                             chapters.mapIndexed { index, chapter ->
                                 async {
                                     val ref = refs[index]
-                                    val path = "$folder/chapters/${ref.id}.txt"
-                                    // 新文件：直接写入（无覆盖风险，免安全替换的双倍 IO）。
-                                    access.writeText(path, chapter.content)
+                                    val cid = com.stillpage.core.domain.ChapterId
+                                        .fromPersisted(ref.id)
+                                    val ok = if (cid != null) {
+                                        (contentRepository.write(folder, cid, chapter.content)
+                                            is com.stillpage.core.domain.ChapterTextResult.Success)
+                                    } else {
+                                        false
+                                    }
                                     withContext(Dispatchers.Main) {
                                         importDone = index + 1
                                     }
-                                    ref.id to com.stillpage.core.domain.WordCount
-                                        .count(chapter.content)
+                                    Triple(ok, ref.id, chapter.content)
                                 }
                             }.awaitAll()
                         }
+                    }
+                    // 任一章节写入失败：回滚（删除半成品项目）并明确报错。
+                    if (writeResults.any { !it.first }) {
+                        runCatching { access.delete(folder) }
+                        withContext(Dispatchers.Main) {
+                            importing = false
+                            android.widget.Toast.makeText(
+                                context,
+                                "导入失败：部分章节写入失败，已回滚",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        return@withContext
+                    }
+                    val wordsList = writeResults.map { (_, id, content) ->
+                        id to com.stillpage.core.domain.WordCount.count(content)
                     }
                     var totalWords = 0
                     val wordsBatch = mutableMapOf<String, Int>()
