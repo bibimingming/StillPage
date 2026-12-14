@@ -991,136 +991,14 @@ fun EditorScreenV2(
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
                 var dragStartScroll by remember { mutableStateOf(0) }
                 var dragAccum by remember { mutableStateOf(0f) }
-                // 滚动阻力：fling 初始速度减半（降低滚动惯性）。
-                val defaultFling = androidx.compose.foundation.gestures.ScrollableDefaults
-                    .flingBehavior()
-                val dampedFling = remember(defaultFling) {
+                // 无惯性滚动：松手立即停止（消除快速滑动后的惯性滚动）。
+                val dampedFling = remember {
                     object : androidx.compose.foundation.gestures.FlingBehavior {
                         override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
                             initialVelocity: Float,
-                        ): Float = with(defaultFling) {
-                            this@performFling.performFling(initialVelocity * 0.15f)
-                        }
+                        ): Float = 0f
                     }
                 }
-                var lastScroll by remember { mutableStateOf(current.initialScrollY) }
-                var firstScrollEvent by remember { mutableStateOf(true) }
-
-                // 返回前保存未落盘内容。
-                BackHandler {
-                    scope.launch {
-                        if (textState.text.toString() != lastSavedText) {
-                            withContext(kotlinx.coroutines.NonCancellable) { doSave() }
-                        }
-                        runCatching {
-                            AppPreferences.setEditorPosition(
-                                context,
-                                current.chapterId,
-                                com.stillpage.core.domain.EditorPosition(
-                                    cursor = textState.selection.start,
-                                    scrollY = scrollState.value,
-                                ),
-                            )
-                            android.util.Log.d(
-                                "StillpagePerf",
-                                "savePos chapter=${current.chapterId} cursor=${textState.selection.start} scroll=${scrollState.value}",
-                            )
-                        }
-                        onBack()
-                    }
-                }
-
-                // 标题防抖保存（停止输入 800ms 后写入 project.json）。
-                LaunchedEffect(chapterTitle) {
-                    if (chapterTitle.isNotBlank() &&
-                        chapterTitle != stripChapterNumber(current.chapterTitle)
-                    ) {
-                        kotlinx.coroutines.delay(800)
-                        scope.launch {
-                            val access = rootRepository.openFileAccess() ?: return@launch
-                            withContext(Dispatchers.IO) {
-                                ChapterManager(access).renameChapter(
-                                    current.folder,
-                                    current.chapterId,
-                                    chapterTitle,
-                                )
-                            }
-                            // 同步目录源：更新元数据中的章节标题。
-                            catalogMeta = catalogMeta?.let { meta ->
-                                meta.copy(
-                                    chapters = meta.chapters.map { ref ->
-                                        if (ref.id == current.chapterId) {
-                                            ref.copy(title = chapterTitle)
-                                        } else {
-                                            ref
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                // 滚动与光标位置防抖保存（不依赖退出方式）。
-                LaunchedEffect(scrollState, textState) {
-                    androidx.compose.runtime.snapshotFlow { scrollState.value }
-                        .debounce(600)
-                        .collect { y ->
-                            runCatching {
-                                AppPreferences.setEditorPosition(
-                                    context,
-                                    current.chapterId,
-                                    com.stillpage.core.domain.EditorPosition(
-                                        cursor = textState.selection.start,
-                                        scrollY = y,
-                                    ),
-                                )
-                            }
-                        }
-                }
-                LaunchedEffect(textState) {
-                    androidx.compose.runtime.snapshotFlow { textState.selection }
-                        .debounce(600)
-                        .collect { sel ->
-                            runCatching {
-                                AppPreferences.setEditorPosition(
-                                    context,
-                                    current.chapterId,
-                                    com.stillpage.core.domain.EditorPosition(
-                                        cursor = sel.start,
-                                        scrollY = scrollState.value,
-                                    ),
-                                )
-                            }
-                        }
-                }
-
-                // 记录最后编辑章节，并恢复该章节的光标与滚动位置。
-                LaunchedEffect(current.chapterId) {
-                    AppPreferences.setLastChapterId(context, projectId, current.chapterId)
-                }
-                // 用 snapshotFlow 单协程监听滚动（避免每帧重启协程）。
-                LaunchedEffect(scrollState) {
-                    androidx.compose.runtime.snapshotFlow { scrollState.value }
-                        .collect { now ->
-                            // 打开时首个滚动事件（来自初始位置）保持顶栏显示，避免收缩一下。
-                            if (firstScrollEvent) {
-                                firstScrollEvent = false
-                                topBarVisible = true
-                                lastScroll = now
-                                return@collect
-                            }
-                            topBarVisible = when {
-                                now <= (24 * density.density) -> true
-                                now < lastScroll -> true
-                                else -> false
-                            }
-                            lastScroll = now
-                        }
-                }
-
-                // 参考纯纯写作：底部永久预留键盘大小的空白，文字最底行始终在空白上方，
-                // 呼出键盘时不需要再滚动文字。
-                // 底部预留固定高度的空白（与编辑器背景同色），不随键盘变化，避免布局跳动。
                 val keyboardHeightPx = (220 * density.density).toInt()
                 val imeBottomPx = WindowInsets.ime.getBottom(density)
                 val statusBarTopPx = WindowInsets.statusBars.getTop(density)
