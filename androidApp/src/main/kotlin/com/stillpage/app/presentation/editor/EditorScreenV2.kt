@@ -779,6 +779,7 @@ fun EditorScreenV2(
                 }
                 // 撤销点：文本 + 当时光标位置（撤销后光标回到该点）。
                 val undoStack = remember { mutableStateListOf<Pair<String, Int>>() }
+                var saveRetryCount by remember { mutableStateOf(0) }
                 var saveCount by remember { mutableStateOf(0) }
 
                 fun insertAtSelection(insert: String) {
@@ -822,6 +823,7 @@ fun EditorScreenV2(
 
                 suspend fun doSave(force: Boolean = false) {
                     val t0 = System.currentTimeMillis()
+                    var saveFailed = false
                     saveMutex.withLock {
                         val access = rootRepository.openFileAccess() ?: return
                         val contentRepository = ChapterContentRepository(access)
@@ -851,6 +853,13 @@ fun EditorScreenV2(
                             contentRepository.write(current.folder, chapterIdValue, snapshot)
                         }
                         android.util.Log.d("StillpagePerf", "save done in ${System.currentTimeMillis() - t0}ms")
+                        if (result is ChapterTextResult.Success) {
+                            saveRetryCount = 0
+                        }
+                        if (result !is ChapterTextResult.Success) {
+                            saveFailed = true
+                            return@withLock
+                        }
                         if (result is ChapterTextResult.Success) {
                             lastSavedText = snapshot
                             // 记录章节最后编辑时间。
@@ -922,6 +931,33 @@ fun EditorScreenV2(
                                 runCatching {
                                     AutoBackupService(access).backup(current.folder, chapterIdValue, snapshot)
                                 }
+                            }
+                        }
+                    }
+                    // 保存失败：在锁外提示并重试（避免锁重入死锁）。
+                    if (saveFailed) {
+                        android.util.Log.w(
+                            "Stillpage",
+                            "保存失败，稍后重试（第 ${saveRetryCount + 1} 次）",
+                        )
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "保存失败，正在重试…",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        if (saveRetryCount < 3) {
+                            saveRetryCount += 1
+                            kotlinx.coroutines.delay(2000)
+                            doSave(force = true)
+                        } else {
+                            withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "保存失败，请检查存储空间",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
                             }
                         }
                     }
