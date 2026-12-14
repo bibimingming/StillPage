@@ -1296,27 +1296,28 @@ fun EditorScreenV2(
                 AnimatedVisibility(
                     visible = showScrollBar,
                     // 呼入：从屏幕右侧向左滑入；呼出：向右侧滑出（非线性缓动）。
+                    // 呼入/呼出距离扩大（滑出屏幕外），时长放缓，视觉更自然。
                     enter = androidx.compose.animation.slideInHorizontally(
                         animationSpec = androidx.compose.animation.core.tween(
-                            200,
+                            400,
                             easing = androidx.compose.animation.core.FastOutSlowInEasing,
                         ),
-                    ) { fullWidth -> fullWidth } +
+                    ) { fullWidth -> fullWidth + 300 } +
                         fadeIn(
                             androidx.compose.animation.core.tween(
-                                150,
+                                250,
                                 easing = androidx.compose.animation.core.FastOutSlowInEasing,
                             ),
                         ),
                     exit = androidx.compose.animation.slideOutHorizontally(
                         animationSpec = androidx.compose.animation.core.tween(
-                            180,
+                            350,
                             easing = androidx.compose.animation.core.FastOutSlowInEasing,
                         ),
-                    ) { fullWidth -> fullWidth } +
+                    ) { fullWidth -> fullWidth + 300 } +
                         fadeOut(
                             androidx.compose.animation.core.tween(
-                                120,
+                                250,
                                 easing = androidx.compose.animation.core.FastOutSlowInEasing,
                             ),
                         ),
