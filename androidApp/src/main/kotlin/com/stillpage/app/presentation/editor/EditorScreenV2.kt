@@ -33,7 +33,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollByAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -1032,6 +1034,17 @@ fun EditorScreenV2(
                             },
                         )
                         .verticalScroll(scrollState, flingBehavior = dampedFling)
+                        .pointerInput(Unit) {
+                            // 自定义拖动：降低滚动速度（手指移动 ×0.4），每次只滚一小段。
+                            detectDragGestures(
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    scope.launch {
+                                        scrollState.scrollBy(amount.y * 0.4f)
+                                    }
+                                },
+                            )
+                        }
                         .padding(
                             start = 24.dp,
                             end = 24.dp,
