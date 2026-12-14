@@ -995,7 +995,7 @@ fun EditorScreenV2(
                         override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
                             initialVelocity: Float,
                         ): Float = with(defaultFling) {
-                            this@performFling.performFling(initialVelocity * 0.3f)
+                            this@performFling.performFling(initialVelocity * 0.15f)
                         }
                     }
                 }
@@ -1281,7 +1281,7 @@ fun EditorScreenV2(
                             .padding(end = 4.dp)
                             .width(8.dp)
                             .height(44.dp)
-                            .offset(y = ((ratio - 0.5f) * 400 + dragOffset).dp)
+                            .offset(y = ((ratio - 0.5f) * 400).dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFFD8D8D8).copy(alpha = 0.6f))
                             .pointerInput(max) {
