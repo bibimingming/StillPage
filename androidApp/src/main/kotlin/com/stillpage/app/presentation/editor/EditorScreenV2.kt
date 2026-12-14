@@ -1279,7 +1279,8 @@ fun EditorScreenV2(
                             if (scrolling) {
                                 showScrollBar = true
                             } else {
-                                kotlinx.coroutines.delay(100)
+                                // 停止滚动后等待 1.5 秒再淡出（给用户点滑块的时间）。
+                                kotlinx.coroutines.delay(1500)
                                 showScrollBar = false
                             }
                         }
