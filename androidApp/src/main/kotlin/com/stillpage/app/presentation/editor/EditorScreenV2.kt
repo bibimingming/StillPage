@@ -2802,16 +2802,25 @@ private fun CatalogRow(
                 .padding(start = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            // 标题单行显示：过长时自动缩小字号（最小 10sp），不换行、不截断。
+            var titleFontSize by remember(item.chapterId) { mutableStateOf(16f) }
+            val titleText = if (showMeta && item.numberLabel.isNotEmpty()) {
+                "${item.numberLabel} ${item.title}"
+            } else {
+                item.title
+            }
             Text(
-                text = if (showMeta && item.numberLabel.isNotEmpty()) {
-                    "${item.numberLabel} ${item.title}"
-                } else {
-                    item.title
-                },
+                text = titleText,
                 fontFamily = FontFamily.Serif,
-                fontSize = 16.sp,
-                // 标题完整显示（不截断、允许换行）。
+                fontSize = titleFontSize.sp,
+                maxLines = 1,
+                softWrap = false,
                 color = MaterialTheme.colorScheme.onBackground,
+                onTextLayout = { result ->
+                    if (result.hasVisualOverflow && titleFontSize > 10f) {
+                        titleFontSize = (titleFontSize - 1f).coerceAtLeast(10f)
+                    }
+                },
             )
             if (item.excerpt.isNotBlank()) {
                 Text(
