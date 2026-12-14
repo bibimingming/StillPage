@@ -701,6 +701,11 @@ fun EditorScreenV2(
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
                 // 自绘光标（移动动画）：单一 Offset 动画（x/y 同步）。
+                // 插值器对齐 Mwriter：OvershootInterpolator(1.3) 轻微回弹。
+                val overshootEasing = androidx.compose.animation.core.Easing { fraction ->
+                    val s = fraction - 1f
+                    s * s * ((1.3f + 1f) * s + 1.3f) + 1f
+                }
                 val cursorPosAnim = remember {
                     androidx.compose.animation.core.Animatable(
                         androidx.compose.ui.geometry.Offset.Zero,
@@ -746,7 +751,7 @@ fun EditorScreenV2(
                             target,
                             androidx.compose.animation.core.tween(
                                 duration,
-                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                easing = overshootEasing,
                             ),
                         )
                         cursorAnimating = false
