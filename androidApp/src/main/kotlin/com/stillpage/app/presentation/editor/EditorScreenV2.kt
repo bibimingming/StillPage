@@ -1826,6 +1826,13 @@ fun EditorScreenV2(
                         onDeleteChapter = { chapterId ->
                             scope.launch {
                                 val access = rootRepository.openFileAccess() ?: return@launch
+                                // 删除前先创建保护快照（误删可恢复）。
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        com.stillpage.core.domain.SnapshotRepository(access)
+                                            .create(current.folder, "删除前保护")
+                                    }
+                                }
                                 val result = withContext(Dispatchers.IO) {
                                     ChapterManager(access).deleteChapter(current.folder, chapterId)
                                 }

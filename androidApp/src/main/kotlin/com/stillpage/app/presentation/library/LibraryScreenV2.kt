@@ -617,6 +617,13 @@ fun LibraryScreenV2(
                     androidx.compose.material3.TextButton(onClick = {
                         scope.launch {
                             val access = rootRepository.openFileAccess() ?: return@launch
+                            // 删除前先创建保护快照（误删可恢复）。
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    com.stillpage.core.domain.SnapshotRepository(access)
+                                        .create(card.project.folder, "删除前保护")
+                                }
+                            }
                             val result = withContext(Dispatchers.IO) {
                                 com.stillpage.app.data.library.ProjectDeleter(access)
                                     .delete(card.project.folder)
