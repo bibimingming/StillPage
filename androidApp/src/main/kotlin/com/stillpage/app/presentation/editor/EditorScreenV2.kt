@@ -1055,6 +1055,20 @@ fun EditorScreenV2(
                 }
 
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
+                // 顶栏/加号随滚动收缩：向下滚动隐藏，向上滚动或顶部时显示。
+                LaunchedEffect(scrollState) {
+                    var lastScroll = scrollState.value
+                    androidx.compose.runtime.snapshotFlow { scrollState.value }
+                        .collect { now ->
+                            topBarVisible = when {
+                                now <= (24 * density.density).toInt() -> true
+                                now < lastScroll - 8 -> true
+                                now > lastScroll + 24 -> false
+                                else -> topBarVisible
+                            }
+                            lastScroll = now
+                        }
+                }
                 var dragStartScroll by remember { mutableStateOf(0) }
                 var dragAccum by remember { mutableStateOf(0f) }
                 // 匀速滑动：松手立即停止（无惯性、无加减速），拖动时 1:1 跟手。
