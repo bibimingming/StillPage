@@ -1273,17 +1273,23 @@ fun EditorScreenV2(
 
                 // 侧边滚动条（纯纯写作风格小块）：滚动时淡入、停止 0.1s 淡出。
                 var showScrollBar by remember { mutableStateOf(false) }
+                var scrollBarDragging by remember { mutableStateOf(false) }
                 LaunchedEffect(scrollState) {
-                    androidx.compose.runtime.snapshotFlow { scrollState.isScrollInProgress }
-                        .collect { scrolling ->
-                            if (scrolling) {
-                                showScrollBar = true
-                            } else {
-                                // 停止滚动后等待 1.5 秒再淡出（给用户点滑块的时间）。
-                                kotlinx.coroutines.delay(1500)
-                                showScrollBar = false
-                            }
+                    // 滚动值变化即显示；停止 1.5s 后淡出（拖动滑块期间保持显示）。
+                    androidx.compose.runtime.snapshotFlow { scrollState.value }
+                        .collect { _ ->
+                            showScrollBar = true
                         }
+                }
+                LaunchedEffect(scrollState, scrollBarDragging) {
+                    androidx.compose.runtime.snapshotFlow {
+                        scrollState.isScrollInProgress to scrollBarDragging
+                    }.collect { (scrolling, dragging) ->
+                        if (!scrolling && !dragging) {
+                            kotlinx.coroutines.delay(1500)
+                            if (!scrollBarDragging) showScrollBar = false
+                        }
+                    }
                 }
                 AnimatedVisibility(
                     visible = showScrollBar,
@@ -1311,7 +1317,11 @@ fun EditorScreenV2(
                             .background(Color(0xFF1F1F1F))
                             .pointerInput(max) {
                                 detectDragGestures(
-                                    onDragStart = { dragAccum = 0f },
+                                    onDragStart = {
+                                        dragAccum = 0f
+                                        scrollBarDragging = true
+                                        showScrollBar = true
+                                    },
                                     onDrag = { change, amount ->
                                         change.consume()
                                         dragAccum += amount.y
@@ -1324,6 +1334,12 @@ fun EditorScreenV2(
                                             ) }
                                             dragAccum = 0f
                                         }
+                                    },
+                                    onDragEnd = {
+                                        scrollBarDragging = false
+                                    },
+                                    onDragCancel = {
+                                        scrollBarDragging = false
                                     },
                                 )
                             },
