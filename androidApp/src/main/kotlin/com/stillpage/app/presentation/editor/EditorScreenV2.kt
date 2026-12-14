@@ -718,21 +718,6 @@ fun EditorScreenV2(
                 val cursorBlinkAlpha = remember {
                     androidx.compose.animation.core.Animatable(1f)
                 }
-                // 选择自动消失：选择 0.3s 后清空（选择柄淡出）。
-                LaunchedEffect(textState) {
-                    androidx.compose.runtime.snapshotFlow { textState.selection }
-                        .collect { selection ->
-                            if (selection.start != selection.end) {
-                                val selectionEnd = selection.end
-                                kotlinx.coroutines.delay(300)
-                                textState.edit {
-                                    this.selection = androidx.compose.ui.text.TextRange(
-                                        selectionEnd.coerceIn(0, textState.text.toString().length),
-                                    )
-                                }
-                            }
-                        }
-                }
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow {
                         val layout = layoutResult
@@ -1010,7 +995,7 @@ fun EditorScreenV2(
                         override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
                             initialVelocity: Float,
                         ): Float = with(defaultFling) {
-                            this@performFling.performFling(initialVelocity * 0.5f)
+                            this@performFling.performFling(initialVelocity * 0.3f)
                         }
                     }
                 }
@@ -1285,18 +1270,40 @@ fun EditorScreenV2(
                 }
 
                 // 侧边滚动条：滚动时显示的小长方形（指示位置与比例）。
-                if (scrollState.isScrollInProgress) {
+                if (scrollState.isScrollInProgress || scrollState.value > 0) {
                     val max = scrollState.maxValue
                     val ratio = if (max > 0) scrollState.value.toFloat() / max else 0f
+                    var dragOffset by remember { mutableStateOf(0f) }
+                    var dragStartRatio by remember { mutableStateOf(0f) }
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(end = 4.dp)
-                            .width(3.dp)
+                            .width(8.dp)
                             .height(44.dp)
-                            .offset(y = ((ratio - 0.5f) * 400).dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFFD8D8D8).copy(alpha = 0.5f)),
+                            .offset(y = ((ratio - 0.5f) * 400 + dragOffset).dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFFD8D8D8).copy(alpha = 0.6f))
+                            .pointerInput(max) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        dragOffset = 0f
+                                        dragStartRatio = ratio
+                                    },
+                                    onDrag = { change, amount ->
+                                        dragOffset += amount.y
+                                        change.consume()
+                                        // 滚动条拖动距离 → 内容滚动（滚动条行程 400dp ↔ 全文）。
+                                        val newRatio = (dragStartRatio + dragOffset / 400f)
+                                            .coerceIn(0f, 1f)
+                                        scope.launch {
+                                            scrollState.scrollTo((newRatio * max).toInt())
+                                        }
+                                    },
+                                    onDragEnd = { dragOffset = 0f },
+                                    onDragCancel = { dragOffset = 0f },
+                                )
+                            },
                     )
                 }
 
