@@ -1271,70 +1271,94 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 侧边滚动条（网页模式）：滑块高度按内容比例、拖动 1:1 跟手。
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(14.dp)
-                        .pointerInput(scrollState.maxValue) {
-                            detectTapGestures { tap ->
-                                val max = scrollState.maxValue
-                                if (max > 0) {
-                                    val containerH = (screenHeightPx - imeBottomPx).toFloat()
-                                    val ratio = (tap.y / containerH).coerceIn(0f, 1f)
-                                    scope.launch {
-                                        scrollState.scrollTo((ratio * max).toInt())
-                                    }
-                                }
+                // 侧边滚动条（纯纯写作风格小块）：滚动时淡入、停止 0.1s 淡出。
+                var showScrollBar by remember { mutableStateOf(false) }
+                LaunchedEffect(scrollState) {
+                    androidx.compose.runtime.snapshotFlow { scrollState.isScrollInProgress }
+                        .collect { scrolling ->
+                            if (scrolling) {
+                                showScrollBar = true
+                            } else {
+                                kotlinx.coroutines.delay(100)
+                                showScrollBar = false
                             }
                         }
-                        .pointerInput(scrollState.maxValue) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    dragStartScroll = scrollState.value
-                                },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    dragAccum += amount.y
-                                    // 手指移动 → 内容按比例滚动（滑块跟手）。
-                                    val max = scrollState.maxValue
-                                    val containerH = (screenHeightPx - imeBottomPx).toFloat()
-                                    if (max > 0 && containerH > 0) {
-                                        val contentH = max + containerH
-                                        val thumbH = (containerH * containerH / contentH)
-                                            .coerceAtLeast(40f)
-                                        val trackH = (containerH - thumbH).coerceAtLeast(1f)
-                                        val targetRatio = (dragStartScroll / max.toFloat() +
-                                            dragAccum / trackH).coerceIn(0f, 1f)
-                                        scope.launch {
-                                            scrollState.scrollTo((targetRatio * max).toInt())
-                                        }
-                                    }
-                                },
-                                onDragEnd = { dragAccum = 0f },
-                                onDragCancel = { dragAccum = 0f },
-                            )
-                        },
+                }
+                AnimatedVisibility(
+                    visible = showScrollBar,
+                    enter = fadeIn(androidx.compose.animation.core.tween(150)),
+                    exit = fadeOut(androidx.compose.animation.core.tween(100)),
+                    modifier = Modifier.align(Alignment.CenterEnd),
                 ) {
-                    // 滑块：高度 = 视口/内容比例（网页模式），位置随滚动比例。
                     val max = scrollState.maxValue
                     val containerH = (screenHeightPx - imeBottomPx).toFloat()
-                    if (max > 0 && containerH > 0f) {
-                        val contentH = max + containerH
-                        val thumbH = (containerH * containerH / contentH)
-                            .coerceAtLeast(40f)
-                        val trackH = (containerH - thumbH).coerceAtLeast(1f)
-                        val ratio = (scrollState.value / max.toFloat()).coerceIn(0f, 1f)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(with(density) { thumbH.toDp() })
-                                .offset { IntOffset(0, (ratio * trackH).toInt()) }
-                                .padding(horizontal = 3.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFD8D8D8).copy(alpha = 0.45f)),
-                        )
+                    val blockH = 56.dp
+                    val blockHPx = with(density) { blockH.toPx() }
+                    val ratio = if (max > 0) {
+                        (scrollState.value / max.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val blockOffsetPx = ratio * (containerH - blockHPx).coerceAtLeast(0f)
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 2.dp)
+                            .width(28.dp)
+                            .height(blockH)
+                            .offset { IntOffset(0, blockOffsetPx.toInt()) }
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF1F1F1F))
+                            .pointerInput(max) {
+                                detectDragGestures(
+                                    onDragStart = { dragAccum = 0f },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragAccum += amount.y
+                                        if (max > 0) {
+                                            val trackH = (containerH - blockHPx)
+                                                .coerceAtLeast(1f)
+                                            val delta = (dragAccum / trackH * max).toInt()
+                                            scope.launch { scrollState.scrollTo(
+                                                (scrollState.value + delta).coerceIn(0, max),
+                                            ) }
+                                            dragAccum = 0f
+                                        }
+                                    },
+                                )
+                            },
+                    ) {
+                        // 上下两个相对三角（点击上下滚一屏）。
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "\u25B2",
+                                fontSize = 10.sp,
+                                color = Color(0xFFD8D8D8),
+                                modifier = Modifier.clickable {
+                                    scope.launch {
+                                        scrollState.animateScrollTo(
+                                            (scrollState.value - 600).coerceAtLeast(0),
+                                        )
+                                    }
+                                },
+                            )
+                            Text(
+                                text = "\u25BC",
+                                fontSize = 10.sp,
+                                color = Color(0xFFD8D8D8),
+                                modifier = Modifier.clickable {
+                                    scope.launch {
+                                        scrollState.animateScrollTo(
+                                            (scrollState.value + 600)
+                                                .coerceAtMost(scrollState.maxValue),
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
 
