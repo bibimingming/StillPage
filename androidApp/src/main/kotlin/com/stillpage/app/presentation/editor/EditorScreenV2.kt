@@ -172,6 +172,7 @@ fun EditorScreenV2(
     var catalogExcerpts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var catalogEdited by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var showChapterMeta by remember { mutableStateOf(true) }
+    var showEditedTime by remember { mutableStateOf(true) }
     var numberingMode by remember {
         mutableStateOf(com.stillpage.core.domain.NumberingMode.WholeBook)
     }
@@ -209,6 +210,7 @@ fun EditorScreenV2(
 
     LaunchedEffect(Unit) {
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
+        showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingMode = AppPreferences.getNumberingMode(context)
     }
     // 打开目录时刷新章节编辑时间。
@@ -1769,6 +1771,7 @@ fun EditorScreenV2(
                         items = catalogItems,
                         volumes = catalogVolumes,
                         showMeta = showChapterMeta,
+                        showEditedTime = showEditedTime,
                         onRenameVolume = { volumeId, newTitle ->
                             scope.launch {
                                 val access = rootRepository.openFileAccess() ?: return@launch
@@ -2308,6 +2311,7 @@ private fun CatalogOverlay(
     items: List<CatalogItem>,
     volumes: List<com.stillpage.core.domain.VolumeRef>,
     showMeta: Boolean,
+    showEditedTime: Boolean,
     onRenameVolume: (String, String) -> Unit,
     onMoveVolumeUp: (String) -> Unit = {},
     onMoveVolumeDown: (String) -> Unit = {},
@@ -2509,6 +2513,7 @@ private fun CatalogOverlay(
                                 item = chapter,
                                 indent = true,
                                 showMeta = showMeta,
+                                showEditedTime = showEditedTime,
                                 onSelect = onSelect,
                                 modifier = Modifier.graphicsLayer { translationY = shift },
                                 onDragStart = {
@@ -2603,6 +2608,7 @@ private fun CatalogOverlay(
                                 item = chapter,
                                 indent = false,
                                 showMeta = showMeta,
+                                showEditedTime = showEditedTime,
                                 onSelect = onSelect,
                                 modifier = Modifier.graphicsLayer { translationY = shift },
                                 onDragStart = {
@@ -2757,6 +2763,7 @@ private fun CatalogRow(
     item: CatalogItem,
     indent: Boolean,
     showMeta: Boolean,
+    showEditedTime: Boolean,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     onDragStart: () -> Unit = {},
@@ -2803,8 +2810,7 @@ private fun CatalogRow(
                 },
                 fontFamily = FontFamily.Serif,
                 fontSize = 16.sp,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                // 标题完整显示（不截断、允许换行）。
                 color = MaterialTheme.colorScheme.onBackground,
             )
             if (item.excerpt.isNotBlank()) {
@@ -2816,7 +2822,7 @@ private fun CatalogRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 )
             }
-            if (showMeta) {
+            if (showEditedTime) {
                 Text(
                     text = if (item.editedAtMillis > 0) {
                         "更新于 ${formatEditedTime(item.editedAtMillis)}"

@@ -41,11 +41,13 @@ fun SettingsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var prefs by remember { mutableStateOf<EditorPreferences?>(null) }
     var showChapterMeta by remember { mutableStateOf(true) }
+    var showEditedTime by remember { mutableStateOf(true) }
     var numberingWholeBook by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         prefs = AppPreferences.getEditorPreferences(context)
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
+        showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingWholeBook = AppPreferences.getNumberingMode(context) ==
             com.stillpage.core.domain.NumberingMode.WholeBook
     }
@@ -151,7 +153,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "目录显示编号与编辑时间",
+                            text = "目录显示章节编号与字数",
                             fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
@@ -161,6 +163,35 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 showChapterMeta = checked
                                 scope.launch {
                                     AppPreferences.setShowChapterMeta(context, checked)
+                                }
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onBackground,
+                                checkedTrackColor = MaterialTheme.colorScheme.surface,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                uncheckedTrackColor = MaterialTheme.colorScheme.surface,
+                                uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                            ),
+                        )
+                    }
+
+                    // 编辑时间显示开关（独立）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "目录显示最后编辑时间",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = showEditedTime,
+                            onCheckedChange = { checked ->
+                                showEditedTime = checked
+                                scope.launch {
+                                    AppPreferences.setShowEditedTime(context, checked)
                                 }
                             },
                             colors = androidx.compose.material3.SwitchDefaults.colors(

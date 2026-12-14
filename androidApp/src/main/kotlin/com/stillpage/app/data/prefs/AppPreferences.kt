@@ -39,6 +39,7 @@ object AppPreferences {
     private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
     private val NUMBERING_MODE = stringPreferencesKey("chapter_numbering_mode")
     private val SHOW_CHAPTER_META = booleanPreferencesKey("show_chapter_meta")
+    private val SHOW_EDITED_TIME = booleanPreferencesKey("show_edited_time")
 
     suspend fun setLastChapterId(context: Context, projectId: String, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -182,9 +183,19 @@ object AppPreferences {
             }
             .toMap()
 
-    /** 目录中是否显示章节编号/编辑时间。 */
+    /** 目录中是否显示章节编号/字数。 */
     suspend fun getShowChapterMeta(context: Context): Boolean =
         context.stillpagePrefs.data.first()[SHOW_CHAPTER_META] ?: true
+
+    /** 目录中是否显示最后编辑时间（独立开关）。 */
+    suspend fun getShowEditedTime(context: Context): Boolean =
+        context.stillpagePrefs.data.first()[SHOW_EDITED_TIME] ?: true
+
+    suspend fun setShowEditedTime(context: Context, show: Boolean) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[SHOW_EDITED_TIME] = show
+        }
+    }
 
     suspend fun setShowChapterMeta(context: Context, show: Boolean) {
         context.stillpagePrefs.edit { preferences ->
