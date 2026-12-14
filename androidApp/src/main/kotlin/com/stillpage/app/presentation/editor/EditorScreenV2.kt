@@ -1324,7 +1324,8 @@ fun EditorScreenV2(
                     modifier = Modifier.align(Alignment.TopEnd),
                 ) {
                     val max = scrollState.maxValue
-                    val containerH = (screenHeightPx - imeBottomPx).toFloat()
+                    // 固定按屏幕高度计算（不随输入法高度变化，位置稳定）。
+                    val containerH = screenHeightPx.toFloat()
                     val blockH = 56.dp
                     val blockHPx = with(density) { blockH.toPx() }
                     val ratio = if (max > 0) {
