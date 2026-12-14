@@ -1293,8 +1293,31 @@ fun EditorScreenV2(
                 }
                 AnimatedVisibility(
                     visible = showScrollBar,
-                    enter = fadeIn(androidx.compose.animation.core.tween(150)),
-                    exit = fadeOut(androidx.compose.animation.core.tween(100)),
+                    // 呼入：从屏幕右侧向左滑入；呼出：向右侧滑出（非线性缓动）。
+                    enter = androidx.compose.animation.slideInHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            200,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
+                    ) { fullWidth -> fullWidth } +
+                        fadeIn(
+                            androidx.compose.animation.core.tween(
+                                150,
+                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                            ),
+                        ),
+                    exit = androidx.compose.animation.slideOutHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            180,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
+                    ) { fullWidth -> fullWidth } +
+                        fadeOut(
+                            androidx.compose.animation.core.tween(
+                                120,
+                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                            ),
+                        ),
                     modifier = Modifier.align(Alignment.TopEnd),
                 ) {
                     val max = scrollState.maxValue
