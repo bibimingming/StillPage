@@ -551,12 +551,6 @@ fun EditorScreenV2(
             // 状态属于其他项目（导航复用残留）：强制重新加载。
             state = EditorV2State.Loading
         }
-        if (currentState is EditorV2State.Ready) {
-            android.util.Log.d(
-                "Stillpage",
-                "编辑器渲染: 参数=$projectId 显示=${currentState.projectTitle}/${currentState.chapterTitle} statePid=${currentState.projectId}",
-            )
-        }
         when (val current = state) {
             EditorV2State.Loading -> Box(
                 modifier = Modifier.fillMaxSize(),
@@ -998,8 +992,14 @@ fun EditorScreenV2(
                     object : androidx.compose.foundation.gestures.FlingBehavior {
                         override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
                             initialVelocity: Float,
-                        ): Float = with(defaultFlingBehavior) {
-                            this@performFling.performFling(initialVelocity * 0.05f)
+                        ): Float {
+                            android.util.Log.d(
+                                "Stillpage",
+                                "fling velocity=$initialVelocity scaled=${initialVelocity * 0.01f}",
+                            )
+                            return with(defaultFlingBehavior) {
+                                this@performFling.performFling(initialVelocity * 0.01f)
+                            }
                         }
                     }
                 }
