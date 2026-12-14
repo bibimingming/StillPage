@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.debounce
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -91,6 +93,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
@@ -697,67 +700,55 @@ fun EditorScreenV2(
                 var layoutResult by remember {
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
-                // 自绘光标（移动动画）：Mwriter 方案（距离自适应时长 + Overshoot 回弹）。
-                val cursorXAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-                val cursorYAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+                // 自绘光标（移动动画）：单一 Offset 动画（x/y 同步）。
+                val cursorPosAnim = remember {
+                    androidx.compose.animation.core.Animatable(
+                        androidx.compose.ui.geometry.Offset.Zero,
+                        Offset.VectorConverter,
+                    )
+                }
                 var cursorHeightPx by remember { mutableStateOf(0f) }
                 var cursorAnimating by remember { mutableStateOf(false) }
                 var cursorBlinkVisible by remember { mutableStateOf(true) }
                 val cursorBlinkAlpha = remember {
                     androidx.compose.animation.core.Animatable(1f)
                 }
-                LaunchedEffect(textState, layoutResult) {
+                LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow {
                         val layout = layoutResult
                         if (layout == null) null else {
                             val selection = textState.selection
                             val cursor = maxOf(selection.start, selection.end)
                                 .coerceIn(0, textState.text.toString().length)
-                            layout.getCursorRect(cursor) to layout
+                            layout.getCursorRect(cursor)
                         }
-                    }.collect { pair ->
-                        if (pair == null) return@collect
-                        val (rect, layout) = pair
-                        val fromX = cursorXAnim.value
-                        val fromY = cursorYAnim.value
-                        // 光标高度按字号（与实际文字高度匹配，避免高出文字）。
+                    }.collect { rect ->
+                        if (rect == null) return@collect
+                        val from = cursorPosAnim.value
+                        // 光标高度按字号。
                         val fontSizePx = with(density) {
                             editorPrefs.fontSizeSp.sp.toPx()
                         }
                         cursorHeightPx = fontSizePx * 1.15f
-                        // 与行高垂直居中，消除"上方高出"。
                         val alignedTop = rect.top + (rect.height - cursorHeightPx) / 2f
-                        val targetRect = rect.copy(top = alignedTop, bottom = alignedTop + cursorHeightPx)
-                        val dx = targetRect.left - fromX
-                        val dy = targetRect.top - fromY
-                        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                        val target = androidx.compose.ui.geometry.Offset(
+                            rect.left,
+                            alignedTop,
+                        )
+                        val dist = (target - from).getDistance()
                         if (dist < 2f && cursorHeightPx > 0f) {
-                            cursorXAnim.snapTo(targetRect.left)
-                            cursorYAnim.snapTo(targetRect.top)
+                            cursorPosAnim.snapTo(target)
                             return@collect
                         }
                         val duration = (120 + (dist * 0.3f).toInt()).coerceIn(120, 400)
                         cursorAnimating = true
-                        kotlinx.coroutines.coroutineScope {
-                            launch {
-                                cursorXAnim.animateTo(
-                                    targetRect.left,
-                                    androidx.compose.animation.core.tween(
-                                        duration,
-                                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                                    ),
-                                )
-                            }
-                            launch {
-                                cursorYAnim.animateTo(
-                                    targetRect.top,
-                                    androidx.compose.animation.core.tween(
-                                        duration,
-                                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                                    ),
-                                )
-                            }
-                        }
+                        cursorPosAnim.animateTo(
+                            target,
+                            androidx.compose.animation.core.tween(
+                                duration,
+                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                            ),
+                        )
                         cursorAnimating = false
                     }
                 }
@@ -1197,6 +1188,7 @@ fun EditorScreenV2(
                         androidx.compose.foundation.text.selection.LocalTextSelectionColors
                             provides textSelectionColors,
                     ) {
+                    Box {
                     BasicTextField(
                         state = textState,
                         textStyle = androidx.compose.ui.text.TextStyle(
@@ -1212,41 +1204,36 @@ fun EditorScreenV2(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(textFieldFocus)
-                            .drawWithContent {
-                                // 先画文字，再画光标（光标在文字之上）。
-                                drawContent()
-                                if (cursorHeightPx > 0f) {
-                                    val alpha = if (cursorAnimating) {
-                                        1f
-                                    } else {
-                                        cursorBlinkAlpha.value
-                                    }
-                                    if (alpha > 0f) {
-                                        val x = cursorXAnim.value
-                                        val y = cursorYAnim.value
-                                        drawRoundRect(
-                                            color = androidx.compose.ui.graphics.Color(
-                                                0xFFD8D8D8,
-                                            ).copy(alpha = alpha),
-                                            topLeft = androidx.compose.ui.geometry.Offset(x, y),
-                                            size = androidx.compose.ui.geometry.Size(
-                                                2.5.dp.toPx(),
-                                                cursorHeightPx,
-                                            ),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                                                1.dp.toPx(),
-                                                1.dp.toPx(),
-                                            ),
-                                        )
-                                    }
-                                }
-                            },
+                            ,
                         onTextLayout = { getResult -> layoutResult = getResult() },
                         // 隐藏系统光标（由自绘光标替代）。
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(
                             androidx.compose.ui.graphics.Color.Transparent,
                         ),
                     )
+                    // 自绘光标：独立绘制层（不触发文字重绘，性能更好）。
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        if (cursorHeightPx > 0f) {
+                            val alpha = if (cursorAnimating) 1f else cursorBlinkAlpha.value
+                            if (alpha > 0f) {
+                                val pos = cursorPosAnim.value
+                                drawRoundRect(
+                                    color = androidx.compose.ui.graphics.Color(0xFFD8D8D8)
+                                        .copy(alpha = alpha),
+                                    topLeft = pos,
+                                    size = androidx.compose.ui.geometry.Size(
+                                        2.5.dp.toPx(),
+                                        cursorHeightPx,
+                                    ),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                        1.dp.toPx(),
+                                        1.dp.toPx(),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    }
                     }
                     // 底部色块：永久预留的键盘空间，点击可呼出输入法（无按压反馈）。
                     Box(
