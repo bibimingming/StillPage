@@ -987,6 +987,8 @@ fun EditorScreenV2(
                 }
 
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
+                var dragStartScroll by remember { mutableStateOf(0) }
+                var dragAccum by remember { mutableStateOf(0f) }
                 // 滚动阻力：fling 初始速度减半（降低滚动惯性）。
                 val defaultFling = androidx.compose.foundation.gestures.ScrollableDefaults
                     .flingBehavior()
@@ -1269,42 +1271,71 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 侧边滚动条：滚动时显示的小长方形（指示位置与比例）。
-                if (scrollState.isScrollInProgress || scrollState.value > 0) {
-                    val max = scrollState.maxValue
-                    val ratio = if (max > 0) scrollState.value.toFloat() / max else 0f
-                    var dragOffset by remember { mutableStateOf(0f) }
-                    var dragStartRatio by remember { mutableStateOf(0f) }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 4.dp)
-                            .width(8.dp)
-                            .height(44.dp)
-                            .offset(y = ((ratio - 0.5f) * 400).dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFFD8D8D8).copy(alpha = 0.6f))
-                            .pointerInput(max) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        dragOffset = 0f
-                                        dragStartRatio = ratio
-                                    },
-                                    onDrag = { change, amount ->
-                                        dragOffset += amount.y
-                                        change.consume()
-                                        // 滚动条拖动距离 → 内容滚动（滚动条行程 400dp ↔ 全文）。
-                                        val newRatio = (dragStartRatio + dragOffset / 400f)
-                                            .coerceIn(0f, 1f)
+                // 侧边滚动条（网页模式）：滑块高度按内容比例、拖动 1:1 跟手。
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(14.dp)
+                        .pointerInput(scrollState.maxValue) {
+                            detectTapGestures { tap ->
+                                val max = scrollState.maxValue
+                                if (max > 0) {
+                                    val containerH = (screenHeightPx - imeBottomPx).toFloat()
+                                    val ratio = (tap.y / containerH).coerceIn(0f, 1f)
+                                    scope.launch {
+                                        scrollState.scrollTo((ratio * max).toInt())
+                                    }
+                                }
+                            }
+                        }
+                        .pointerInput(scrollState.maxValue) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragStartScroll = scrollState.value
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragAccum += amount.y
+                                    // 手指移动 → 内容按比例滚动（滑块跟手）。
+                                    val max = scrollState.maxValue
+                                    val containerH = (screenHeightPx - imeBottomPx).toFloat()
+                                    if (max > 0 && containerH > 0) {
+                                        val contentH = max + containerH
+                                        val thumbH = (containerH * containerH / contentH)
+                                            .coerceAtLeast(40f)
+                                        val trackH = (containerH - thumbH).coerceAtLeast(1f)
+                                        val targetRatio = (dragStartScroll / max.toFloat() +
+                                            dragAccum / trackH).coerceIn(0f, 1f)
                                         scope.launch {
-                                            scrollState.scrollTo((newRatio * max).toInt())
+                                            scrollState.scrollTo((targetRatio * max).toInt())
                                         }
-                                    },
-                                    onDragEnd = { dragOffset = 0f },
-                                    onDragCancel = { dragOffset = 0f },
-                                )
-                            },
-                    )
+                                    }
+                                },
+                                onDragEnd = { dragAccum = 0f },
+                                onDragCancel = { dragAccum = 0f },
+                            )
+                        },
+                ) {
+                    // 滑块：高度 = 视口/内容比例（网页模式），位置随滚动比例。
+                    val max = scrollState.maxValue
+                    val containerH = (screenHeightPx - imeBottomPx).toFloat()
+                    if (max > 0 && containerH > 0f) {
+                        val contentH = max + containerH
+                        val thumbH = (containerH * containerH / contentH)
+                            .coerceAtLeast(40f)
+                        val trackH = (containerH - thumbH).coerceAtLeast(1f)
+                        val ratio = (scrollState.value / max.toFloat()).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(with(density) { thumbH.toDp() })
+                                .offset { IntOffset(0, (ratio * trackH).toInt()) }
+                                .padding(horizontal = 3.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFFD8D8D8).copy(alpha = 0.45f)),
+                        )
+                    }
                 }
 
                 // 底部工具栏：全宽、高度减半；仅键盘弹出时显示，随键盘同步出现/消失。
