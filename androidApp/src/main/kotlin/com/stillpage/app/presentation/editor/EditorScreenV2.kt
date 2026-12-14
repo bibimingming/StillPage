@@ -83,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -680,6 +681,11 @@ fun EditorScreenV2(
 
             is EditorV2State.Ready -> {
                 // state-based 文本输入：光标由 TextFieldState 内部管理，点击位置定位准确。
+                val textSelectionColors = androidx.compose.foundation.text.selection.TextSelectionColors(
+                    handleColor = androidx.compose.ui.graphics.Color(0xFFD8D8D8),
+                    backgroundColor = androidx.compose.ui.graphics.Color(0xFFD8D8D8)
+                        .copy(alpha = 0.25f),
+                )
                 val textState = remember(current.chapterId) {
                     androidx.compose.foundation.text.input.TextFieldState(
                         initialText = current.text,
@@ -1187,6 +1193,10 @@ fun EditorScreenV2(
                         ),
                     )
                     Spacer(modifier = Modifier.size(16.dp))
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.foundation.text.selection.LocalTextSelectionColors
+                            provides textSelectionColors,
+                    ) {
                     BasicTextField(
                         state = textState,
                         textStyle = androidx.compose.ui.text.TextStyle(
@@ -1202,8 +1212,9 @@ fun EditorScreenV2(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(textFieldFocus)
-                            .drawBehind {
-                                // 自绘光标（带移动动画与闪烁）。
+                            .drawWithContent {
+                                // 先画文字，再画光标（光标在文字之上）。
+                                drawContent()
                                 if (cursorHeightPx > 0f) {
                                     val alpha = if (cursorAnimating) {
                                         1f
@@ -1236,6 +1247,7 @@ fun EditorScreenV2(
                             androidx.compose.ui.graphics.Color.Transparent,
                         ),
                     )
+                    }
                     // 底部色块：永久预留的键盘空间，点击可呼出输入法（无按压反馈）。
                     Box(
                         modifier = Modifier
