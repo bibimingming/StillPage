@@ -697,11 +697,15 @@ fun EditorScreenV2(
                 var cursorHeightPx by remember { mutableStateOf(0f) }
                 var cursorAnimating by remember { mutableStateOf(false) }
                 var cursorBlinkVisible by remember { mutableStateOf(true) }
+                val cursorBlinkAlpha = remember {
+                    androidx.compose.animation.core.Animatable(1f)
+                }
                 LaunchedEffect(textState, layoutResult) {
                     androidx.compose.runtime.snapshotFlow {
                         val layout = layoutResult
                         if (layout == null) null else {
-                            val cursor = textState.selection.start
+                            val selection = textState.selection
+                            val cursor = maxOf(selection.start, selection.end)
                                 .coerceIn(0, textState.text.toString().length)
                             layout.getCursorRect(cursor) to layout
                         }
@@ -710,14 +714,20 @@ fun EditorScreenV2(
                         val (rect, layout) = pair
                         val fromX = cursorXAnim.value
                         val fromY = cursorYAnim.value
-                        cursorHeightPx = rect.height.takeIf { it > 0f }
-                            ?: layout.getLineBottom(0).let { 0f }
-                        val dx = rect.left - fromX
-                        val dy = rect.top - fromY
+                        // 光标高度按字号（与实际文字高度匹配，避免高出文字）。
+                        val fontSizePx = with(density) {
+                            editorPrefs.fontSizeSp.sp.toPx()
+                        }
+                        cursorHeightPx = fontSizePx * 1.15f
+                        // 与行高垂直居中，消除"上方高出"。
+                        val alignedTop = rect.top + (rect.height - cursorHeightPx) / 2f
+                        val targetRect = rect.copy(top = alignedTop, bottom = alignedTop + cursorHeightPx)
+                        val dx = targetRect.left - fromX
+                        val dy = targetRect.top - fromY
                         val dist = kotlin.math.sqrt(dx * dx + dy * dy)
                         if (dist < 2f && cursorHeightPx > 0f) {
-                            cursorXAnim.snapTo(rect.left)
-                            cursorYAnim.snapTo(rect.top)
+                            cursorXAnim.snapTo(targetRect.left)
+                            cursorYAnim.snapTo(targetRect.top)
                             return@collect
                         }
                         val duration = (120 + (dist * 0.3f).toInt()).coerceIn(120, 400)
@@ -725,7 +735,7 @@ fun EditorScreenV2(
                         kotlinx.coroutines.coroutineScope {
                             launch {
                                 cursorXAnim.animateTo(
-                                    rect.left,
+                                    targetRect.left,
                                     androidx.compose.animation.core.tween(
                                         duration,
                                         easing = androidx.compose.animation.core.FastOutSlowInEasing,
@@ -734,7 +744,7 @@ fun EditorScreenV2(
                             }
                             launch {
                                 cursorYAnim.animateTo(
-                                    rect.top,
+                                    targetRect.top,
                                     androidx.compose.animation.core.tween(
                                         duration,
                                         easing = androidx.compose.animation.core.FastOutSlowInEasing,
@@ -745,11 +755,26 @@ fun EditorScreenV2(
                         cursorAnimating = false
                     }
                 }
-                // 光标闪烁（动画中保持可见）。
+                // 光标呼吸闪烁（alpha 渐变，动画中保持可见）。
                 LaunchedEffect(Unit) {
                     while (true) {
-                        kotlinx.coroutines.delay(650)
-                        cursorBlinkVisible = if (cursorAnimating) true else !cursorBlinkVisible
+                        if (cursorAnimating) {
+                            cursorBlinkAlpha.animateTo(
+                                1f,
+                                androidx.compose.animation.core.tween(200),
+                            )
+                        } else {
+                            cursorBlinkAlpha.animateTo(
+                                0.25f,
+                                androidx.compose.animation.core.tween(900,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                            )
+                            cursorBlinkAlpha.animateTo(
+                                1f,
+                                androidx.compose.animation.core.tween(900,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                            )
+                        }
                     }
                 }
                 // 撤销点：文本 + 当时光标位置（撤销后光标回到该点）。
@@ -1180,10 +1205,10 @@ fun EditorScreenV2(
                             .drawBehind {
                                 // 自绘光标（带移动动画与闪烁）。
                                 if (cursorHeightPx > 0f) {
-                                    val alpha = if (cursorAnimating || cursorBlinkVisible) {
+                                    val alpha = if (cursorAnimating) {
                                         1f
                                     } else {
-                                        0f
+                                        cursorBlinkAlpha.value
                                     }
                                     if (alpha > 0f) {
                                         val x = cursorXAnim.value
