@@ -1274,21 +1274,23 @@ fun EditorScreenV2(
                 // 侧边滚动条（纯纯写作风格小块）：滚动时淡入、停止 0.1s 淡出。
                 var showScrollBar by remember { mutableStateOf(false) }
                 var scrollBarDragging by remember { mutableStateOf(false) }
-                LaunchedEffect(scrollState) {
-                    // 滚动值变化即显示；停止 1.5s 后淡出（拖动滑块期间保持显示）。
-                    androidx.compose.runtime.snapshotFlow { scrollState.value }
-                        .collect { _ ->
+                LaunchedEffect(Unit) {
+                    // 轮询显示状态：有滚动/拖动活动就显示；静止 1.5s 后隐藏。
+                    var lastActivityAt = 0L
+                    var lastValue = scrollState.value
+                    while (true) {
+                        val now = System.currentTimeMillis()
+                        val valueChanged = scrollState.value != lastValue
+                        val active = scrollState.isScrollInProgress || scrollBarDragging ||
+                            valueChanged
+                        if (active) {
                             showScrollBar = true
+                            lastActivityAt = now
+                        } else if (showScrollBar && now - lastActivityAt > 1500) {
+                            showScrollBar = false
                         }
-                }
-                LaunchedEffect(scrollState, scrollBarDragging) {
-                    androidx.compose.runtime.snapshotFlow {
-                        scrollState.isScrollInProgress to scrollBarDragging
-                    }.collect { (scrolling, dragging) ->
-                        if (!scrolling && !dragging) {
-                            kotlinx.coroutines.delay(1500)
-                            if (!scrollBarDragging) showScrollBar = false
-                        }
+                        lastValue = scrollState.value
+                        kotlinx.coroutines.delay(100)
                     }
                 }
                 AnimatedVisibility(
