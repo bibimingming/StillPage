@@ -1293,38 +1293,29 @@ fun EditorScreenV2(
                         kotlinx.coroutines.delay(100)
                     }
                 }
-                AnimatedVisibility(
-                    visible = showScrollBar,
-                    // 呼入：从屏幕右侧向左滑入；呼出：向右侧滑出（非线性缓动）。
-                    // 呼入/呼出距离扩大（滑出屏幕外），时长放缓，视觉更自然。
-                    enter = androidx.compose.animation.slideInHorizontally(
-                        animationSpec = androidx.compose.animation.core.tween(
-                            400,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                        ),
-                    ) { fullWidth -> fullWidth + 300 } +
-                        fadeIn(
+                // 滚动条水平滑入/滑出（手动动画，保证滑出动画可见）。
+                val scrollBarX = remember { androidx.compose.animation.core.Animatable(320f) }
+                LaunchedEffect(showScrollBar) {
+                    if (showScrollBar) {
+                        scrollBarX.animateTo(
+                            0f,
                             androidx.compose.animation.core.tween(
-                                250,
+                                400,
                                 easing = androidx.compose.animation.core.FastOutSlowInEasing,
                             ),
-                        ),
-                    exit = androidx.compose.animation.slideOutHorizontally(
-                        animationSpec = androidx.compose.animation.core.tween(
-                            350,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                        ),
-                    ) { fullWidth -> fullWidth + 300 } +
-                        fadeOut(
+                        )
+                    } else {
+                        scrollBarX.animateTo(
+                            320f,
                             androidx.compose.animation.core.tween(
-                                250,
+                                350,
                                 easing = androidx.compose.animation.core.FastOutSlowInEasing,
                             ),
-                        ),
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
+                        )
+                    }
+                }
+                if (showScrollBar || scrollBarX.value < 319f) {
                     val max = scrollState.maxValue
-                    // 固定按屏幕高度计算（不随输入法高度变化，位置稳定）。
                     val containerH = screenHeightPx.toFloat()
                     val blockH = 56.dp
                     val blockHPx = with(density) { blockH.toPx() }
@@ -1333,14 +1324,14 @@ fun EditorScreenV2(
                     } else {
                         0f
                     }
-                    // 从顶部开始：ratio=0 在最顶部，ratio=1 在底部（不出屏）。
                     val blockOffsetPx = ratio * (containerH - blockHPx).coerceAtLeast(0f)
                     Box(
                         modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset { IntOffset(scrollBarX.value.dp.roundToPx(), blockOffsetPx.toInt()) }
                             .padding(end = 2.dp)
                             .width(28.dp)
                             .height(blockH)
-                            .offset { IntOffset(0, blockOffsetPx.toInt()) }
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF1F1F1F))
                             .pointerInput(max) {
@@ -1357,22 +1348,20 @@ fun EditorScreenV2(
                                             val trackH = (containerH - blockHPx)
                                                 .coerceAtLeast(1f)
                                             val delta = (dragAccum / trackH * max).toInt()
-                                            scope.launch { scrollState.scrollTo(
-                                                (scrollState.value + delta).coerceIn(0, max),
-                                            ) }
+                                            scope.launch {
+                                                scrollState.scrollTo(
+                                                    (scrollState.value + delta)
+                                                        .coerceIn(0, max),
+                                                )
+                                            }
                                             dragAccum = 0f
                                         }
                                     },
-                                    onDragEnd = {
-                                        scrollBarDragging = false
-                                    },
-                                    onDragCancel = {
-                                        scrollBarDragging = false
-                                    },
+                                    onDragEnd = { scrollBarDragging = false },
+                                    onDragCancel = { scrollBarDragging = false },
                                 )
                             },
                     ) {
-                        // 上下两个相对三角（点击上下滚一屏）。
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.SpaceEvenly,
