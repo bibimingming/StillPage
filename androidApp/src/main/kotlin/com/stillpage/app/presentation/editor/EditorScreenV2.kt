@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import com.stillpage.app.data.library.LibraryRootRepository
@@ -1032,18 +1033,24 @@ fun EditorScreenV2(
                                 (screenHeightPx - imeBottomPx).toDp()
                             },
                         )
-                        .verticalScroll(scrollState, flingBehavior = dampedFling)
-                        .pointerInput(Unit) {
-                            // 自定义拖动：降低滚动速度（手指移动 ×0.4），每次只滚一小段。
-                            detectDragGestures(
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    scope.launch {
-                                        scrollState.scrollBy(amount.y * 0.4f)
+                        .nestedScroll(
+                            remember {
+                                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                                    override fun onPreScroll(
+                                        available: androidx.compose.ui.geometry.Offset,
+                                        source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                                    ): androidx.compose.ui.geometry.Offset {
+                                        // 消费 60% 滚动量：只让剩余 40% 传给滚动容器（降速）。
+                                        return if (available.y != 0f) {
+                                            androidx.compose.ui.geometry.Offset(0f, available.y * 0.6f)
+                                        } else {
+                                            androidx.compose.ui.geometry.Offset.Zero
+                                        }
                                     }
-                                },
-                            )
-                        }
+                                }
+                            },
+                        )
+                        .verticalScroll(scrollState, flingBehavior = dampedFling)
                         .padding(
                             start = 24.dp,
                             end = 24.dp,
