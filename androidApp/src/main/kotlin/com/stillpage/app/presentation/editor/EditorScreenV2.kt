@@ -1968,6 +1968,17 @@ fun EditorScreenV2(
                         confirmButton = {
                             TextButton(onClick = {
                                 scope.launch {
+                                    // 覆盖外部版本前先创建保护快照（对方内容可恢复）。
+                                    val protectAccess = rootRepository.openFileAccess()
+                                    if (protectAccess != null) {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                com.stillpage.core.domain.SnapshotRepository(
+                                                    protectAccess,
+                                                ).create(current.folder, "冲突保护：外部版本")
+                                            }
+                                        }
+                                    }
                                     doSave(force = true)
                                     conflictExternal = false
                                 }
