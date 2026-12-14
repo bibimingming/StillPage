@@ -929,7 +929,18 @@ fun EditorScreenV2(
                             saveCount += 1
                             if (saveCount % 5 == 0) {
                                 runCatching {
-                                    AutoBackupService(access).backup(current.folder, chapterIdValue, snapshot)
+                                    AutoBackupService(access).backup(
+                                        current.folder, chapterIdValue, snapshot,
+                                    )
+                                }.onFailure {
+                                    android.util.Log.w("Stillpage", "自动备份失败", it)
+                                }.onSuccess { backup ->
+                                    if (backup is com.stillpage.core.domain.BackupResult.Failed) {
+                                        android.util.Log.w(
+                                            "Stillpage",
+                                            "自动备份失败：${backup.message}",
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1010,7 +1021,7 @@ fun EditorScreenV2(
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
                         .collectLatest { value ->
                             if (value == lastSavedText) return@collectLatest
-                            kotlinx.coroutines.delay(2000)
+                            kotlinx.coroutines.delay(800)
                             val previous = lastSavedText
                             if (previous != value) {
                                 undoStack.add(previous to textState.selection.start)
