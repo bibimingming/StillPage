@@ -991,12 +991,16 @@ fun EditorScreenV2(
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
                 var dragStartScroll by remember { mutableStateOf(0) }
                 var dragAccum by remember { mutableStateOf(0f) }
-                // 无惯性滚动：松手立即停止（消除快速滑动后的惯性滚动）。
-                val dampedFling = remember {
+                // 极低惯性：松手只滑一点点就停（默认 fling 速度 ×0.05）。
+                val defaultFlingBehavior = androidx.compose.foundation.gestures
+                    .ScrollableDefaults.flingBehavior()
+                val dampedFling = remember(defaultFlingBehavior) {
                     object : androidx.compose.foundation.gestures.FlingBehavior {
                         override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
                             initialVelocity: Float,
-                        ): Float = 0f
+                        ): Float = with(defaultFlingBehavior) {
+                            this@performFling.performFling(initialVelocity * 0.05f)
+                        }
                     }
                 }
                 val keyboardHeightPx = (220 * density.density).toInt()
