@@ -1295,7 +1295,7 @@ fun EditorScreenV2(
                     visible = showScrollBar,
                     enter = fadeIn(androidx.compose.animation.core.tween(150)),
                     exit = fadeOut(androidx.compose.animation.core.tween(100)),
-                    modifier = Modifier.align(Alignment.CenterEnd),
+                    modifier = Modifier.align(Alignment.TopEnd),
                 ) {
                     val max = scrollState.maxValue
                     val containerH = (screenHeightPx - imeBottomPx).toFloat()
@@ -1306,6 +1306,7 @@ fun EditorScreenV2(
                     } else {
                         0f
                     }
+                    // 从顶部开始：ratio=0 在最顶部，ratio=1 在底部（不出屏）。
                     val blockOffsetPx = ratio * (containerH - blockHPx).coerceAtLeast(0f)
                     Box(
                         modifier = Modifier
