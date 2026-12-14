@@ -718,6 +718,21 @@ fun EditorScreenV2(
                 val cursorBlinkAlpha = remember {
                     androidx.compose.animation.core.Animatable(1f)
                 }
+                // 选择自动消失：选择 0.3s 后清空（选择柄淡出）。
+                LaunchedEffect(textState) {
+                    androidx.compose.runtime.snapshotFlow { textState.selection }
+                        .collect { selection ->
+                            if (selection.start != selection.end) {
+                                val selectionEnd = selection.end
+                                kotlinx.coroutines.delay(300)
+                                textState.edit {
+                                    this.selection = androidx.compose.ui.text.TextRange(
+                                        selectionEnd.coerceIn(0, textState.text.toString().length),
+                                    )
+                                }
+                            }
+                        }
+                }
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow {
                         val layout = layoutResult
@@ -987,6 +1002,18 @@ fun EditorScreenV2(
                 }
 
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
+                // 滚动阻力：fling 初始速度减半（降低滚动惯性）。
+                val defaultFling = androidx.compose.foundation.gestures.ScrollableDefaults
+                    .flingBehavior()
+                val dampedFling = remember(defaultFling) {
+                    object : androidx.compose.foundation.gestures.FlingBehavior {
+                        override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
+                            initialVelocity: Float,
+                        ): Float = with(defaultFling) {
+                            this@performFling.performFling(initialVelocity * 0.5f)
+                        }
+                    }
+                }
                 var lastScroll by remember { mutableStateOf(current.initialScrollY) }
                 var firstScrollEvent by remember { mutableStateOf(true) }
 
@@ -1143,7 +1170,7 @@ fun EditorScreenV2(
                                 (screenHeightPx - imeBottomPx).toDp()
                             },
                         )
-                        .verticalScroll(scrollState)
+                        .verticalScroll(scrollState, flingBehavior = dampedFling)
                         .padding(
                             start = 24.dp,
                             end = 24.dp,
@@ -1254,6 +1281,22 @@ fun EditorScreenV2(
                                     textFieldFocus.requestFocus()
                                 }
                             },
+                    )
+                }
+
+                // 侧边滚动条：滚动时显示的小长方形（指示位置与比例）。
+                if (scrollState.isScrollInProgress) {
+                    val max = scrollState.maxValue
+                    val ratio = if (max > 0) scrollState.value.toFloat() / max else 0f
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 4.dp)
+                            .width(3.dp)
+                            .height(44.dp)
+                            .offset(y = ((ratio - 0.5f) * 400).dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color(0xFFD8D8D8).copy(alpha = 0.5f)),
                     )
                 }
 
