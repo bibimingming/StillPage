@@ -24,6 +24,7 @@ class SearchRepository(access: ProjectFileAccess) {
         metadata: ProjectMetadata,
         query: String,
         limit: Int = DEFAULT_LIMIT,
+        textProvider: ((String) -> String?)? = null,
     ): List<SearchHit> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -34,7 +35,9 @@ class SearchRepository(access: ProjectFileAccess) {
             if (hits.size >= limit) break
             val chapterId = runCatching { ChapterId.fromPersisted(chapter.id) }.getOrNull()
                 ?: continue
-            val text = when (val read = contentRepository.read(folder, chapterId)) {
+            val text = textProvider?.invoke(chapter.id) ?: when (
+                val read = contentRepository.read(folder, chapterId)
+            ) {
                 is ChapterTextResult.Success -> read.text
                 is ChapterTextResult.Failure -> continue
             }

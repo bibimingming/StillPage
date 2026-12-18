@@ -12,7 +12,8 @@ object EditorCache {
     var projectId: String? = null
     var folder: String? = null
     var metadata: ProjectMetadata? = null
-    val chapterTexts: MutableMap<String, String> = mutableMapOf()
+    val chapterTexts: MutableMap<String, String> =
+        java.util.concurrent.ConcurrentHashMap()
 
     fun isFor(projectId: String): Boolean = this.projectId == projectId && metadata != null
 

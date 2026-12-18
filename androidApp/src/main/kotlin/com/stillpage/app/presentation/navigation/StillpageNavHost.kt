@@ -145,6 +145,7 @@ fun StillpageNavHost() {
             EditorScreenV2(
                 projectId = projectId,
                 chapterIdParam = entry.arguments?.getString("chapterId"),
+                initialCursorParam = entry.arguments?.getInt("cursor") ?: 0,
                 onBack = {
                     // 软件主界面是编辑器：在编辑器退出即退出应用。
                     (context as? android.app.Activity)?.finish()
@@ -155,6 +156,11 @@ fun StillpageNavHost() {
                 onOpenSnapshots = { navController.navigate(Routes.SNAPSHOTS) },
                 onOpenChapter = { chapterId ->
                     navController.navigate(Routes.editor(projectId, chapterId)) {
+                        popUpTo(Routes.EDITOR_ROUTE) { inclusive = true }
+                    }
+                },
+                onOpenChapterAt = { chapterId, cursor ->
+                    navController.navigate(Routes.editor(projectId, chapterId, cursor)) {
                         popUpTo(Routes.EDITOR_ROUTE) { inclusive = true }
                     }
                 },

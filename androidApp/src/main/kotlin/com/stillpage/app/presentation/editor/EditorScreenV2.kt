@@ -53,6 +53,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.layout.heightIn
+import com.stillpage.core.domain.SearchHit
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
@@ -171,6 +178,8 @@ fun EditorScreenV2(
     onOpenSnapshots: () -> Unit = {},
     onOpenChapter: (String) -> Unit = {},
     onOpenLibraryWithCreate: () -> Unit = {},
+    initialCursorParam: Int = 0,
+    onOpenChapterAt: (String, Int) -> Unit = { chapterId, _ -> onOpenChapter(chapterId) },
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
@@ -178,6 +187,10 @@ fun EditorScreenV2(
     var mode by remember { mutableStateOf(EditorMode.Normal) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
+    var searchRunning by remember { mutableStateOf(false) }
     // 目录源数据：目录项（编号/顺序/字数/摘要/时间）全部由它们派生，任何变化立即重绘。
     var catalogMeta by remember {
         mutableStateOf<com.stillpage.core.domain.ProjectMetadata?>(null)
@@ -229,6 +242,51 @@ fun EditorScreenV2(
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingMode = AppPreferences.getNumberingMode(context)
+    }
+    // 全书搜索：输入防抖 300ms；IO 线程；优先内存缓存文本。
+    LaunchedEffect(showSearch, searchQuery) {
+        if (!showSearch) return@LaunchedEffect
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            searchResults = emptyList()
+            searchRunning = false
+            return@LaunchedEffect
+        }
+        searchRunning = true
+        kotlinx.coroutines.delay(300)
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val access = rootRepository.openFileAccess()
+                    ?: return@withContext emptyList()
+                val meta = EditorCache.metadata?.takeIf { EditorCache.isFor(projectId) }
+                    ?: return@withContext emptyList()
+                val folder = EditorCache.folder ?: return@withContext emptyList()
+                val provider: (String) -> String? = { id ->
+                    EditorCache.getText(id) ?: run {
+                        val cid = runCatching { ChapterId.fromPersisted(id) }.getOrNull()
+                        val text = if (cid != null) {
+                            (ChapterContentRepository(access).read(folder, cid)
+                                as? ChapterTextResult.Success)?.text
+                        } else {
+                            null
+                        }
+                        if (text != null) EditorCache.putText(id, text)
+                        text
+                    }
+                }
+                com.stillpage.core.domain.SearchRepository(access)
+                    .search(folder, meta, q, textProvider = provider)
+            }.getOrDefault(emptyList())
+        }
+        searchResults = found
+        searchRunning = false
+    }
+    LaunchedEffect(showSearch) {
+        if (!showSearch) {
+            searchQuery = ""
+            searchResults = emptyList()
+            searchRunning = false
+        }
     }
     // 打开目录时刷新章节编辑时间。
     LaunchedEffect(showCatalog) {
@@ -379,8 +437,16 @@ fun EditorScreenV2(
                 folder = resolvedFolder,
                 text = text,
                 totalWords = totalWords,
-                initialScrollY = savedPosition?.scrollY ?: 0,
-                initialCursor = savedPosition?.cursor ?: 0,
+                initialScrollY = if (initialCursorParam > 0) {
+                    0
+                } else {
+                    savedPosition?.scrollY ?: 0
+                },
+                initialCursor = if (initialCursorParam > 0) {
+                    initialCursorParam
+                } else {
+                    savedPosition?.cursor ?: 0
+                },
                 volumes = resolvedMetadata.volumes,
             )
         }
@@ -1329,6 +1395,50 @@ fun EditorScreenV2(
                 }
 
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
+                // 后台预热全书章节正文缓存（搜索更快；分批并发、不阻塞编辑）。
+                LaunchedEffect(projectId, current.chapterId) {
+                    withContext(Dispatchers.IO) {
+                        val access = rootRepository.openFileAccess() ?: return@withContext
+                        val meta = EditorCache.metadata?.takeIf { EditorCache.isFor(projectId) }
+                            ?: return@withContext
+                        val folder = EditorCache.folder ?: return@withContext
+                        kotlinx.coroutines.coroutineScope {
+                            val sem = Semaphore(3)
+                            orderedChapters(meta).forEach { ref ->
+                                launch {
+                                    sem.withPermit {
+                                        if (EditorCache.getText(ref.id) == null) {
+                                            val cid = runCatching {
+                                                ChapterId.fromPersisted(ref.id)
+                                            }.getOrNull() ?: return@launch
+                                            val text = (ChapterContentRepository(access)
+                                                .read(folder, cid)
+                                                as? ChapterTextResult.Success)?.text
+                                            if (text != null) EditorCache.putText(ref.id, text)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // 搜索跳转：等布局就绪后滚动到目标光标位置（只执行一次）。
+                LaunchedEffect(current.chapterId, initialCursorParam) {
+                    if (initialCursorParam <= 0) return@LaunchedEffect
+                    var scrolled = false
+                    androidx.compose.runtime.snapshotFlow { layoutResult }
+                        .collect { layout ->
+                            if (!scrolled && layout != null) {
+                                scrolled = true
+                                val textLen = textState.text.toString().length
+                                val cursor = initialCursorParam.coerceIn(0, textLen)
+                                val rect = layout.getCursorRect(cursor)
+                                val target = (rect.top - 100 * density.density)
+                                    .toInt().coerceAtLeast(0)
+                                scrollState.scrollTo(target)
+                            }
+                        }
+                }
                 // 保存阅读位置（光标 + 滚动）：停止操作 500ms 后写入。
                 LaunchedEffect(scrollState, textState, current.chapterId) {
                     androidx.compose.runtime.snapshotFlow {
@@ -2089,7 +2199,10 @@ fun EditorScreenV2(
                                                     },
                                                     indication = null,
                                                 ) {
-                                                    // 占位方格：暂不接功能。
+                                                    if (label == "搜索") {
+                                                        showToolMenu = false
+                                                        showSearch = true
+                                                    }
                                                 },
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -2547,6 +2660,93 @@ fun EditorScreenV2(
                         },
                         onClose = { showCatalog = false },
                     )
+                }
+
+                // 全书搜索面板（工具菜单「搜索」打开）。
+                if (showSearch) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(40f)
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { showSearch = false },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 20.dp, end = 20.dp, top = 120.dp)
+                                .fillMaxWidth()
+                                .softShadow(cornerRadius = 14.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(8.dp),
+                        ) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                placeholder = { Text("搜索全书关键词") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                text = when {
+                                    searchRunning -> "搜索中…"
+                                    searchQuery.isBlank() -> "输入关键词搜索全书章节"
+                                    searchResults.isEmpty() -> "未找到匹配"
+                                    else -> "找到 ${searchResults.size} 处结果"
+                                },
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                            )
+                            if (searchResults.isNotEmpty()) {
+                                androidx.compose.foundation.lazy.LazyColumn(
+                                    modifier = Modifier.heightIn(max = 400.dp),
+                                ) {
+                                    items(
+                                        items = searchResults,
+                                        key = { "${it.chapterId}:${it.offset}" },
+                                    ) { hit ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(
+                                                    interactionSource = remember {
+                                                        androidx.compose.foundation.interaction
+                                                            .MutableInteractionSource()
+                                                    },
+                                                    indication = null,
+                                                ) {
+                                                    showSearch = false
+                                                    onOpenChapterAt(hit.chapterId, hit.offset)
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                                        ) {
+                                            Text(
+                                                text = stripChapterNumber(hit.chapterTitle),
+                                                fontFamily = FontFamily.Serif,
+                                                fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                            )
+                                            Text(
+                                                text = highlightSearchContext(
+                                                    hit.context, searchQuery.trim(),
+                                                ),
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (conflictExternal) {
@@ -3547,4 +3747,34 @@ private fun SelectionHandleDragBox(
                 )
             },
     )
+}
+
+
+/** 搜索结果上下文高亮（大小写不敏感的简单子串匹配）。 */
+private fun highlightSearchContext(context: String, query: String): AnnotatedString {
+    val needle = query.trim()
+    if (needle.isEmpty()) return AnnotatedString(context)
+    return buildAnnotatedString {
+        val lowerContext = context.lowercase()
+        val lowerNeedle = needle.lowercase()
+        var start = 0
+        while (start < context.length) {
+            val i = lowerContext.indexOf(lowerNeedle, start)
+            if (i < 0) {
+                append(context.substring(start))
+                break
+            }
+            if (i > start) append(context.substring(start, i))
+            withStyle(
+                SpanStyle(
+                    color = androidx.compose.ui.graphics.Color(0xFFE2E2E2),
+                    background = androidx.compose.ui.graphics.Color(0xFF4A4A4A),
+                    fontWeight = FontWeight.Medium,
+                ),
+            ) {
+                append(context.substring(i, (i + needle.length).coerceAtMost(context.length)))
+            }
+            start = i + needle.length.coerceAtLeast(1)
+        }
+    }
 }
