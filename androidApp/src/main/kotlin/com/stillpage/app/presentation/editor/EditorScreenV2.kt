@@ -119,6 +119,7 @@ import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.presentation.home.FunctionMenu
 import com.stillpage.app.presentation.home.StillpageTopBar
 import com.stillpage.app.presentation.home.softShadow
+import com.stillpage.app.presentation.settings.SettingsScreen
 import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
@@ -193,6 +194,7 @@ fun EditorScreenV2(
     var showSearch by remember { mutableStateOf(false) }
     var showReplace by remember { mutableStateOf(false) }
     var showScratchpad by remember { mutableStateOf(false) }
+    var showSettingsOverlay by remember { mutableStateOf(false) }
     var scratchpadText by remember { mutableStateOf("") }
     var scratchpadLoaded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -3022,6 +3024,18 @@ fun EditorScreenV2(
                     )
                 }
 
+                // 设置覆盖层：从编辑器进入设置（覆盖在编辑器之上）；
+                // 在「编辑器」分类拖动滑块时设置页淡出，露出编辑器实时预览排版变化。
+                if (showSettingsOverlay) {
+                    Box(modifier = Modifier.fillMaxSize().zIndex(60f)) {
+                        SettingsScreen(
+                            onBack = { showSettingsOverlay = false },
+                            overlayMode = true,
+                            onPreferencesChanged = { newPrefs -> editorPrefs = newPrefs },
+                        )
+                    }
+                }
+
                 // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
                 AnimatedVisibility(
                     visible = showScratchpad,
@@ -3638,9 +3652,12 @@ fun EditorScreenV2(
                                         ).show()
                                     }
                                 }
-                                "设置", "书库", "统计", "快照" -> {
+                                "设置" -> {
+                                    // 设置覆盖层显示在编辑器之上（滑动排版滑块时隐去预览）。
+                                    showSettingsOverlay = true
+                                }
+                                "书库", "统计", "快照" -> {
                                     val action = when (label) {
-                                        "设置" -> onOpenSettings
                                         "书库" -> onOpenLibrary
                                         "统计" -> onOpenStatistics
                                         else -> onOpenSnapshots

@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.zIndex
@@ -66,11 +67,22 @@ private enum class SettingsCategory(val glyph: String, val title: String) {
     ABOUT("关", "关于"),
 }
 
-/** 设置页：分类列表 → 分类详情。 */
+/**
+ * 设置页：分类列表 → 分类详情。
+ *
+ * @param overlayMode 以覆盖层形式显示在编辑器之上（从编辑器进入）；
+ *   在「编辑器」分类拖动滑块时整层淡出（露出底层编辑器实时预览字体变化）。
+ * @param onPreferencesChanged 偏好变化时通知调用方（编辑器实时应用新排版）。
+ */
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    overlayMode: Boolean = false,
+    onPreferencesChanged: ((EditorPreferences) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var previewing by remember { mutableStateOf(false) }
     var prefs by remember { mutableStateOf<EditorPreferences?>(null) }
     var showChapterMeta by remember { mutableStateOf(true) }
     var showEditedTime by remember { mutableStateOf(true) }
@@ -86,16 +98,25 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     // 分类详情页：返回键回到分类列表。
     BackHandler(enabled = selected != null) { selected = null }
+    // 覆盖层模式：在分类列表按返回键 = 关闭设置（回到编辑器）。
+    if (overlayMode) {
+        BackHandler(enabled = selected == null) { onBack() }
+    }
 
     fun update(new: EditorPreferences) {
         prefs = new
+        onPreferencesChanged?.invoke(new)
         scope.launch { AppPreferences.setEditorPreferences(context, new) }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .graphicsLayer {
+                // 覆盖层模式下拖动排版滑块时，设置页悄然隐去，露出编辑器实时预览。
+                alpha = if (overlayMode && previewing) 0.06f else 1f
+            },
     ) {
         // 顶栏悬浮在内容之上（内容可滚到顶栏下方；zIndex 保证绘制在最上层）。
         StillpageTopBar(
@@ -132,6 +153,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                             current = current,
                             numberingWholeBook = numberingWholeBook,
                             onUpdate = ::update,
+                            onSliderDragging = { dragging ->
+                                if (overlayMode) previewing = dragging
+                            },
                             onNumberingChange = { checked ->
                                 numberingWholeBook = checked
                                 scope.launch {
@@ -258,6 +282,7 @@ private fun EditorSettings(
     current: EditorPreferences,
     numberingWholeBook: Boolean,
     onUpdate: (EditorPreferences) -> Unit,
+    onSliderDragging: (Boolean) -> Unit = {},
     onNumberingChange: (Boolean) -> Unit,
 ) {
     SettingsPage {
@@ -267,6 +292,7 @@ private fun EditorSettings(
             value = current.fontSizeSp,
             range = EditorPreferences.MIN_FONT_SIZE_SP..EditorPreferences.MAX_FONT_SIZE_SP,
             onChange = { onUpdate(current.withFontSize(it)) },
+            onDragging = onSliderDragging,
         )
         SettingSlider(
             label = "行距",
@@ -274,6 +300,7 @@ private fun EditorSettings(
             value = current.lineSpacingMultiplier,
             range = EditorPreferences.MIN_LINE_SPACING..EditorPreferences.MAX_LINE_SPACING,
             onChange = { onUpdate(current.withLineSpacing(it)) },
+            onDragging = onSliderDragging,
         )
         SettingSlider(
             label = "边距",
@@ -281,6 +308,7 @@ private fun EditorSettings(
             value = current.horizontalPaddingDp.toFloat(),
             range = EditorPreferences.MIN_PADDING_DP.toFloat()..EditorPreferences.MAX_PADDING_DP.toFloat(),
             onChange = { onUpdate(current.withHorizontalPadding(it.toInt())) },
+            onDragging = onSliderDragging,
         )
         SettingSwitch(
             label = if (numberingWholeBook) {
@@ -527,6 +555,7 @@ private fun SettingSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     onChange: (Float) -> Unit,
+    onDragging: (Boolean) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
@@ -548,7 +577,11 @@ private fun SettingSlider(
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onChange,
+            onValueChange = {
+                onDragging(true)
+                onChange(it)
+            },
+            onValueChangeFinished = { onDragging(false) },
             valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.onBackground,
