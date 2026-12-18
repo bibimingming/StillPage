@@ -788,7 +788,8 @@ fun EditorScreenV2(
             is EditorV2State.Ready -> {
                 // state-based 文本输入：光标由 TextFieldState 内部管理，点击位置定位准确。
                 val textSelectionColors = androidx.compose.foundation.text.selection.TextSelectionColors(
-                    handleColor = androidx.compose.ui.graphics.Color(0xFFD8D8D8),
+                    // 系统选择柄是独立 Popup 窗口（无法被工具栏/目录覆盖），改为透明并由自绘手柄替代。
+                    handleColor = androidx.compose.ui.graphics.Color.Transparent,
                     backgroundColor = androidx.compose.ui.graphics.Color(0xFFD8D8D8)
                         .copy(alpha = 0.25f),
                 )
@@ -1343,8 +1344,48 @@ fun EditorScreenV2(
                             androidx.compose.ui.graphics.Color.Transparent,
                         ),
                     )
-                    // 自绘光标：独立绘制层（不触发文字重绘，性能更好）。
+                    // 自绘光标 + 选择手柄：独立绘制层，位于应用内（会被工具栏/目录覆盖）。
                     Canvas(modifier = Modifier.matchParentSize()) {
+                        // 自绘选择手柄（系统手柄透明）。
+                        val selNow = textState.selection
+                        val textLenNow = textState.text.toString().length
+                        val sStartNow = minOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
+                        val sEndNow = maxOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
+                        if (!showCatalog && sEndNow > sStartNow) {
+                            layoutResult?.let { layout ->
+                                val r = 8.dp.toPx()
+                                val gap = 2.dp.toPx()
+                                val hc = androidx.compose.ui.graphics.Color(0xFFD8D8D8)
+                                val sr = layout.getCursorRect(sStartNow)
+                                val er = layout.getCursorRect(sEndNow)
+                                drawLine(
+                                    color = hc,
+                                    start = androidx.compose.ui.geometry.Offset(sr.left, sr.bottom),
+                                    end = androidx.compose.ui.geometry.Offset(sr.left, sr.bottom + gap),
+                                    strokeWidth = 2.dp.toPx(),
+                                )
+                                drawCircle(
+                                    color = hc,
+                                    radius = r,
+                                    center = androidx.compose.ui.geometry.Offset(
+                                        sr.left, sr.bottom + gap + r,
+                                    ),
+                                )
+                                drawLine(
+                                    color = hc,
+                                    start = androidx.compose.ui.geometry.Offset(er.left, er.bottom),
+                                    end = androidx.compose.ui.geometry.Offset(er.left, er.bottom + gap),
+                                    strokeWidth = 2.dp.toPx(),
+                                )
+                                drawCircle(
+                                    color = hc,
+                                    radius = r,
+                                    center = androidx.compose.ui.geometry.Offset(
+                                        er.left, er.bottom + gap + r,
+                                    ),
+                                )
+                            }
+                        }
                         if (cursorHeightPx > 0f && !showCatalog) {
                             val alpha = if (cursorAnimating) 1f else cursorBlinkAlpha.value
                             if (alpha > 0f) {
@@ -1365,6 +1406,56 @@ fun EditorScreenV2(
                             }
                         }
                     }
+                    }
+                    // 自绘手柄拖动热区（仅手柄附近可交互，不拦截正文点击）。
+                    if (!showCatalog) {
+                        val layoutNow = layoutResult
+                        if (layoutNow != null) {
+                            val selNow = textState.selection
+                            val textLenNow = textState.text.toString().length
+                            val sStartNow = minOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
+                            val sEndNow = maxOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
+                            if (sEndNow > sStartNow) {
+                                val r = with(density) { 8.dp.toPx() }
+                                val gap = with(density) { 2.dp.toPx() }
+                                val sr = layoutNow.getCursorRect(sStartNow)
+                                val er = layoutNow.getCursorRect(sEndNow)
+                                val startCenter = androidx.compose.ui.geometry.Offset(
+                                    sr.left, sr.bottom + gap + r,
+                                )
+                                val endCenter = androidx.compose.ui.geometry.Offset(
+                                    er.left, er.bottom + gap + r,
+                                )
+                                SelectionHandleDragBox(
+                                    center = startCenter,
+                                    layout = layoutNow,
+                                    isStart = true,
+                                    selectionStart = sStartNow,
+                                    selectionEnd = sEndNow,
+                                    textLength = textLenNow,
+                                    onSelection = { a, b ->
+                                        textState.edit {
+                                            this.selection =
+                                                androidx.compose.ui.text.TextRange(a, b)
+                                        }
+                                    },
+                                )
+                                SelectionHandleDragBox(
+                                    center = endCenter,
+                                    layout = layoutNow,
+                                    isStart = false,
+                                    selectionStart = sStartNow,
+                                    selectionEnd = sEndNow,
+                                    textLength = textLenNow,
+                                    onSelection = { a, b ->
+                                        textState.edit {
+                                            this.selection =
+                                                androidx.compose.ui.text.TextRange(a, b)
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                     }
                     // 底部色块：永久预留的键盘空间，点击可呼出输入法（无按压反馈）。
@@ -3202,4 +3293,55 @@ private fun formatEditedTime(millis: Long): String {
     val zone = java.time.ZoneId.systemDefault()
     val time = java.time.Instant.ofEpochMilli(millis).atZone(zone)
     return "%d年%02d月%02d日".format(time.year, time.monthValue, time.dayOfMonth)
+}
+
+
+/** 自绘选择手柄的拖动热区（24dp 命中区域，中心为手柄圆心；坐标相对正文 Box）。 */
+@Composable
+private fun SelectionHandleDragBox(
+    center: androidx.compose.ui.geometry.Offset,
+    layout: androidx.compose.ui.text.TextLayoutResult,
+    isStart: Boolean,
+    selectionStart: Int,
+    selectionEnd: Int,
+    textLength: Int,
+    onSelection: (Int, Int) -> Unit,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val half = with(density) { 12.dp.toPx() }
+    var dragOffset by remember(selectionStart, selectionEnd) {
+        mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    }
+    Box(
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    (center.x - half).roundToInt(),
+                    (center.y - half).roundToInt(),
+                )
+            }
+            .size(24.dp)
+            .pointerInput(selectionStart, selectionEnd, layout) {
+                detectDragGestures(
+                    onDragStart = {
+                        dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        dragOffset += amount
+                        val pos = androidx.compose.ui.geometry.Offset(
+                            center.x + dragOffset.x,
+                            center.y + dragOffset.y,
+                        )
+                        val newOffset = layout.getOffsetForPosition(pos)
+                            .coerceIn(0, textLength)
+                        if (isStart) {
+                            onSelection(newOffset.coerceAtMost(selectionEnd), selectionEnd)
+                        } else {
+                            onSelection(selectionStart, newOffset.coerceAtLeast(selectionStart))
+                        }
+                    },
+                )
+            },
+    )
 }
