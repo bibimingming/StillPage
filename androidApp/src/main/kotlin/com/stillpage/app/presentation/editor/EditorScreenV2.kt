@@ -338,13 +338,36 @@ fun EditorScreenV2(
             val chapterId = runCatching { ChapterId.fromPersisted(chapter.id) }.getOrNull()
                 ?: return@withContext EditorV2State.Failed("章节 ID 非法")
             // 3) 正文：缓存优先，未命中才读文件（并写入缓存）。
-            val text = EditorCache.getText(chapter.id) ?: when (
-                val read = ChapterContentRepository(access).read(resolvedFolder, chapterId)
-            ) {
-                is ChapterTextResult.Success -> read.text.also {
-                    EditorCache.putText(chapter.id, it)
+            // 读取失败绝不能当空正文（否则用户输入后保存会覆盖原文件）。
+            val cachedText = EditorCache.getText(chapter.id)
+            val text = if (cachedText != null) {
+                cachedText
+            } else {
+                when (
+                    val read = ChapterContentRepository(access).read(resolvedFolder, chapterId)
+                ) {
+                    is ChapterTextResult.Success -> read.text.also {
+                        EditorCache.putText(chapter.id, it)
+                    }
+                    is ChapterTextResult.Failure -> {
+                        val reason = when (val e = read.error) {
+                            is com.stillpage.core.domain.ChapterTextError.NotFound ->
+                                "章节文件不存在（可能被外部删除/移动）"
+                            is com.stillpage.core.domain.ChapterTextError.PermissionDenied ->
+                                "没有读取权限"
+                            is com.stillpage.core.domain.ChapterTextError.EncodingError ->
+                                "文件编码无法识别"
+                            is com.stillpage.core.domain.ChapterTextError.IoError ->
+                                "读取失败：${e.message}"
+                            is com.stillpage.core.domain.ChapterTextError.WriteFailed ->
+                                "读取失败"
+                        }
+                        return@withContext EditorV2State.Failed(
+                            "无法读取章节内容：$reason（已阻断编辑，避免覆盖原文件）",
+                            folder = resolvedFolder,
+                        )
+                    }
                 }
-                is ChapterTextResult.Failure -> ""
             }
             // 全书字数不在这里计算（避免打开时遍历所有章节正文），后台异步补齐。
             val totalWords = 0
