@@ -75,6 +75,7 @@ import androidx.compose.ui.window.Popup
 import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -1131,6 +1132,44 @@ fun EditorScreenV2(
                 }
 
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
+                // 保存阅读位置（光标 + 滚动）：停止操作 500ms 后写入。
+                LaunchedEffect(scrollState, textState, current.chapterId) {
+                    androidx.compose.runtime.snapshotFlow {
+                        scrollState.value to textState.selection.start
+                    }.collectLatest { (scrollY, cursor) ->
+                        kotlinx.coroutines.delay(500)
+                        runCatching {
+                            AppPreferences.setEditorPosition(
+                                context,
+                                current.chapterId,
+                                com.stillpage.core.domain.EditorPosition(
+                                    cursor = cursor,
+                                    scrollY = scrollY,
+                                ),
+                            )
+                        }
+                    }
+                }
+                // 离开章节/退出时立即保存一次位置（避免 500ms 内的操作丢失）。
+                DisposableEffect(current.chapterId) {
+                    onDispose {
+                        val savedScrollY = scrollState.value
+                        val savedCursor = textState.selection.start
+                        val savedChapter = current.chapterId
+                        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                            runCatching {
+                                AppPreferences.setEditorPosition(
+                                    context,
+                                    savedChapter,
+                                    com.stillpage.core.domain.EditorPosition(
+                                        cursor = savedCursor,
+                                        scrollY = savedScrollY,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
                 // 顶栏/加号随滚动收缩：向下滚动隐藏，向上滚动或顶部时显示。
                 LaunchedEffect(scrollState) {
                     var lastScroll = scrollState.value
