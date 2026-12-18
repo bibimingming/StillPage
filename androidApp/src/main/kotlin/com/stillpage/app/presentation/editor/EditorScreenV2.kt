@@ -1174,70 +1174,45 @@ fun EditorScreenV2(
                     }
                 }
                 BackHandler { navigateAfterSave { onBack() } }
-                // 生命周期离开前同步保存（阻塞到写完；走快速路径：读盘校验 + 单次覆盖写）。
-                fun flushPendingBlocking() {
+                // 快速保存（在 IO 协程中调用）：读盘校验 + 单次覆盖写，尽快落盘。
+                // 注意：不在主线程调用（SAF 读写不可在主线程/onPause 中阻塞）。
+                suspend fun flushPendingFast() {
                     if (suppressSaveChapterId == current.chapterId) return
-                    val snapshotNow = textState.text.toString()
-                    android.util.Log.d(
-                        "Stillpage",
-                        "flushPending start textLen=${snapshotNow.length} " +
-                            "savedLen=${lastSavedText.length} equal=${snapshotNow == lastSavedText}",
-                    )
-                    if (snapshotNow == lastSavedText) return
-                    val done = kotlinx.coroutines.runBlocking {
-                        kotlinx.coroutines.withTimeoutOrNull(2500) {
-                            saveMutex.withLock {
-                                val snapshot = textState.text.toString()
-                                if (snapshot == lastSavedText) return@withLock
-                                val access = rootRepository.openFileAccess()
-                                    ?: return@withLock
-                                android.util.Log.d("Stillpage", "flush: access ok")
-                                val cid = runCatching {
-                                    ChapterId.fromPersisted(current.chapterId)
-                                }.getOrNull() ?: return@withLock
-                                val chapterPath = ChapterContentRepository(access)
-                                    .chapterPath(current.folder, cid)
-                                val disk = (access.readText(chapterPath)
-                                    as? FileAccessResult.Success)?.value
+                    if (textState.text.toString() == lastSavedText) return
+                    saveMutex.withLock {
+                        val snapshot = textState.text.toString()
+                        if (snapshot == lastSavedText) return@withLock
+                        val access = rootRepository.openFileAccess() ?: return@withLock
+                        val cid = runCatching {
+                            ChapterId.fromPersisted(current.chapterId)
+                        }.getOrNull() ?: return@withLock
+                        val chapterPath = ChapterContentRepository(access)
+                            .chapterPath(current.folder, cid)
+                        val disk = (access.readText(chapterPath)
+                            as? FileAccessResult.Success)?.value
+                        android.util.Log.d(
+                            "Stillpage",
+                            "flushFast: diskLen=${disk?.length} savedLen=${lastSavedText.length} " +
+                                "newLen=${snapshot.length}",
+                        )
+                        // 磁盘与上次保存基线不同 → 外部修改，跳过（交给冲突流程）。
+                        if (disk != null && disk != lastSavedText) return@withLock
+                        if (!disk.isNullOrEmpty()) {
+                            runCatching { access.writeText("$chapterPath.bak.txt", disk) }
+                        }
+                        when (val res = access.writeText(chapterPath, snapshot)) {
+                            is FileAccessResult.Success -> {
+                                lastSavedText = snapshot
+                                EditorCache.putText(current.chapterId, snapshot)
                                 android.util.Log.d(
                                     "Stillpage",
-                                    "flush: diskLen=${disk?.length} savedLen=${lastSavedText.length}",
+                                    "flushFast: write success len=${snapshot.length}",
                                 )
-                                // 磁盘与上次保存基线不同 → 外部修改，跳过（交给冲突流程）。
-                                if (disk != null && disk != lastSavedText) return@withLock
-                                // 原内容非空先留备份；空文件无需备份（无可失内容）。
-                                if (!disk.isNullOrEmpty()) {
-                                    runCatching { access.writeText("$chapterPath.bak.txt", disk) }
-                                }
-                                android.util.Log.d("Stillpage", "flush: writing len=${snapshot.length}")
-                                // 快速路径：单次覆盖写（不 tmp/校验，尽快在进程被杀前完成）。
-                                when (val res = access.writeText(chapterPath, snapshot)) {
-                                    is FileAccessResult.Success -> {
-                                        lastSavedText = snapshot
-                                        EditorCache.putText(current.chapterId, snapshot)
-                                        android.util.Log.d("Stillpage", "flush: write success")
-                                    }
-                                    is FileAccessResult.Failure -> {
-                                        android.util.Log.w(
-                                            "Stillpage",
-                                            "生命周期同步快速保存失败：${res.error}",
-                                        )
-                                    }
-                                }
                             }
-                        }
-                    }
-                    android.util.Log.d("Stillpage", "flush: done=${done != null}")
-                    // 标题兜底保存（同步）。
-                    val title = chapterTitle.trim()
-                    if (title.isNotEmpty() && title != stripChapterNumber(current.chapterTitle)) {
-                        val access2 = runCatching {
-                            kotlinx.coroutines.runBlocking { rootRepository.openFileAccess() }
-                        }.getOrNull()
-                        if (access2 != null) {
-                            runCatching {
-                                ChapterManager(access2).renameChapter(
-                                    current.folder, current.chapterId, title,
+                            is FileAccessResult.Failure -> {
+                                android.util.Log.w(
+                                    "Stillpage",
+                                    "flushFast 失败：${res.error}",
                                 )
                             }
                         }
@@ -1259,13 +1234,39 @@ fun EditorScreenV2(
                                     "saved=${lastSavedText.length}",
                             )
                             if (pending != lastSavedText) {
-                                // 同步保存（阻塞到写盘完成；后台被划掉/杀进程时不依赖协程调度）。
-                                flushPendingBlocking()
+                                // 异步快速保存（不阻塞主线程；SAF 在 onPause 主线程阻塞会卡死）。
+                                scope.launch(Dispatchers.IO) {
+                                    withContext(kotlinx.coroutines.NonCancellable) {
+                                        flushPendingFast()
+                                    }
+                                }
                             }
                             // 粘贴/输入可能还在主线程队列中未进入 textState：
                             // onPause 返回后让队列先处理完，再补一次保存。
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                flushPendingBlocking()
+                                scope.launch(Dispatchers.IO) {
+                                    withContext(kotlinx.coroutines.NonCancellable) {
+                                        flushPendingFast()
+                                    }
+                                }
+                            }
+                            // 标题兜底保存（异步）。
+                            val titleNow = chapterTitle.trim()
+                            if (titleNow.isNotEmpty() &&
+                                titleNow != stripChapterNumber(current.chapterTitle)
+                            ) {
+                                scope.launch(Dispatchers.IO) {
+                                    withContext(kotlinx.coroutines.NonCancellable) {
+                                        runCatching {
+                                            val a = rootRepository.openFileAccess()
+                                            if (a != null) {
+                                                ChapterManager(a).renameChapter(
+                                                    current.folder, current.chapterId, titleNow,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1334,8 +1335,8 @@ fun EditorScreenV2(
                         }
                 }
 
-                // 800ms 防抖：输入停顿足够久才写盘（SAF 写盘较慢，减少 IO 抢占）。
-                // 大段变化（粘贴）立即保存，避免切后台/进程被杀时丢失。
+                // 输入/粘贴后尽快落盘：先快速保存（单次覆盖写），再做完整安全保存（校验/备份）。
+                // 普通输入防抖 150ms；大段粘贴立即快速保存。
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
                         .collectLatest { value ->
@@ -1343,14 +1344,17 @@ fun EditorScreenV2(
                             val largeChange =
                                 kotlin.math.abs(value.length - lastSavedText.length) > 200
                             if (largeChange) {
-                                // 大段粘贴：立即快速落盘（快速路径），再走完整安全保存。
                                 android.util.Log.d(
                                     "Stillpage",
                                     "大段变化立即保存 len=${value.length}",
                                 )
-                                withContext(Dispatchers.IO) { flushPendingBlocking() }
                             } else {
-                                kotlinx.coroutines.delay(800)
+                                kotlinx.coroutines.delay(150)
+                            }
+                            withContext(Dispatchers.IO) {
+                                withContext(kotlinx.coroutines.NonCancellable) {
+                                    flushPendingFast()
+                                }
                             }
                             withContext(kotlinx.coroutines.NonCancellable) { doSave() }
                         }
