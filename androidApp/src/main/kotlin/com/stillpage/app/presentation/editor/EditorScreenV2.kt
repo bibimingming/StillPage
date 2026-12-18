@@ -2805,12 +2805,40 @@ fun EditorScreenV2(
                                             group.hits.take(2)
                                         }
                                         item(key = "group:${group.chapterId}") {
+                                            val canCollapse = group.totalCount > 2
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                    .clickable(
+                                                        interactionSource = remember {
+                                                            androidx.compose.foundation.interaction
+                                                                .MutableInteractionSource()
+                                                        },
+                                                        indication = null,
+                                                    ) {
+                                                        if (canCollapse) {
+                                                            expandedSearchChapters =
+                                                                if (expanded) {
+                                                                    expandedSearchChapters -
+                                                                        group.chapterId
+                                                                } else {
+                                                                    expandedSearchChapters +
+                                                                        group.chapterId
+                                                                }
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 4.dp, vertical = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
+                                                Text(
+                                                    text = if (canCollapse) {
+                                                        if (expanded) "▾" else "▸"
+                                                    } else {
+                                                        ""
+                                                    },
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
                                                 Text(
                                                     text = stripChapterNumber(
                                                         group.chapterTitle,
@@ -2818,7 +2846,9 @@ fun EditorScreenV2(
                                                     fontFamily = FontFamily.Serif,
                                                     fontSize = 14.sp,
                                                     color = MaterialTheme.colorScheme.onBackground,
-                                                    modifier = Modifier.weight(1f),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(start = 6.dp),
                                                 )
                                                 Text(
                                                     text = "${group.totalCount} 处",
@@ -2860,39 +2890,7 @@ fun EditorScreenV2(
                                                 )
                                             }
                                         }
-                                        if (group.totalCount > shown.size) {
-                                            item(key = "more:${group.chapterId}") {
-                                                Text(
-                                                    text = if (expanded) {
-                                                        "收起"
-                                                    } else {
-                                                        "展开本章全部（还有 " +
-                                                            "${group.totalCount - shown.size} 处）"
-                                                    },
-                                                    fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable(
-                                                            interactionSource = remember {
-                                                                androidx.compose.foundation.interaction
-                                                                    .MutableInteractionSource()
-                                                            },
-                                                            indication = null,
-                                                        ) {
-                                                            expandedSearchChapters =
-                                                                if (expanded) {
-                                                                    expandedSearchChapters -
-                                                                        group.chapterId
-                                                                } else {
-                                                                    expandedSearchChapters +
-                                                                        group.chapterId
-                                                                }
-                                                        }
-                                                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                                                )
-                                            }
-                                        }
+
                                     }
                                 }
                             }
