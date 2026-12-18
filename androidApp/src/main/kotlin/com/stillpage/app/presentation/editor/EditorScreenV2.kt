@@ -2013,7 +2013,12 @@ fun EditorScreenV2(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clickable { showToolMenu = false },
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { showToolMenu = false },
                     )
                     Column(
                         modifier = Modifier
@@ -2030,7 +2035,13 @@ fun EditorScreenV2(
                                 text = label,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .clickable(
+                                        interactionSource = remember {
+                                            androidx.compose.foundation.interaction
+                                                .MutableInteractionSource()
+                                        },
+                                        indication = null,
+                                    ) {
                                         showToolMenu = false
                                         if (label == "导出文本") {
                                             val ready = state as? EditorV2State.Ready
@@ -2875,7 +2886,13 @@ private fun CatalogOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.35f))
-                .clickable(onClick = onClose),
+                .clickable(
+                    interactionSource = remember {
+                        androidx.compose.foundation.interaction.MutableInteractionSource()
+                    },
+                    indication = null,
+                    onClick = onClose,
+                ),
         )
         Column(
             modifier = Modifier

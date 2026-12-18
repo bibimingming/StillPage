@@ -267,6 +267,10 @@ fun FunctionMenu(
                     .fillMaxWidth()
                     .height(36.dp)
                     .combinedClickable(
+                        interactionSource = remember {
+                            androidx.compose.foundation.interaction.MutableInteractionSource()
+                        },
+                        indication = null,
                         onClick = { onSelect(label) },
                         onLongClick = { onLongSelect?.invoke(label) },
                     ),
