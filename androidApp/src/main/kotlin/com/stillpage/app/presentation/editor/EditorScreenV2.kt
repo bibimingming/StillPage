@@ -2917,7 +2917,7 @@ private fun CatalogOverlay(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.82f)
+                .fillMaxWidth(0.88f)
                 .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
                 .background(MaterialTheme.colorScheme.background),
         ) {
@@ -3369,7 +3369,7 @@ private fun CatalogRow(
                     Color.Transparent
                 },
             )
-            .padding(start = if (indent) 32.dp else 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = if (indent) 16.dp else 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -3383,7 +3383,7 @@ private fun CatalogRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 10.dp),
+                .padding(start = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             // 标题完整显示（自动换行，不省略）；点击标题与点击行一致 → 进入章节。
@@ -3396,9 +3396,9 @@ private fun CatalogRow(
                 text = titleText,
                 fontFamily = FontFamily.Serif,
                 fontSize = 18.sp,
+                lineHeight = 24.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                // 标题完整显示（自动换行，不省略）。
                 color = Color(0xFFE2E2E2),
             )
             if (item.excerpt.isNotBlank()) {
