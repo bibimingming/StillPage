@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  版本 <b>1.0.2</b> · <a href="https://github.com/bibimingming/StillPage">GitHub 仓库</a> · <a href="../LICENSE">MIT License</a>
+  版本 <b>1.0.0</b> · <a href="https://github.com/bibimingming/StillPage">GitHub 仓库</a> · <a href="../LICENSE">MIT License</a>
 </p>
 
 ---
@@ -38,7 +38,7 @@
 
 ## 三、界面一览
 
-> 下方截图来自测试书「星海之下」的示例章节，正文为用于演示的虚构文字，**不是任何真实作品**。截图采集自 v1.0.0；v1.0.2 仅新增工具菜单第 4 列「导出」（横向滑动）并修正文档，界面其余一致。
+> 下方截图来自测试书「星海之下」的示例章节，正文为用于演示的虚构文字，**不是任何真实作品**。工具菜单截图展示前 3 列；第 4 列「导出」需横向滑动查看。
 
 ### 编辑器：安静的写作画布
 
