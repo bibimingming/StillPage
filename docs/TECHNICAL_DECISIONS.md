@@ -1,5 +1,7 @@
 # 技术决策记录（P01 技术预研结论）
 
+> 注：本文件为阶段性历史记录；最新功能与状态以 `docs/development/PROGRESS.md` 为准。
+
 > 版本：1.0（2026-12-11）
 > 依据：SP-0101 ~ SP-0106 的真机与单元测试证据，详见 `docs/development/evidence/` 与本文末尾的证据索引。
 > 状态标记：**已冻结** = 有实测依据，正式实现沿用；**待验证** = 未实测，不得当作通过；**未决** = 产品决策未定，不得由 AI 自行拍板。
@@ -112,7 +114,7 @@
 ## 7. 复现命令
 
 ```bash
-export JAVA_HOME="$HOME/.jdks/jdk-17.0.21+9"
+export JAVA_HOME="<你的 JDK 17 目录>"
 export PATH="$JAVA_HOME/bin:$PATH"
 
 ./gradlew :core:domain:test          # 领域层与序列化测试（10 个）

@@ -7,7 +7,7 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| JDK | 17.0.21（Eclipse Temurin） | 路径 `~/.jdks/jdk-17.0.21+9` |
+| JDK | 17.0.21（Eclipse Temurin） | 路径 `<你的 JDK 17 目录>` |
 | Gradle | 8.14 | 通过 wrapper 固定，分发包缓存在 `~/.gradle/wrapper/dists` |
 | Android Gradle Plugin | 8.13.2 | 最低要求 Gradle 8.13、Build Tools 35.0.0、JDK 17 |
 | Kotlin | 2.3.21 | KGP 支持 Gradle 7.6.3–9.3.0、AGP 8.2.2–9.0.0 |
@@ -29,7 +29,7 @@
 ## 2. 构建与测试命令
 
 ```bash
-export JAVA_HOME="$HOME/.jdks/jdk-17.0.21+9"
+export JAVA_HOME="<你的 JDK 17 目录>"
 export PATH="$JAVA_HOME/bin:$PATH"
 
 ./gradlew --version                  # 校验 Gradle 与 JVM
@@ -46,7 +46,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 | 2026-12-11 | `./gradlew clean :core:domain:test :androidApp:assembleDebug` | BUILD SUCCESSFUL（从 clean 状态重建） |
 | 2026-12-11 | APK 产物 | `androidApp/build/outputs/apk/debug/androidApp-debug.apk`，853 KB |
 | 2026-12-11 | APK 元信息 | `com.stillpage` v0.1.0，minSdk 26、targetSdk 36，无任何权限 |
-| 2026-12-11 | 真机安装与启动 | HONOR RMO-AN00 / Android 13（API 33）：安装 Success，冷启动 416 ms，无崩溃 |
+| 2026-12-11 | 真机安装与启动 | HONOR 真机 / Android 13（API 33）：安装 Success，冷启动 416 ms，无崩溃 |
 
 ## 4. 本机环境说明
 

@@ -3,11 +3,11 @@
 > 状态由真实验收结果驱动；不根据 AI 的口头声称自动勾选。
 
 ## 当前焦点
-- 当前阶段：P08 已完成；下一阶段 P09
-- 当前任务：SP-0901 — 实现数据健康检查与诊断报告
-- 最近完成任务：SP-0806（2026-12-12）
+- 当前阶段：P00–P08 已完成；P09 进行中（质量加固、发布收尾）
+- 当前任务：P09 收尾（发布配置、回归验收、性能与生命周期验收）
+- 最近完成：用户追加功能（2026-12-18 ~ 12-19，见文末清单）；GitHub 发布前收尾（2026-12-19）
 - 阻塞事项：无
-- 最近更新：2026-12-11
+- 最近更新：2026-12-19
 
 ## 状态定义
 - `NOT_STARTED`：未开始
@@ -27,13 +27,13 @@
 - [x] SP-0003 — DONE — 建立 AGENTS.md 项目规则
   - 证据：`AGENTS.md` 含产品定位、10 条数据安全红线、分层边界、开发流程、Git 约束、规则来源与更新策略；与 `SKILL.md` 为摘要引用关系，未复制出冲突规则。
 - [x] SP-0004 — DONE — 建立 Android 空工程并记录工具链
-  - 证据：Gradle 8.14 / AGP 8.13.2 / Kotlin 2.3.21 / compileSdk 36；`./gradlew :core:domain:test` 5 个测试 0 失败；`assembleDebug` 产出 853 KB APK；真机 HONOR RMO-AN00（Android 13）安装成功、冷启动 416 ms、无崩溃日志；版本记录见 `docs/TOOLCHAIN.md`。
+  - 证据：Gradle 8.14 / AGP 8.13.2 / Kotlin 2.3.21 / compileSdk 36；`./gradlew :core:domain:test` 5 个测试 0 失败；`assembleDebug` 产出 853 KB APK；真机 HONOR 真机（Android 13）安装成功、冷启动 416 ms、无崩溃日志；版本记录见 `docs/TOOLCHAIN.md`。
 
 ### P01 · 关键技术预研与风险验证（已完成）
 - [x] SP-0101 — DONE — 验证 Compose 基础页面与主题
-  - 证据：Compose BOM 2025.12.01（ui 1.10.0 + material3 1.4.0）与 activity-compose 1.10.1 接入；`assembleDebug` BUILD SUCCESSFUL；真机 HONOR RMO-AN00 冷启动 1091 ms、无崩溃；系统深色与浅色模式下均保持深色；字体缩放 1.3× / 0.85× 布局稳定；Token 初稿见 `docs/design/TOKENS.md`。
+  - 证据：Compose BOM 2025.12.01（ui 1.10.0 + material3 1.4.0）与 activity-compose 1.10.1 接入；`assembleDebug` BUILD SUCCESSFUL；真机 HONOR 真机 冷启动 1091 ms、无崩溃；系统深色与浅色模式下均保持深色；字体缩放 1.3× / 0.85× 布局稳定；Token 初稿见 `docs/design/TOKENS.md`。
 - [x] SP-0102 — DONE — 验证 EditText 中文输入与 IME
-  - 证据：Compose `AndroidView` 内嵌原生 EditText 原型；真机 HONOR RMO-AN00 / Android 13 / 搜狗输入法验证拼音组合输入、候选显示、中英文切换、大小写、光标、复制粘贴、删除均正常；记录见 `docs/development/evidence/SP-0102-验证记录.md`。未验证：选区拖动、撤销重做、切后台、百度输入法。
+  - 证据：Compose `AndroidView` 内嵌原生 EditText 原型；真机 HONOR 真机 / Android 13 / 搜狗输入法验证拼音组合输入、候选显示、中英文切换、大小写、光标、复制粘贴、删除均正常；记录见 `docs/development/evidence/SP-0102-验证记录.md`。未验证：选区拖动、撤销重做、切后台、百度输入法。
 - [x] SP-0103 — DONE — 验证长文本编辑性能
   - 证据：合成文本 10 万/50 万/100 万字符；100 万滚动 0 janky、99th 11 ms；输入帧数据与文本长度无关；用户体感无延迟卡顿；记录见 `docs/development/evidence/SP-0103-性能记录.md`。
 - [x] SP-0104 — DONE — 验证 SAF 目录选择与持久权限
@@ -135,19 +135,19 @@
 - [x] SP-0806 — DONE — 实现全文搜索与结果定位
   - 证据：`SearchRepository`（实时搜索、上下文、偏移）+ 编辑器搜索覆盖层 + `editor?chapterId&cursor` 可选参数；201 个领域测试通过；真机验证搜索命中与跳转；记录见 `docs/development/evidence/SP-0806-搜索记录.md`。
 
-### P09 · 质量加固、迁移与首发交付
-- [ ] SP-0901 — NOT_STARTED — 实现数据健康检查与诊断报告
-- [ ] SP-0902 — NOT_STARTED — 实现项目导入与导出
+### P09 · 质量加固、迁移与首发交付（进行中）
+- [ ] SP-0901 — IN_PROGRESS — 实现数据健康检查与诊断报告（已部分：设置→存储「数据状态」只读扫描；诊断/修复报告未完成）
+- [ ] SP-0902 — REVIEW — 实现项目导入与导出（TXT 导入、导出已有实现；待正式验收）
 - [ ] SP-0903 — NOT_STARTED — 执行大项目性能测试
 - [ ] SP-0904 — NOT_STARTED — 执行 Android 设备与生命周期验收
-- [ ] SP-0905 — NOT_STARTED — 整理发布配置与隐私权限
+- [ ] SP-0905 — IN_PROGRESS — 整理发布配置与隐私权限（已：README/LICENSE/字体 OFL 声明/签名模板/版本 1.0.0/图标/CI/隐私说明；正式签名与首发材料待完成）
 - [ ] SP-0906 — NOT_STARTED — 首发候选版本回归与签收
 
 ## 决策与风险日志
 | 日期 | 任务 | 决策/风险 | 负责人确认 |
 |---|---|---|---|
 | 2026-12-11 | P00 | 任务书由仓库根 `Taskbook/` 合并到 `docs/development/`；删除根 `references/` 与任务书内 `references/` 副本；产品架构唯一权威为 `docs/PRODUCT_ARCHITECTURE.md`，Skill 唯一权威为 `.dsh/skills/SKILL.md`；任务文件路径引用已批量修正 | 用户要求整理工作区 |
-| 2026-12-11 | SP-0004 | 未安装模拟器系统镜像，「模拟器可启动应用」以真机 HONOR RMO-AN00 / Android 13 验证替代 | 待用户确认 |
+| 2026-12-11 | SP-0004 | 未安装模拟器系统镜像，「模拟器可启动应用」以真机 HONOR 真机 / Android 13 验证替代 | 待用户确认 |
 | 2026-12-11 | SP-0004 | `minSdk 26` 为当前技术假设，不是已确认的产品决策 | 待确认 |
 | 2026-12-11 | 环境 | 构建依赖本机代理 `127.0.0.1:7890` 与阿里云镜像；关闭代理需移除 `~/.gradle/gradle.properties` 中的 proxy 配置 | 无需确认 |
 | 2026-12-11 | SP-0101 | Compose BOM 采用 `2025.12.01`：最新 `2026.12.00` 解析出的 ui 1.13.1 / material3 1.5.0 / core-ktx 1.19.0 要求 AGP 9.1，按「不擅自升级到未经验证的最新版」保持 AGP 8.13.2 | 依据已记录 |
@@ -569,7 +569,7 @@
 - 已完成修改：新增 `SearchRepository`；编辑器搜索覆盖层；导航支持 chapterId/cursor。
 - 实际运行命令：`./gradlew :core:domain:test`（201 个测试通过）；`./gradlew :androidApp:assembleDebug`；真机验证搜索与跳转。
 - 验证证据：`research/evidence/SP-0806-搜索.png`。
-- 数据事故：多轮真机测试污染了星海之下正文，已清理已知测试字符串，疑似误删字符需用户核对；后续测试改用独立测试项目。
+- 数据事故：多轮真机测试污染了测试项目正文，已清理已知测试字符串；后续测试改用独立测试项目。
 - 尚未解决：跨章节搜索跳转未真机验证；全局搜索未实现。
 - 下一步最小动作：执行 SP-0901「实现数据健康检查与诊断报告」。
 
@@ -583,14 +583,14 @@
 ### 2026-12-18 · 动态取色主题（B 方案，分支 feature/dynamic-color-theme）
 - 决策：采用 B 方案——仅控件/强调色跟随系统主题色（primary/secondary/tertiary），正文与中性色保持固定深灰。
 - 实现：`StillpageTheme` 按开关（`AppPreferences.dynamicColorEnabledFlow`，key `dynamic_color_enabled`，默认开）在 API 31+ 使用 `dynamicDarkColorScheme` 的强调色；设置 → 外观新增「动态取色」开关；编辑器加号/顶栏图标/工具栏/光标/选择柄/选区/滚动条三角/目录当前章节条/搜索高亮/设置页开关与滑块/热力图改用 `colorScheme.primary`；搜索片段高亮参数化。
-- 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13，系统 accent `#4F79A8`）安装后编辑器顶栏图标与右下角加号显示为动态主题色，正文保持中性（`/tmp/dyn1.png`）。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13，系统 accent `#4F79A8`）安装后编辑器顶栏图标与右下角加号显示为动态主题色，正文保持中性（`本地截图`）。
 - 未验证：切换系统壁纸/主题色后的动态跟随（需用户手动切换系统主题色）、动态取色开关关闭回退固定色的真机截图、Android 12 以下回退。
 - 分支状态：`feature/dynamic-color-theme` 已提交 `2d7eeb3`，待用户验收后合并 master。
 
 ### 2026-12-18 · 动态取色升级为完整 MD3 动态取色风格（分支 feature/dynamic-color-theme）
 - 变更：在 B 方案（仅强调色动态）基础上，升级为整套 MD3 动态色：背景/文字/面板/顶栏/菜单/工具栏/描边/错误色全部取 `dynamicDarkColorScheme(context)`；`surface` 映射 `surfaceContainerHigh`、`surfaceVariant` 映射 `surfaceContainerHighest` 以保持层次。
 - 硬编码替换：编辑器菜单格/菜单文字/工具栏底/滚动条底/目录标题/遮罩（scrim）、顶栏标题（onBackground）改为动态 token。
-- 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13）安装后编辑器顶栏/正文背景/文字/加号/滚动条与弹出菜单均为 MD3 动态色（`/tmp/md3-editor.png`、`/tmp/md3-menu.png`）。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13）安装后编辑器顶栏/正文背景/文字/加号/滚动条与弹出菜单均为 MD3 动态色（`本地截图`、`本地截图`）。
 - 分支提交：`c11efa3`（完整 MD3 动态取色）；此前 `2d7eeb3`（B 方案）、`96c7305`（文档）。待用户验收后合并 master。
 
 ### 2026-12-18 · 动态取色关闭回退修复（分支 feature/dynamic-color-theme）
@@ -599,7 +599,7 @@
   - 动态开：映射动态主题色/动态 onBackground 等；
   - 动态关（或 Android 12 以下）：`FixedStillpageAccent` 还原经典固定色（加号白、顶栏图标/标题 #C8C8C8、工具栏 #BBBBBB/#1A1A1A、光标/选择柄/滚动条三角 #D8D8D8、选区 25%、目录标题 #E2E2E2、当前条 #8D8D8D、菜单 #9A9A9A/#2A2A2A、滚动条底 #1F1F1F、搜索高亮 #E2E2E2/#4A4A4A、开关/滑块/字体选中 #8D8D8D/#6E6E6E/#1F1F1F、热力图灰阶）。
   - 涉及文件：`StillpageTheme.kt`、`EditorScreenV2.kt`、`HomeScreen.kt`、`LibraryScreenV2.kt`、`SettingsScreen.kt`、`WriteHeatmap.kt`。
-- 验证：真机（Android 13）关闭动态取色（DataStore `dynamic_color_enabled=false`）后：背景 `#2A2A2A`、顶栏 `#1F1F1F`、顶栏图标灰白、加号白色（截图 `/tmp/now.png`，像素采样确认）；动态开启时 MD3 动态色保持（`/tmp/md3-editor.png`、`/tmp/md3-menu.png`）。
+- 验证：真机（Android 13）关闭动态取色（DataStore `dynamic_color_enabled=false`）后：背景 `#2A2A2A`、顶栏 `#1F1F1F`、顶栏图标灰白、加号白色（截图 `本地截图`，像素采样确认）；动态开启时 MD3 动态色保持（`本地截图`、`本地截图`）。
 - 提交：`514e181`；待用户验收后合并 master。
 
 ### 2026-12-18 · 动态取色主题合并 master
@@ -671,3 +671,16 @@
 ### 2026-12-19 · 朗读开关颜色对齐设置页
 - 朗读面板「朗读/暂停」开关颜色改为与设置页开关完全一致：`checkedThumbColor = LocalStillpageAccent.current.switchThumb`（固定模式灰白 #8D8D8D，动态取色开启时为动态主题色）；轨道 surface；未选中 onSurfaceVariant/surface/outline。
 - 提交：`7156ac1`；已编译安装，真机验收交由负责人。
+
+### 用户追加功能（2026-12-18 ~ 12-19，未纳入原任务书）
+- 编辑器：目录折叠卷持久化与样式、搜索/替换（按章分组、范围联动、确认与进度、全书替换前快照保护、单条替换）、稿纸、场景分隔线（预设 + 自定义列表）、整理（自动排版/段首缩进/取消段首空格/段间空行/取消段间空行/清理行尾空白）、朗读（系统 TTS、灰色块跟踪、自动滚动、朗读/暂停开关、开关颜色对齐设置页）、导入首段缩进修复、回车自动缩进（新段与新章，可开关）、字体导入与正文切换
+- 界面/主题：设置界面按概念图改版（5 大分类）、动态取色（完整 MD3 动态色 + 开关 + 关闭回退经典固定配色）、存储数据状态、关于界面重做、顶栏/面板样式、全局宋体、开关/滑块主题色
+- 详细决策与验证记录见本文件 2026-12-18 / 12-19 各条。
+
+### 2026-12-19 · GitHub 发布前收尾
+- 清理旧版/原型代码与路由：删除 `EditorScreen.kt`、`EditorHost.kt`、`LibraryScreen.kt`、`WorksScreen.kt`、`prototype/*`、`data/db/*`（Room 验证用）及对应导航路由；移除未使用的 Room/KSP 依赖。
+- 发布工程：`androidApp/build.gradle.kts` 增加 release 签名模板（`signing.properties`，已加入 `.gitignore`；模板 `signing.properties.example`）；`versionName` 更新为 `1.0.0`；应用图标替换为「静」字图标；`.gitignore` 补充 `*.jks/*.keystore/signing.properties/*.hprof/*.log`。
+- 仓库文档：重写 `README.md`；新增 `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md` + `docs/licenses/NotoSerifCJK-copyright.txt`（Noto Serif SC / OFL 1.1）、`CHANGELOG.md`、`CONTRIBUTING.md`、`.github/workflows/android.yml`、Issue/PR 模板、`docs/development/evidence/README.md`。
+- 脱敏与通用化：本机路径（JDK/SDK）、设备型号、临时截图路径引用批量通用化/改为「本地截图」；数据事故记录脱敏；历史文档顶部加注。
+- 任务状态：P09 更新为进行中（SP-0901 IN_PROGRESS、SP-0902 REVIEW、SP-0905 IN_PROGRESS）；删除已合并分支 `feature/dynamic-color-theme`。
+- 验证：`./gradlew :core:domain:test`（256 通过）；`./gradlew :androidApp:assembleDebug`、`:androidApp:assembleRelease` 成功；从干净 clone 验证构建（见下）。

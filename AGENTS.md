@@ -71,18 +71,16 @@
 
 ## 本地环境（本机）
 
-- JDK：`~/.jdks/jdk-17.0.21+9`
-- Android SDK：`~/Android/Sdk`（通过 `local.properties` 指定，不入库）
+- JDK：`<你的 JDK 17 目录>`
+- Android SDK：使用本机 Android SDK 目录（通过 `local.properties` 中的 `sdk.dir` 指定，不入库）
 - 构建工具：AGP 8.13.2、Gradle 8.14、Kotlin 2.3.21（见 `gradle/libs.versions.toml`）
-- 网络：当前直连 Google Maven / Maven Central 可通，构建不需要代理。
-  `~/.gradle/gradle.properties`（不在仓库内）只保留 HTTP 超时配置；
-  网络环境变化需要代理时再按需添加 `systemProp.*proxy*`，代理关闭后必须移除。
+- 网络：构建需访问 Google Maven / Maven Central；如网络受限，按环境配置 Gradle 代理。
 - 仓库：`settings.gradle.kts` 优先使用阿里云镜像，并保留 google / mavenCentral 回退。
 
 命令行构建前需要 JDK 在 PATH 中：
 
 ```bash
-export JAVA_HOME="$HOME/.jdks/jdk-17.0.21+9"
+export JAVA_HOME="<你的 JDK 17 目录>"
 export PATH="$JAVA_HOME/bin:$PATH"
 ```
 
@@ -96,5 +94,6 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 ## 当前阶段
 
-阶段 0（产品与技术冻结）向阶段 1 过渡：工程骨架与领域基础刚刚建立，
-尚无作品库、编辑器、保存、备份、统计等产品功能。
+- P00–P08（基线、预研、骨架、书库、文件访问、编辑器、保存/恢复、卷章、统计与搜索）已完成。
+- P09（数据健康、性能/生命周期验收、发布配置与首发签收）尚未完成。
+- 另有一批用户追加功能已实现（设置改版、动态取色、字体导入与正文切换、替换、稿纸、分隔、整理、朗读、回车/新章自动缩进等），记录见 `docs/development/PROGRESS.md`。

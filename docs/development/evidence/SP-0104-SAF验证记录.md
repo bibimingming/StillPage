@@ -4,7 +4,7 @@
 
 | 项目 | 值 |
 |---|---|
-| 设备 | HONOR RMO-AN00 |
+| 设备 | HONOR 真机 |
 | 系统 | Android 13（API 33） |
 | 测试目录 | `/sdcard/Documents/StillpageTest`（临时目录，非用户小说库） |
 | 存储提供者 | `com.android.externalstorage.documents`（本地主存储） |

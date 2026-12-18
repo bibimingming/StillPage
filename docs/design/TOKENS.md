@@ -56,11 +56,11 @@
   - 硬编码中性色已替换：顶栏标题、菜单文字、菜单格底、工具栏底、滚动条底、目录标题、遮罩（`scrim`）等
 - 开关：`设置 → 外观 → 动态取色`（默认开；`AppPreferences` key `dynamic_color_enabled`；主题通过 DataStore flow 实时切换）。
 - 回退：Android 12 以下或开关关闭时使用固定深灰配色（`StillpageDarkColors`：background `#2A2A2A`、surface `#1F1F1F`、onBackground `#8D8D8D`、primary `#8FA6B8`）。
-- 验证（2026-12-18，HONOR RMO-AN00 / Android 13，系统 `system_accent1_500=#4F79A8`）：
-  - 编辑器：正文背景变深黑、文字亮白、顶栏 surfaceContainerHigh 灰紫、加号/图标/滚动条三角为动态主题蓝（`/tmp/md3-editor.png`）
-  - 弹出菜单：surfaceContainerHigh 面板 + onBackground 文字 + primary 加号（`/tmp/md3-menu.png`）
+- 验证（2026-12-18，HONOR 真机 / Android 13，系统 `system_accent1_500=#4F79A8`）：
+  - 编辑器：正文背景变深黑、文字亮白、顶栏 surfaceContainerHigh 灰紫、加号/图标/滚动条三角为动态主题蓝（`本地截图`）
+  - 弹出菜单：surfaceContainerHigh 面板 + onBackground 文字 + primary 加号（`本地截图`）
 
-## 4. 验证记录（真机 HONOR RMO-AN00 / Android 13）
+## 4. 验证记录（真机 HONOR 真机 / Android 13）
 
 | 检查项 | 结果 | 证据 |
 |---|---|---|

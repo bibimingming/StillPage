@@ -1,5 +1,7 @@
 # 测试与本地验证规范
 
+> 注：本文件为阶段性历史记录；最新功能与状态以 `docs/development/PROGRESS.md` 为准。
+
 > 对应任务：SP-0205 建立测试基线与 CI 可执行命令。
 > 原则：命令必须来自项目实际存在的 Gradle task；未运行的验证必须明确写「未运行」。
 
@@ -25,7 +27,7 @@
 前置环境：
 
 ```bash
-export JAVA_HOME="$HOME/.jdks/jdk-17.0.21+9"
+export JAVA_HOME="<你的 JDK 17 目录>"
 export PATH="$JAVA_HOME/bin:$PATH"
 ```
 

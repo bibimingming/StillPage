@@ -36,7 +36,7 @@
 | `HomeScreen.kt` | 首页：顶栏（Canvas 绘制 ⋮/≡）、标题「静页」思、副标题、右下角加号 |
 | `StillpageNavHost.kt` | 启动入口改为 `home` |
 
-## 真机验证（HONOR RMO-AN00 / Android 13）
+## 真机验证（HONOR 真机 / Android 13）
 
 | 项 | 结果 |
 |---|---|
