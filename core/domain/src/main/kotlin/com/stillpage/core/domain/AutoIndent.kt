@@ -11,6 +11,12 @@ object AutoIndent {
     /** 新段缩进：两个全角空格。 */
     const val INDENT = "\u3000\u3000"
 
+    /**
+     * 新章（正文为空）打开时的初始缩进：开启自动缩进且内容为空时返回 [INDENT]，否则 null。
+     */
+    fun initialIndentText(text: String, enabled: Boolean): String? =
+        if (enabled && text.isEmpty()) INDENT else null
+
     fun indentInsertPosition(previous: String, current: String): Int? {
         if (current.length != previous.length + 1) return null
         var prefix = 0

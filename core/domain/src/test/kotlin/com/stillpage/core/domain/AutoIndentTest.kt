@@ -38,3 +38,22 @@ class AutoIndentTest {
         assertEquals("\u3000\u3000", AutoIndent.INDENT)
     }
 }
+
+class AutoIndentInitialTest {
+
+    @Test
+    fun `空章开启自动缩进时补两个全角空格`() {
+        assertEquals("\u3000\u3000", AutoIndent.initialIndentText("", true))
+    }
+
+    @Test
+    fun `空章关闭自动缩进时不补`() {
+        org.junit.jupiter.api.Assertions.assertNull(AutoIndent.initialIndentText("", false))
+    }
+
+    @Test
+    fun `已有内容的章节不补`() {
+        org.junit.jupiter.api.Assertions.assertNull(AutoIndent.initialIndentText("已有内容", true))
+        org.junit.jupiter.api.Assertions.assertNull(AutoIndent.initialIndentText("　　", true))
+    }
+}

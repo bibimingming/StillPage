@@ -954,6 +954,20 @@ fun EditorScreenV2(
                         ),
                     )
                 }
+                // 新章（空正文）且开启自动缩进：行首补两个全角空格，光标置于其后。
+                LaunchedEffect(current.chapterId) {
+                    val enabled = runCatching {
+                        AppPreferences.getAutoIndent(context)
+                    }.getOrDefault(true)
+                    val indent = com.stillpage.core.domain.AutoIndent
+                        .initialIndentText(current.text, enabled)
+                    if (indent != null && textState.text.isEmpty()) {
+                        textState.edit {
+                            replace(0, 0, indent)
+                            selection = androidx.compose.ui.text.TextRange(indent.length)
+                        }
+                    }
+                }
                 var layoutResult by remember {
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
