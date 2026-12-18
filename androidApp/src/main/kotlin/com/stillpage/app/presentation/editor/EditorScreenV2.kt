@@ -1170,6 +1170,51 @@ fun EditorScreenV2(
                     }
                 }
                 BackHandler { navigateAfterSave { onBack() } }
+                // 生命周期离开前同步保存（阻塞到写完，避免后台被杀时丢失）。
+                fun flushPendingBlocking() {
+                    val snapshot = textState.text.toString()
+                    if (suppressSaveChapterId == current.chapterId) return
+                    if (snapshot != lastSavedText) {
+                        val access = runCatching {
+                            kotlinx.coroutines.runBlocking { rootRepository.openFileAccess() }
+                        }.getOrNull()
+                        val cid = runCatching {
+                            ChapterId.fromPersisted(current.chapterId)
+                        }.getOrNull()
+                        if (access != null && cid != null) {
+                            val repo = ChapterContentRepository(access)
+                            val diskText = runCatching {
+                                (repo.read(current.folder, cid)
+                                    as? ChapterTextResult.Success)?.text
+                            }.getOrNull()
+                            if (diskText == null || diskText == lastSavedText) {
+                                val result = runCatching {
+                                    repo.write(current.folder, cid, snapshot)
+                                }.getOrNull()
+                                if (result is ChapterTextResult.Success) {
+                                    lastSavedText = snapshot
+                                    EditorCache.putText(current.chapterId, snapshot)
+                                } else {
+                                    android.util.Log.w("Stillpage", "生命周期同步保存失败")
+                                }
+                            }
+                        }
+                    }
+                    // 标题兜底保存（同步）。
+                    val title = chapterTitle.trim()
+                    if (title.isNotEmpty() && title != stripChapterNumber(current.chapterTitle)) {
+                        val access2 = runCatching {
+                            kotlinx.coroutines.runBlocking { rootRepository.openFileAccess() }
+                        }.getOrNull()
+                        if (access2 != null) {
+                            runCatching {
+                                ChapterManager(access2).renameChapter(
+                                    current.folder, current.chapterId, title,
+                                )
+                            }
+                        }
+                    }
+                }
                 // 使用 Activity 的生命周期（NavBackStackEntry 的 ON_STOP 未必随宿主触发）。
                 val lifecycleOwnerForSave = LocalLifecycleOwner.current
                 val saveLifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
@@ -1186,9 +1231,8 @@ fun EditorScreenV2(
                                     "saved=${lastSavedText.length}",
                             )
                             if (pending != lastSavedText) {
-                                scope.launch {
-                                    withContext(kotlinx.coroutines.NonCancellable) { doSave() }
-                                }
+                                // 同步保存（阻塞到写盘完成；后台被划掉/杀进程时不依赖协程调度）。
+                                flushPendingBlocking()
                             }
                         }
                     }
