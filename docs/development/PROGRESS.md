@@ -636,3 +636,8 @@
 - 新功能「回车自动缩进」：用户输入单个换行时，在新段行首自动补两个全角空格（`　　`），光标位于缩进后；换行+缩进合并为一次撤销（`lastUndoText` 抑制第二次记录）；粘贴/替换/删除不触发；设置 → 编辑器 →「回车自动缩进」开关（默认开，DataStore key `editor_auto_indent`）；领域逻辑 `AutoIndent` + 单测 `AutoIndentTest`。
 - 提交：`242f2d9`。
 - 验证：`./gradlew :core:domain:test` 通过（含新增用例）；`./gradlew :androidApp:assembleDebug` 成功；已安装；真机行为验收交由负责人。
+
+### 2026-12-18 · 新章初始缩进
+- 新章（空正文）且开启「回车自动缩进」时：编辑器打开空章时自动在行首补两个全角空格（`　　`），光标置于缩进之后；关闭自动缩进时不补。
+- 实现：`AutoIndent.initialIndentText(text, enabled)` + 编辑器 `LaunchedEffect(current.chapterId)`（直接读 DataStore 偏好，避免与异步状态竞态）；单测 `AutoIndentInitialTest`。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；`./gradlew :core:domain:test` 通过；已安装；真机验收交由负责人。
