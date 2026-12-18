@@ -112,11 +112,13 @@ fun SettingsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            // graphicsLayer 必须在 background 之前：整层（含背景色）一起淡出，
+            // 否则背景不透明只剩内容淡出，看起来像盖了一层灰蒙层。
             .graphicsLayer {
                 // 覆盖层模式下拖动排版滑块时，设置页悄然隐去，露出编辑器实时预览。
                 alpha = if (overlayMode && previewing) 0.06f else 1f
-            },
+            }
+            .background(MaterialTheme.colorScheme.background),
     ) {
         // 顶栏悬浮在内容之上（内容可滚到顶栏下方；zIndex 保证绘制在最上层）。
         StillpageTopBar(
