@@ -2888,7 +2888,6 @@ private fun CatalogOverlay(
     var volumeDragOffset by remember { mutableStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
     var deleteChapterTarget by remember { mutableStateOf<CatalogItem?>(null) }
-    var titleOverlay by remember { mutableStateOf<String?>(null) }
     // 拖动排序状态（同卷内）：拖拽章节、起始索引、当前偏移。
     var dragChapterId by remember { mutableStateOf<String?>(null) }
     var dragStartIndex by remember { mutableStateOf(-1) }
@@ -3212,7 +3211,6 @@ private fun CatalogOverlay(
                                     dragOffsetPx = 0f
                                     isDragging = false
                                 },
-                                onShowTitle = { titleOverlay = it },
                                 onLongPress = { deleteChapterTarget = chapter },
                             )
                         }
@@ -3304,30 +3302,6 @@ private fun CatalogOverlay(
         )
     }
 
-    // 标题浮层：点击标题显示完整标题（顶层，自动换行）。
-    titleOverlay?.let { fullTitle ->
-        androidx.compose.ui.window.Popup(
-            alignment = Alignment.Center,
-            onDismissRequest = { titleOverlay = null },
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(280.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clickable { titleOverlay = null }
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = fullTitle,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-        }
-    }
-
     // 重命名卷对话框
     renameTarget?.let { volume ->
         androidx.compose.material3.AlertDialog(
@@ -3370,7 +3344,6 @@ private fun CatalogRow(
     showMeta: Boolean,
     showEditedTime: Boolean,
     onSelect: (String) -> Unit,
-    onShowTitle: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onDragStart: () -> Unit = {},
     onDragMove: (Float) -> Unit = {},
@@ -3381,6 +3354,10 @@ private fun CatalogRow(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(
+                interactionSource = remember {
+                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                },
+                indication = null,
                 onClick = { onSelect(item.chapterId) },
                 onLongClick = onLongPress,
             )
@@ -3408,7 +3385,7 @@ private fun CatalogRow(
                 .padding(start = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // 标题单行省略显示（完整标题由顶层浮层展示）。
+            // 标题完整显示（自动换行，不省略）；点击标题与点击行一致 → 进入章节。
             val titleText = if (showMeta && item.numberLabel.isNotEmpty()) {
                 "${item.numberLabel} ${item.title}"
             } else {
@@ -3418,10 +3395,7 @@ private fun CatalogRow(
                 text = titleText,
                 fontFamily = FontFamily.Serif,
                 fontSize = 16.sp,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.clickable { onShowTitle?.invoke(item.title) },
             )
             if (item.excerpt.isNotBlank()) {
                 Text(
