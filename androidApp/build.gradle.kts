@@ -24,8 +24,8 @@ android {
         // minSdk 26 为当前技术假设，属于待确认的产品决策，不是最终结论。
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     signingConfigs {

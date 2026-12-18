@@ -880,10 +880,6 @@ fun EditorScreenV2(
                 ) {
                     FunctionMenu(
                         modifier = Modifier.softShadow(cornerRadius = 10.dp),
-                        // 编辑器专用菜单：在通用 6 项基础上增加「导出」。
-                        items = listOf(
-                            "创建新章", "设置", "书库", "统计", "快照", "导出", "创建新书",
-                        ),
                         onLongSelect = { label ->
                             if (label == "创建新章") {
                                 menuExpanded = false
@@ -2618,6 +2614,8 @@ fun EditorScreenV2(
                                 listOf("搜索", "稿纸"),
                                 listOf("替换", "分隔"),
                                 listOf("整理", "朗读"),
+                                // 第 4 列：扩展格子「导出」，横向滑动查看。
+                                listOf("导出"),
                             ).forEach { gridColumn ->
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     gridColumn.forEach { label ->
@@ -2651,6 +2649,9 @@ fun EditorScreenV2(
                                                     } else if (label == "朗读") {
                                                         showToolMenu = false
                                                         showReadPanel = true
+                                                    } else if (label == "导出") {
+                                                        showToolMenu = false
+                                                        showExportDialog = true
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center,
@@ -4215,10 +4216,6 @@ fun EditorScreenV2(
                                     } else {
                                         action()
                                     }
-                                }
-                                "导出" -> {
-                                    // 导出整本 TXT：先弹确认/选项框，确认时保存当前章后再合并导出。
-                                    showExportDialog = true
                                 }
                                 "创建新书" -> navigateAfterSave { onOpenLibraryWithCreate() }
                                 else -> Unit
