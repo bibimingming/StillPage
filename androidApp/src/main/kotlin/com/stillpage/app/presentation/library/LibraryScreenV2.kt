@@ -61,6 +61,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.stillpage.app.presentation.theme.LocalStillpageAccent
 
 /** 书库页卡片数据。 */
 private data class LibraryCard(
@@ -804,7 +805,7 @@ fun LibraryScreenV2(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "关闭",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = LocalStillpageAccent.current.plusIcon,
                     modifier = Modifier.size(26.dp),
                 )
             } else {
@@ -812,7 +813,7 @@ fun LibraryScreenV2(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "功能菜单",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = LocalStillpageAccent.current.plusIcon,
                         modifier = Modifier.size(28.dp),
                     )
                 }

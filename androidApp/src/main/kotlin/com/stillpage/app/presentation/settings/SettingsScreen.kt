@@ -46,6 +46,7 @@ import com.stillpage.app.data.library.BookDataStatusScanner
 import com.stillpage.app.data.library.LibraryDataStatus
 import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.app.presentation.home.StillpageTopBar
+import com.stillpage.app.presentation.theme.LocalStillpageAccent
 import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.NumberingMode
@@ -573,7 +574,7 @@ private fun SettingSwitch(
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                checkedThumbColor = LocalStillpageAccent.current.switchThumb,
                 checkedTrackColor = MaterialTheme.colorScheme.surface,
                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 uncheckedTrackColor = MaterialTheme.colorScheme.surface,
@@ -619,8 +620,8 @@ private fun SettingSlider(
             onValueChangeFinished = { onDragging(false) },
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
+                thumbColor = LocalStillpageAccent.current.sliderThumb,
+                activeTrackColor = LocalStillpageAccent.current.sliderActive,
                 inactiveTrackColor = MaterialTheme.colorScheme.surface,
             ),
         )
@@ -634,7 +635,7 @@ private fun FontChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(8.dp))
             .background(
                 if (selected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    LocalStillpageAccent.current.chipSelectedBackground
                 } else {
                     MaterialTheme.colorScheme.background
                 },
@@ -651,7 +652,7 @@ private fun FontChip(label: String, selected: Boolean, onClick: () -> Unit) {
             fontFamily = if (label == "宋体") SettingsSerif else FontFamily.SansSerif,
             fontSize = 14.sp,
             color = if (selected) {
-                MaterialTheme.colorScheme.primary
+                LocalStillpageAccent.current.chipSelected
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },

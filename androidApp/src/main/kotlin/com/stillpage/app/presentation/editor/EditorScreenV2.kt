@@ -119,6 +119,7 @@ import com.stillpage.app.data.library.LibraryScanner
 import com.stillpage.app.presentation.home.FunctionMenu
 import com.stillpage.app.presentation.home.StillpageTopBar
 import com.stillpage.app.presentation.home.softShadow
+import com.stillpage.app.presentation.theme.LocalStillpageAccent
 import com.stillpage.app.presentation.settings.SettingsScreen
 import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.core.domain.EditorFontFamily
@@ -911,7 +912,7 @@ fun EditorScreenV2(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = if (menuExpanded) "关闭" else "功能菜单",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = LocalStillpageAccent.current.plusIcon,
                         modifier = Modifier
                             .size(28.dp)
                             .rotate(plusRotation),
@@ -924,7 +925,7 @@ fun EditorScreenV2(
                 val textSelectionColors = androidx.compose.foundation.text.selection.TextSelectionColors(
                     // 系统选择柄是独立 Popup 窗口（无法被工具栏/目录覆盖），改为透明并由自绘手柄替代。
                     handleColor = androidx.compose.ui.graphics.Color.Transparent,
-                    backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                    backgroundColor = LocalStillpageAccent.current.selection.copy(alpha = 0.25f),
                 )
                 val textState = remember(current.chapterId) {
                     androidx.compose.foundation.text.input.TextFieldState(
@@ -1991,7 +1992,8 @@ fun EditorScreenV2(
                         ),
                     )
                     // 自绘光标 + 选择手柄：独立绘制层，位于应用内（会被工具栏/目录覆盖）。
-                    val accentColor = MaterialTheme.colorScheme.primary
+                    val accentColor = LocalStillpageAccent.current.cursor
+                    val rangeAccent = LocalStillpageAccent.current.rangeHighlight
                     Canvas(modifier = Modifier.matchParentSize()) {
                         // 搜索跳转后的关键词高亮（用户触摸后淡出）。
                         val hlQuery = initialSearchQuery?.trim().orEmpty()
@@ -2010,7 +2012,7 @@ fun EditorScreenV2(
                                         val path = hlLayout.getPathForRange(idx, end)
                                         drawPath(
                                             path = path,
-                                            color = accentColor.copy(
+                                            color = rangeAccent.copy(
                                                 alpha = 0.30f * searchHighlightAlpha.value,
                                             ),
                                         )
@@ -2213,7 +2215,7 @@ fun EditorScreenV2(
                             .width(28.dp)
                             .height(blockH)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surface)
+                            .background(LocalStillpageAccent.current.scrollbarTrack)
                             .pointerInput(max) {
                                 detectDragGestures(
                                     onDragStart = {
@@ -2250,7 +2252,7 @@ fun EditorScreenV2(
                             Text(
                                 text = "\u25B2",
                                 fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = LocalStillpageAccent.current.cursor,
                                 modifier = Modifier.clickable {
                                     scope.launch {
                                         scrollState.animateScrollTo(
@@ -2262,7 +2264,7 @@ fun EditorScreenV2(
                             Text(
                                 text = "\u25BC",
                                 fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = LocalStillpageAccent.current.cursor,
                                 modifier = Modifier.clickable {
                                     scope.launch {
                                         scrollState.animateScrollTo(
@@ -2291,7 +2293,7 @@ fun EditorScreenV2(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
+                            .background(LocalStillpageAccent.current.toolbarBackground)
                             .zIndex(10f)
                             .pointerInput(Unit) {
                                 // 工具栏拦截点击，避免穿透到下方输入区。
@@ -2347,7 +2349,7 @@ fun EditorScreenV2(
                                     text = label,
                                     fontSize = 13.sp,
                                     lineHeight = 15.sp,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = LocalStillpageAccent.current.toolbarText,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
                             }
@@ -2413,7 +2415,7 @@ fun EditorScreenV2(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "关闭",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = LocalStillpageAccent.current.plusIcon,
                                 modifier = Modifier.size(26.dp),
                             )
                         } else {
@@ -2421,7 +2423,7 @@ fun EditorScreenV2(
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "功能菜单",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = LocalStillpageAccent.current.plusIcon,
                                     modifier = Modifier.size(28.dp),
                                 )
                             }
@@ -2555,7 +2557,7 @@ fun EditorScreenV2(
                                             modifier = Modifier
                                                 .size(width = cellWidth, height = 88.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                .background(LocalStillpageAccent.current.menuCell)
                                                 .clickable(
                                                     interactionSource = remember {
                                                         androidx.compose.foundation.interaction
@@ -2580,7 +2582,7 @@ fun EditorScreenV2(
                                                 Text(
                                                     text = label,
                                                     fontSize = 20.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = LocalStillpageAccent.current.menuText,
                                                 )
                                             }
                                         }
@@ -3377,8 +3379,8 @@ fun EditorScreenV2(
                                                         text = highlightSearchContext(
                                                             hit.context,
                                                             searchQuery.trim(),
-                                                            MaterialTheme.colorScheme.onBackground,
-                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                                            LocalStillpageAccent.current.highlightText,
+                                                            LocalStillpageAccent.current.highlightBackground,
                                                         ),
                                                         fontSize = 12.sp,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3441,8 +3443,8 @@ fun EditorScreenV2(
                                                             text = highlightSearchContext(
                                                                 hit.context,
                                                                 searchQuery.trim(),
-                                                                MaterialTheme.colorScheme.onBackground,
-                                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                                                LocalStillpageAccent.current.highlightText,
+                                                                LocalStillpageAccent.current.highlightBackground,
                                                             ),
                                                             fontSize = 12.sp,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -4394,7 +4396,7 @@ private fun CatalogRow(
                 .width(2.dp)
                 .height(36.dp)
                 .background(
-                    if (item.current) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    if (item.current) LocalStillpageAccent.current.currentMark else Color.Transparent,
                 ),
         )
         Column(
@@ -4416,7 +4418,7 @@ private fun CatalogRow(
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Medium,
                 // 标题完整显示（自动换行，不省略）。
-                color = MaterialTheme.colorScheme.onBackground,
+                color = LocalStillpageAccent.current.directoryTitle,
             )
             if (item.excerpt.isNotBlank()) {
                 Text(

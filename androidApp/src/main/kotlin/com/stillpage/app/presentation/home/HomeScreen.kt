@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stillpage.app.presentation.theme.LocalStillpageAccent
 
 /** 首页：按概念图还原（尺寸取自 1080×2400 概念图，density 2.625）。 */
 @Composable
@@ -148,14 +149,14 @@ fun HomeScreen(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "关闭",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = LocalStillpageAccent.current.plusIcon,
                     modifier = Modifier.size(26.dp),
                 )
             } else {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "功能菜单",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = LocalStillpageAccent.current.plusIcon,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -192,7 +193,7 @@ fun StillpageTopBar(
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = "菜单",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = LocalStillpageAccent.current.topBarIcon,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -203,7 +204,7 @@ fun StillpageTopBar(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                 fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = LocalStillpageAccent.current.topBarTitle,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -219,7 +220,7 @@ fun StillpageTopBar(
             Icon(
                 imageVector = Icons.Default.Menu,
                 contentDescription = "章节目录",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = LocalStillpageAccent.current.topBarIcon,
                 modifier = Modifier.size(22.dp),
             )
         }

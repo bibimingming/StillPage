@@ -26,6 +26,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stillpage.app.presentation.theme.LocalStillpageAccent
 
 /** 近 12 个月写作热力图（灰白色阶 + 固定周标签/色标）。 */
 /** 近 12 个月写作热力图：绿色色阶 + 月份/周标签 + 图例（纯纯写作风格）。 */
@@ -60,16 +61,8 @@ internal fun WriteHeatmap(
         }
         weeks
     }
-    // 动态主题色阶：由主色（动态取色）与深灰 surface 插值，随主题色变化。
-    val heatAccent = MaterialTheme.colorScheme.primary
-    val heatBase = MaterialTheme.colorScheme.surface
-    val whites = listOf(
-        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.25f),
-        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.40f),
-        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.55f),
-        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.72f),
-        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.92f),
-    )
+    // 色阶：动态取色开启为主题色渐变；关闭还原灰阶（由主题提供）。
+    val whites = LocalStillpageAccent.current.heatmap
     val emptyColor = MaterialTheme.colorScheme.surface
     val scrollState = rememberScrollState()
     // 默认滚动到最右（今天），让用户直接看到最近的写作。
