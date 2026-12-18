@@ -970,6 +970,83 @@ fun EditorScreenV2(
                         }
                     }
                 }
+                // 朗读：系统 TTS 状态（逐句朗读，灰色色块跟踪当前句）。
+                var showReadPanel by remember { mutableStateOf(false) }
+                var speaking by remember { mutableStateOf(false) }
+                var ttsReady by remember { mutableStateOf(false) }
+                var speechRate by remember { mutableStateOf(1.0f) }
+                var speechSegments by remember {
+                    mutableStateOf<List<com.stillpage.core.domain.SpeechSegment>>(emptyList())
+                }
+                var speechIndex by remember { mutableStateOf(-1) }
+                val ttsHolder = remember { arrayOfNulls<android.speech.tts.TextToSpeech>(1) }
+                DisposableEffect(Unit) {
+                    val tts = android.speech.tts.TextToSpeech(context) { status ->
+                        ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
+                    }
+                    ttsHolder[0] = tts
+                    tts.setOnUtteranceProgressListener(
+                        object : android.speech.tts.UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                val index = utteranceId?.removePrefix("seg-")?.toIntOrNull()
+                                    ?: return
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    speechIndex = index
+                                }
+                            }
+
+                            override fun onDone(utteranceId: String?) {
+                                val index = utteranceId?.removePrefix("seg-")?.toIntOrNull()
+                                    ?: return
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    if (index >= speechSegments.lastIndex) {
+                                        speaking = false
+                                        speechIndex = -1
+                                    }
+                                }
+                            }
+
+                            override fun onError(utteranceId: String?) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    speaking = false
+                                    speechIndex = -1
+                                }
+                            }
+
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                onError(utteranceId)
+                            }
+                        },
+                    )
+                    onDispose {
+                        runCatching { tts.stop() }
+                        runCatching { tts.shutdown() }
+                        ttsHolder[0] = null
+                    }
+                }
+                // TTS 就绪后设置中文（不支持则回退系统默认语言）。
+                LaunchedEffect(ttsReady) {
+                    if (ttsReady) {
+                        val tts = ttsHolder[0] ?: return@LaunchedEffect
+                        val result = runCatching {
+                            tts.setLanguage(java.util.Locale.SIMPLIFIED_CHINESE)
+                        }.getOrNull()
+                        if (result == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
+                            result == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
+                        ) {
+                            runCatching { tts.setLanguage(java.util.Locale.getDefault()) }
+                        }
+                    }
+                }
+                // 语速：读取上次设置并实时应用。
+                LaunchedEffect(Unit) {
+                    speechRate = runCatching {
+                        AppPreferences.getTtsSpeechRate(context)
+                    }.getOrDefault(1.0f)
+                }
+                LaunchedEffect(speechRate) {
+                    runCatching { ttsHolder[0]?.setSpeechRate(speechRate) }
+                }
                 var layoutResult by remember {
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
@@ -1343,6 +1420,8 @@ fun EditorScreenV2(
                 BackHandler(enabled = showFormatPanel && formatPending == null) {
                     showFormatPanel = false
                 }
+                // 朗读面板打开时，返回键关闭面板（朗读继续，面板可再次打开关闭开关）。
+                BackHandler(enabled = showReadPanel) { showReadPanel = false }
                 // 快速保存（在 IO 协程中调用）：读盘校验 + 单次覆盖写，尽快落盘。
                 // 注意：不在主线程调用（SAF 读写不可在主线程/onPause 中阻塞）。
                 suspend fun flushPendingFast() {
@@ -2087,6 +2166,23 @@ fun EditorScreenV2(
                                 }
                             }
                         }
+                        // 朗读句子灰色色块（实时跟踪当前朗读句）。
+                        if (speaking && speechIndex >= 0) {
+                            val seg = speechSegments.getOrNull(speechIndex)
+                            val layout = layoutResult
+                            if (seg != null && layout != null) {
+                                val len = layout.layoutInput.text.length
+                                val s = seg.start.coerceIn(0, len)
+                                val e = seg.end.coerceIn(0, len)
+                                if (e > s) {
+                                    drawPath(
+                                        path = layout.getPathForRange(s, e),
+                                        color = androidx.compose.ui.graphics.Color(0xFF9A9A9A)
+                                            .copy(alpha = 0.32f),
+                                    )
+                                }
+                            }
+                        }
                         // 自绘选择手柄（系统手柄透明）。
                         val selNow = textState.selection
                         val textLenNow = textState.text.toString().length
@@ -2611,7 +2707,7 @@ fun EditorScreenV2(
                             listOf(
                                 listOf("搜索", "稿纸"),
                                 listOf("替换", "分隔"),
-                                listOf("整理", null),
+                                listOf("整理", "朗读"),
                             ).forEach { gridColumn ->
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     gridColumn.forEach { label ->
@@ -2642,6 +2738,9 @@ fun EditorScreenV2(
                                                     } else if (label == "整理") {
                                                         showToolMenu = false
                                                         showFormatPanel = true
+                                                    } else if (label == "朗读") {
+                                                        showToolMenu = false
+                                                        showReadPanel = true
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center,
@@ -3182,14 +3281,6 @@ fun EditorScreenV2(
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            Text(
-                                text = "分隔线",
-                                fontFamily =
-                                    com.stillpage.app.presentation.theme.StillpageSerif,
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(bottom = 2.dp),
-                            )
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3329,14 +3420,6 @@ fun EditorScreenV2(
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            Text(
-                                text = "整理",
-                                fontFamily =
-                                    com.stillpage.app.presentation.theme.StillpageSerif,
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(bottom = 2.dp),
-                            )
                             val ops = listOf<Pair<String, (String) -> String>>(
                                 "自动排版" to { text: String ->
                                     com.stillpage.core.domain.TextFormatter.autoFormat(text)
@@ -3418,7 +3501,163 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
+                // 朗读：逐句朗读当前章节，灰色色块跟踪当前句并随朗读滚动。
+                fun startSpeaking() {
+                    val tts = ttsHolder[0]
+                    if (tts == null || !ttsReady) {
+                        android.widget.Toast.makeText(
+                            context, "朗读不可用", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        return
+                    }
+                    val text = textState.text.toString()
+                    val segments = com.stillpage.core.domain.SpeechSegmenter.split(text)
+                    if (segments.isEmpty()) {
+                        android.widget.Toast.makeText(
+                            context, "没有可朗读的内容", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        return
+                    }
+                    runCatching { tts.stop() }
+                    runCatching { tts.setSpeechRate(speechRate) }
+                    speechSegments = segments
+                    speechIndex = -1
+                    speaking = true
+                    segments.forEachIndexed { index, segment ->
+                        val params = android.os.Bundle()
+                        val mode = if (index == 0) {
+                            android.speech.tts.TextToSpeech.QUEUE_FLUSH
+                        } else {
+                            android.speech.tts.TextToSpeech.QUEUE_ADD
+                        }
+                        tts.speak(segment.text, mode, params, "seg-$index")
+                    }
+                }
+                fun stopSpeaking() {
+                    speaking = false
+                    speechIndex = -1
+                    speechSegments = emptyList()
+                    runCatching { ttsHolder[0]?.stop() }
+                }
+                // 朗读跟随：当前句子滚动到可视区域上部。
+                LaunchedEffect(speechIndex) {
+                    val index = speechIndex
+                    if (index < 0) return@LaunchedEffect
+                    val segment = speechSegments.getOrNull(index) ?: return@LaunchedEffect
+                    val layout = layoutResult ?: return@LaunchedEffect
+                    val textLen = layout.layoutInput.text.length
+                    val rect = layout.getCursorRect(segment.start.coerceIn(0, textLen))
+                    val target = (rect.top - 100 * density.density).toInt().coerceAtLeast(0)
+                    if (kotlin.math.abs(target - scrollState.value) > 40) {
+                        scrollState.animateScrollTo(
+                            target.coerceAtMost(scrollState.maxValue.coerceAtLeast(0)),
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = showReadPanel,
+                    modifier = Modifier.fillMaxSize().zIndex(45f),
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { showReadPanel = false },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 20.dp, end = 20.dp, top = 80.dp)
+                                .fillMaxWidth()
+                                .softShadow(cornerRadius = 14.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(
+                                    interactionSource = remember {
+                                        androidx.compose.foundation.interaction
+                                            .MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                ) { }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "朗读",
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                androidx.compose.material3.Switch(
+                                    checked = speaking,
+                                    onCheckedChange = { checked ->
+                                        if (checked) startSpeaking() else stopSpeaking()
+                                    },
+                                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                                        checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                        checkedTrackColor = MaterialTheme.colorScheme.surface,
+                                        uncheckedThumbColor = MaterialTheme.colorScheme
+                                            .onSurfaceVariant,
+                                        uncheckedTrackColor = MaterialTheme.colorScheme.surface,
+                                        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                                    ),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "语速",
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Text(
+                                    text = "%.1f×".format(speechRate),
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            androidx.compose.material3.Slider(
+                                value = speechRate,
+                                onValueChange = { speechRate = it.coerceIn(0.5f, 2.0f) },
+                                onValueChangeFinished = {
+                                    scope.launch {
+                                        runCatching {
+                                            AppPreferences.setTtsSpeechRate(context, speechRate)
+                                        }
+                                    }
+                                },
+                                valueRange = 0.5f..2.0f,
+                                colors = androidx.compose.material3.SliderDefaults.colors(
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.onBackground
+                                        .copy(alpha = 0.2f),
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
                 AnimatedVisibility(
                     visible = showScratchpad,
                     modifier = Modifier.fillMaxSize().zIndex(50f),
@@ -3445,21 +3684,6 @@ fun EditorScreenV2(
                                 .background(MaterialTheme.colorScheme.surface)
                                 .padding(8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "稿纸",
-                                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
-                                    fontSize = 16.sp,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-
-                            }
                             androidx.compose.foundation.text.BasicTextField(
                                 value = scratchpadText,
                                 onValueChange = { scratchpadText = it },

@@ -40,6 +40,7 @@ object AppPreferences {
     private val EDITOR_FULLSCREEN = booleanPreferencesKey("editor_fullscreen")
     private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
     private val EDITOR_AUTO_INDENT = booleanPreferencesKey("editor_auto_indent")
+    private val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
     private val NUMBERING_MODE = stringPreferencesKey("chapter_numbering_mode")
     private val SHOW_CHAPTER_META = booleanPreferencesKey("show_chapter_meta")
     private val SHOW_EDITED_TIME = booleanPreferencesKey("show_edited_time")
@@ -503,6 +504,16 @@ object AppPreferences {
 
     suspend fun getWritingSeconds(context: Context, projectId: String, date: LocalDate): Long =
         context.stillpagePrefs.data.first()[writingKey(projectId, date)]?.toLongOrNull() ?: 0L
+
+    /** 朗读语速（0.5 ~ 2.0，默认 1.0）。 */
+    suspend fun getTtsSpeechRate(context: Context): Float =
+        (context.stillpagePrefs.data.first()[TTS_SPEECH_RATE] ?: 1.0f).coerceIn(0.5f, 2.0f)
+
+    suspend fun setTtsSpeechRate(context: Context, rate: Float) {
+        context.stillpagePrefs.edit { store ->
+            store[TTS_SPEECH_RATE] = rate.coerceIn(0.5f, 2.0f)
+        }
+    }
 
     /** 回车自动缩进：新段行首自动补两个全角空格（默认开）。 */
     suspend fun getAutoIndent(context: Context): Boolean =
