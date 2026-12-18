@@ -226,6 +226,7 @@ fun EditorScreenV2(
     var reorderSeq by remember { mutableStateOf(0) }
     var showChapterMeta by remember { mutableStateOf(true) }
     var showEditedTime by remember { mutableStateOf(true) }
+    var autoIndent by remember { mutableStateOf(true) }
     var numberingMode by remember {
         mutableStateOf(com.stillpage.core.domain.NumberingMode.WholeBook)
     }
@@ -265,6 +266,7 @@ fun EditorScreenV2(
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingMode = AppPreferences.getNumberingMode(context)
+        autoIndent = AppPreferences.getAutoIndent(context)
     }
     // 打开目录 / 关闭设置覆盖层时重新读取显示开关，
     // 让「外观」里的「目录显示章节编号与字数」「目录显示最后编辑时间」改动立即生效。
@@ -273,6 +275,7 @@ fun EditorScreenV2(
             showChapterMeta = AppPreferences.getShowChapterMeta(context)
             showEditedTime = AppPreferences.getShowEditedTime(context)
             numberingMode = AppPreferences.getNumberingMode(context)
+            autoIndent = AppPreferences.getAutoIndent(context)
         }
     }
     // 稿纸：打开时读取（按项目），内容变化时自动保存；关闭时立即保存一次。
@@ -1647,13 +1650,36 @@ fun EditorScreenV2(
                 // 即时反馈：输入停止 150ms 就更新字数与目录项（不等保存写盘）。
                 var lastUndoText by remember { mutableStateOf(current.text) }
                 LaunchedEffect(textState) {
+                    var lastObservedText = textState.text.toString()
                     // 撤销点：每次文本变化立即记录（不防抖，避免撤销吞字）。
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
                         .collect { value ->
+                            val previousObserved = lastObservedText
+                            lastObservedText = value
                             if (value != lastUndoText) {
                                 undoStack.add(lastUndoText to textState.selection.start)
                                 if (undoStack.size > 100) undoStack.removeAt(0)
                                 lastUndoText = value
+                            }
+                            // 回车自动缩进：用户输入单个换行时，在新段行首补两个全角空格。
+                            if (autoIndent) {
+                                val insertAt = com.stillpage.core.domain.AutoIndent
+                                    .indentInsertPosition(previousObserved, value)
+                                if (insertAt != null) {
+                                    val indent = com.stillpage.core.domain.AutoIndent.INDENT
+                                    val newText = value.substring(0, insertAt) + indent +
+                                        value.substring(insertAt)
+                                    // 换行+缩进算一次撤销：抑制第二次撤销点。
+                                    lastUndoText = newText
+                                    lastObservedText = newText
+                                    textState.edit {
+                                        replace(insertAt, insertAt, indent)
+                                        selection = androidx.compose.ui.text.TextRange(
+                                            (insertAt + indent.length).coerceIn(0, length),
+                                        )
+                                    }
+                                    return@collect
+                                }
                             }
                             val words = WordCount.count(value)
                             currentWords = words

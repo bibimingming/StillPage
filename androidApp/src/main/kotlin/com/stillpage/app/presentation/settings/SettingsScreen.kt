@@ -96,6 +96,7 @@ fun SettingsScreen(
     var numberingWholeBook by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<SettingsCategory?>(null) }
     var dynamicColorEnabled by remember { mutableStateOf(AppPreferences.DYNAMIC_COLOR_DEFAULT) }
+    var autoIndent by remember { mutableStateOf(true) }
     val dynamicColorSupported =
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
 
@@ -105,6 +106,7 @@ fun SettingsScreen(
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingWholeBook = AppPreferences.getNumberingMode(context) == NumberingMode.WholeBook
         dynamicColorEnabled = AppPreferences.getDynamicColorEnabled(context)
+        autoIndent = AppPreferences.getAutoIndent(context)
     }
 
     // 分类详情页：返回键回到分类列表。
@@ -171,9 +173,16 @@ fun SettingsScreen(
                         SettingsCategory.EDITOR -> EditorSettings(
                             current = current,
                             numberingWholeBook = numberingWholeBook,
+                            autoIndent = autoIndent,
                             onUpdate = ::update,
                             onSliderDragging = { dragging ->
                                 if (overlayMode) previewing = dragging
+                            },
+                            onAutoIndentChange = { checked ->
+                                autoIndent = checked
+                                scope.launch {
+                                    AppPreferences.setAutoIndent(context, checked)
+                                }
                             },
                             onNumberingChange = { checked ->
                                 numberingWholeBook = checked
@@ -414,8 +423,10 @@ private fun FontSettings(current: EditorPreferences, onUpdate: (EditorPreference
 private fun EditorSettings(
     current: EditorPreferences,
     numberingWholeBook: Boolean,
+    autoIndent: Boolean,
     onUpdate: (EditorPreferences) -> Unit,
     onSliderDragging: (Boolean) -> Unit = {},
+    onAutoIndentChange: (Boolean) -> Unit,
     onNumberingChange: (Boolean) -> Unit,
 ) {
     SettingsPage {
@@ -442,6 +453,11 @@ private fun EditorSettings(
             range = EditorPreferences.MIN_PADDING_DP.toFloat()..EditorPreferences.MAX_PADDING_DP.toFloat(),
             onChange = { onUpdate(current.withHorizontalPadding(it.toInt())) },
             onDragging = onSliderDragging,
+        )
+        SettingSwitch(
+            label = "回车自动缩进",
+            checked = autoIndent,
+            onChange = onAutoIndentChange,
         )
         SettingSwitch(
             label = if (numberingWholeBook) {

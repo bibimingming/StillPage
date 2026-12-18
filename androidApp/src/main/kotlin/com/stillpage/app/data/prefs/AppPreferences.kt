@@ -39,6 +39,7 @@ object AppPreferences {
     private val TYPEWRITER_MODE = booleanPreferencesKey("editor_typewriter_mode")
     private val EDITOR_FULLSCREEN = booleanPreferencesKey("editor_fullscreen")
     private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
+    private val EDITOR_AUTO_INDENT = booleanPreferencesKey("editor_auto_indent")
     private val NUMBERING_MODE = stringPreferencesKey("chapter_numbering_mode")
     private val SHOW_CHAPTER_META = booleanPreferencesKey("show_chapter_meta")
     private val SHOW_EDITED_TIME = booleanPreferencesKey("show_edited_time")
@@ -502,6 +503,16 @@ object AppPreferences {
 
     suspend fun getWritingSeconds(context: Context, projectId: String, date: LocalDate): Long =
         context.stillpagePrefs.data.first()[writingKey(projectId, date)]?.toLongOrNull() ?: 0L
+
+    /** 回车自动缩进：新段行首自动补两个全角空格（默认开）。 */
+    suspend fun getAutoIndent(context: Context): Boolean =
+        context.stillpagePrefs.data.first()[EDITOR_AUTO_INDENT] ?: true
+
+    suspend fun setAutoIndent(context: Context, enabled: Boolean) {
+        context.stillpagePrefs.edit { store ->
+            store[EDITOR_AUTO_INDENT] = enabled
+        }
+    }
 
     suspend fun setEditorExperience(context: Context, experience: EditorExperience) {
         context.stillpagePrefs.edit { store ->

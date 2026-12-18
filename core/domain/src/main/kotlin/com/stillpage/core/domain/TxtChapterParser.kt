@@ -51,20 +51,33 @@ object TxtChapterParser {
             }
         }
         if (titleLines.isEmpty()) {
-            return listOf(ParsedChapter("正文", text.trim()))
+            return listOf(ParsedChapter("正文", trimBlankLines(text)))
         }
         val chapters = mutableListOf<ParsedChapter>()
         titleLines.forEachIndexed { i, lineIndex ->
             val title = lines[lineIndex].trim()
             val contentEnd = titleLines.getOrNull(i + 1) ?: lines.size
-            val content = lines.subList(lineIndex + 1, contentEnd)
-                .joinToString("\n")
-                .trim()
+            val content = trimBlankLines(
+                lines.subList(lineIndex + 1, contentEnd).joinToString("\n"),
+            )
             // 卷标题只作分组标记，不单独成章。
             if (!volumePattern.matches(title)) {
                 chapters.add(ParsedChapter(title, content))
             }
         }
-        return chapters.ifEmpty { listOf(ParsedChapter("正文", text.trim())) }
+        return chapters.ifEmpty { listOf(ParsedChapter("正文", trimBlankLines(text))) }
+    }
+
+    /**
+     * 去掉开头/结尾的空行，但保留每行行首的空白（首行缩进/全角空格），
+     * 否则导入后每章第一段会顶格显示。
+     */
+    private fun trimBlankLines(text: String): String {
+        val lines = text.split("\n")
+        var start = 0
+        var end = lines.size
+        while (start < end && lines[start].isBlank()) start++
+        while (end > start && lines[end - 1].isBlank()) end--
+        return lines.subList(start, end).joinToString("\n")
     }
 }
