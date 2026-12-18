@@ -197,6 +197,8 @@ fun EditorScreenV2(
     var showScratchpad by remember { mutableStateOf(false) }
     var showSettingsOverlay by remember { mutableStateOf(false) }
     var showDividerPanel by remember { mutableStateOf(false) }
+    var showFormatPanel by remember { mutableStateOf(false) }
+    var formatPending by remember { mutableStateOf<Pair<String, String>?>(null) }
     var customDividerInput by remember { mutableStateOf("") }
     var customDividers by remember { mutableStateOf<List<String>>(emptyList()) }
     var scratchpadText by remember { mutableStateOf("") }
@@ -1337,6 +1339,10 @@ fun EditorScreenV2(
                 BackHandler(enabled = showScratchpad) { showScratchpad = false }
                 // 分隔线面板打开时，返回键关闭面板。
                 BackHandler(enabled = showDividerPanel) { showDividerPanel = false }
+                // 整理面板打开时，返回键关闭面板（确认弹窗打开时由弹窗处理）。
+                BackHandler(enabled = showFormatPanel && formatPending == null) {
+                    showFormatPanel = false
+                }
                 // 快速保存（在 IO 协程中调用）：读盘校验 + 单次覆盖写，尽快落盘。
                 // 注意：不在主线程调用（SAF 读写不可在主线程/onPause 中阻塞）。
                 suspend fun flushPendingFast() {
@@ -2604,8 +2610,8 @@ fun EditorScreenV2(
                         ) {
                             listOf(
                                 listOf("搜索", "稿纸"),
-                                listOf("替换", null),
-                                listOf("分隔", null),
+                                listOf("替换", "分隔"),
+                                listOf("整理", null),
                             ).forEach { gridColumn ->
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     gridColumn.forEach { label ->
@@ -2633,6 +2639,9 @@ fun EditorScreenV2(
                                                     } else if (label == "分隔") {
                                                         showToolMenu = false
                                                         showDividerPanel = true
+                                                    } else if (label == "整理") {
+                                                        showToolMenu = false
+                                                        showFormatPanel = true
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center,
@@ -3274,7 +3283,142 @@ fun EditorScreenV2(
                     }
                 }
 
-                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
+                // 整理：文本排版整理（段首缩进/空行/取消段首空格等），确认后应用到当前章节。
+                fun applyFormat(label: String, transform: (String) -> String) {
+                    val before = textState.text.toString()
+                    val after = transform(before)
+                    if (after == before) {
+                        android.widget.Toast.makeText(
+                            context, "无需整理", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        return
+                    }
+                    formatPending = label to after
+                }
+                AnimatedVisibility(
+                    visible = showFormatPanel,
+                    modifier = Modifier.fillMaxSize().zIndex(45f),
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { showFormatPanel = false },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 20.dp, end = 20.dp, top = 80.dp)
+                                .fillMaxWidth()
+                                .softShadow(cornerRadius = 14.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(
+                                    interactionSource = remember {
+                                        androidx.compose.foundation.interaction
+                                            .MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                ) { }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                        ) {
+                            Text(
+                                text = "整理",
+                                fontFamily =
+                                    com.stillpage.app.presentation.theme.StillpageSerif,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(bottom = 2.dp),
+                            )
+                            val ops = listOf<Pair<String, (String) -> String>>(
+                                "自动排版" to { text: String ->
+                                    com.stillpage.core.domain.TextFormatter.autoFormat(text)
+                                },
+                                "段首缩进" to { text: String ->
+                                    com.stillpage.core.domain.TextFormatter
+                                        .indentParagraphs(text)
+                                },
+                                "取消段首空格" to { text: String ->
+                                    com.stillpage.core.domain.TextFormatter
+                                        .removeParagraphIndent(text)
+                                },
+                                "段间空行" to { text: String ->
+                                    com.stillpage.core.domain.TextFormatter
+                                        .blankLineBetweenParagraphs(text)
+                                },
+                                "取消段间空行" to { text: String ->
+                                    com.stillpage.core.domain.TextFormatter
+                                        .removeBlankLines(text)
+                                },
+                                "清理行尾空白" to { text: String ->
+                                    com.stillpage.core.domain.TextFormatter.trimLineEnds(text)
+                                },
+                            )
+                            ops.forEach { (label, transform) ->
+                                Text(
+                                    text = label,
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) { applyFormat(label, transform) }
+                                        .padding(vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                val pendingFormat = formatPending
+                if (pendingFormat != null) {
+                    androidx.compose.material3.AlertDialog(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onDismissRequest = { formatPending = null },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val (_, newText) = pendingFormat
+                                formatPending = null
+                                val cursor = textState.selection.start
+                                textState.edit {
+                                    replace(0, length, newText)
+                                    selection = androidx.compose.ui.text.TextRange(
+                                        cursor.coerceIn(0, newText.length),
+                                    )
+                                }
+                                showFormatPanel = false
+                                editorFocusRequester.requestFocus()
+                                android.widget.Toast.makeText(
+                                    context, "已整理", android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }) { Text("整理") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { formatPending = null }) { Text("取消") }
+                        },
+                        title = { Text("确认整理") },
+                        text = { Text(pendingFormat.first) },
+                    )
+                }
+
+                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
                 AnimatedVisibility(
                     visible = showScratchpad,
                     modifier = Modifier.fillMaxSize().zIndex(50f),
