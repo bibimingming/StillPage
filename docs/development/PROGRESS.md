@@ -592,3 +592,12 @@
 - 硬编码替换：编辑器菜单格/菜单文字/工具栏底/滚动条底/目录标题/遮罩（scrim）、顶栏标题（onBackground）改为动态 token。
 - 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13）安装后编辑器顶栏/正文背景/文字/加号/滚动条与弹出菜单均为 MD3 动态色（`/tmp/md3-editor.png`、`/tmp/md3-menu.png`）。
 - 分支提交：`c11efa3`（完整 MD3 动态取色）；此前 `2d7eeb3`（B 方案）、`96c7305`（文档）。待用户验收后合并 master。
+
+### 2026-12-18 · 动态取色关闭回退修复（分支 feature/dynamic-color-theme）
+- 问题：关闭动态取色后，加号、顶栏图标/标题、工具栏、光标/选择柄/滚动条、目录、菜单、设置开关/滑块等仍显示动态色（上轮统一改成了 colorScheme.primary）。
+- 修复：新增 `StillpageAccent` token 层（`LocalStillpageAccent`）：
+  - 动态开：映射动态主题色/动态 onBackground 等；
+  - 动态关（或 Android 12 以下）：`FixedStillpageAccent` 还原经典固定色（加号白、顶栏图标/标题 #C8C8C8、工具栏 #BBBBBB/#1A1A1A、光标/选择柄/滚动条三角 #D8D8D8、选区 25%、目录标题 #E2E2E2、当前条 #8D8D8D、菜单 #9A9A9A/#2A2A2A、滚动条底 #1F1F1F、搜索高亮 #E2E2E2/#4A4A4A、开关/滑块/字体选中 #8D8D8D/#6E6E6E/#1F1F1F、热力图灰阶）。
+  - 涉及文件：`StillpageTheme.kt`、`EditorScreenV2.kt`、`HomeScreen.kt`、`LibraryScreenV2.kt`、`SettingsScreen.kt`、`WriteHeatmap.kt`。
+- 验证：真机（Android 13）关闭动态取色（DataStore `dynamic_color_enabled=false`）后：背景 `#2A2A2A`、顶栏 `#1F1F1F`、顶栏图标灰白、加号白色（截图 `/tmp/now.png`，像素采样确认）；动态开启时 MD3 动态色保持（`/tmp/md3-editor.png`、`/tmp/md3-menu.png`）。
+- 提交：`514e181`；待用户验收后合并 master。
