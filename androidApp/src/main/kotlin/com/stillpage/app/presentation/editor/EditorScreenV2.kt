@@ -802,6 +802,10 @@ fun EditorScreenV2(
                 var layoutResult by remember {
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
+                // 目录卷折叠状态：跨「关闭/重新打开目录」保持（按项目隔离）。
+                val catalogCollapsed = remember(projectId) {
+                    mutableStateMapOf<String, Boolean>()
+                }
                 // 正在被删除的当前章节：跳过保存，避免内容写回已删文件。
                 var suppressSaveChapterId by remember { mutableStateOf<String?>(null) }
                 // 目录打开时折叠文本选择（隐藏系统选择柄，避免穿透目录显示）。
@@ -2181,6 +2185,7 @@ fun EditorScreenV2(
                     CatalogOverlay(
                         items = catalogItems,
                         volumes = catalogVolumes,
+                        collapsed = catalogCollapsed,
                         showMeta = showChapterMeta,
                         showEditedTime = showEditedTime,
                         onRenameVolume = { volumeId, newTitle ->
@@ -2865,6 +2870,7 @@ private data class CatalogItem(
 private fun CatalogOverlay(
     items: List<CatalogItem>,
     volumes: List<com.stillpage.core.domain.VolumeRef>,
+    collapsed: MutableMap<String, Boolean>,
     showMeta: Boolean,
     showEditedTime: Boolean,
     onRenameVolume: (String, String) -> Unit,
@@ -2878,7 +2884,6 @@ private fun CatalogOverlay(
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val collapsed = remember { mutableStateMapOf<String, Boolean>() }
     var renameTarget by remember {
         mutableStateOf<com.stillpage.core.domain.VolumeRef?>(null)
     }
