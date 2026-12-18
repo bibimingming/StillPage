@@ -907,10 +907,7 @@ fun EditorScreenV2(
                 var saveCount by remember { mutableStateOf(0) }
 
                 fun insertAtSelection(insert: String) {
-                    undoStack.add(
-                        textState.text.toString() to textState.selection.start,
-                    )
-                    if (undoStack.size > 100) undoStack.removeAt(0)
+                    // 撤销点由「文本变化监听」统一记录（避免与下方记录重复）。
                     textState.edit {
                         val start = selection.start
                         val end = selection.end
@@ -1149,11 +1146,6 @@ fun EditorScreenV2(
                         .collectLatest { value ->
                             if (value == lastSavedText) return@collectLatest
                             kotlinx.coroutines.delay(800)
-                            val previous = lastSavedText
-                            if (previous != value) {
-                                undoStack.add(previous to textState.selection.start)
-                                if (undoStack.size > 100) undoStack.removeAt(0)
-                            }
                             withContext(kotlinx.coroutines.NonCancellable) { doSave() }
                         }
                 }
