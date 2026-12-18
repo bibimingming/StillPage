@@ -2269,9 +2269,10 @@ fun EditorScreenV2(
                 // 底部工具栏：全宽、高度减半；仅键盘弹出时显示，随键盘同步出现/消失。
                 AnimatedVisibility(
                     visible = mode != EditorMode.Fullscreen && imeBottomPx > 0 &&
-                        !showCatalog && !showSearch && !showReplace && !showScratchpad,
+                        !showCatalog,
                     modifier = Modifier
-                        .zIndex(1f)
+                        // 工具栏始终位于悬浮菜单（搜索/替换/稿纸）之上。
+                        .zIndex(100f)
                         .align(Alignment.BottomCenter)
                         .offset(y = with(density) { (-imeBottomPx).toDp() }),
                     enter = fadeIn(tween(120)),
@@ -3073,12 +3074,12 @@ fun EditorScreenV2(
                                             200.dp,
                                             with(density) {
                                                 ((screenHeightPx - imeBottomPx).toDp() -
-                                                    80.dp - 40.dp)
+                                                    80.dp - 48.dp)
                                             }.coerceAtLeast(120.dp),
                                         ),
                                         max = with(density) {
                                             ((screenHeightPx - imeBottomPx).toDp() -
-                                                80.dp - 40.dp)
+                                                80.dp - 48.dp)
                                         }.coerceAtLeast(120.dp),
                                     )
                                     .verticalScroll(rememberScrollState())
