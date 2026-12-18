@@ -738,3 +738,9 @@
   2. `getEditorPreferences` 字体缺省逻辑由 `else -> SANS` 改为默认 `SERIF`（宋体）；新增一次性迁移 `editor_font_default_migrated`：旧版本默认值写入的 SANS 视为默认值迁移回宋体，之后用户主动选择黑体/系统字体照常保存生效。
 - 重新构建 release（同一正式签名）：覆盖安装到真机成功（保留数据，versionName 1.0.0，启动正常无崩溃）；APK SHA-256 `001320e631e2227fcf1c33c65ec7d9ac94f2eb3637ec2f04b4be014727143859`。
 - 验证：`./gradlew :core:domain:test` 256 通过；`assembleDebug`、`assembleRelease` 成功；已覆盖安装；真机效果待负责人确认。
+
+### 2026-12-19 · 关于页项目地址 + GitHub 仓库准备
+- 关于页：项目地址改为 `https://github.com/bibimingming/StillPage`（主题色、可点击，经系统浏览器打开，失败提示「无法打开链接」）；去掉「检查更新」入口。
+- GitHub 仓库准备：已配置 `origin`（https://github.com/bibimingming/StillPage.git）；已 fetch 并合并远程初始提交（远程 LICENSE 与本地相同；远程占位 README 冲突已选本地完整 README）；本地分支由 `master` 改名为 `main` 以对齐远程默认分支。
+- 推送：本机无 GitHub 凭据（未安装 gh、无 credential helper、无 SSH key），`git push -u origin main` 需要用户完成认证后执行（PAT / SSH / gh auth login）。
+- 重新构建 release（同签名）并覆盖安装到真机成功（保留数据，versionName 1.0.0）；APK 副本已更新。
