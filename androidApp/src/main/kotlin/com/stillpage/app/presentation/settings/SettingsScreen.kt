@@ -651,24 +651,86 @@ private fun AboutSettings() {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "—"
     }
-    SettingsPage {
+    // 关于页排版：大标题居中 + 版本号；信息左对齐；底部引言贴底。
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 28.dp, end = 28.dp, top = 96.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
-            text = "静页 Stillpage",
+            text = "静页",
             fontFamily = SettingsSerif,
-            fontSize = 22.sp,
+            fontSize = 68.sp,
+            lineHeight = 78.sp,
             color = MaterialTheme.colorScheme.onBackground,
         )
+        Spacer(modifier = Modifier.size(4.dp))
         Text(
+            text = versionName,
             fontFamily = SettingsSerif,
-            text = "版本 $versionName",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 24.sp,
+            color = MaterialTheme.colorScheme.onBackground,
         )
+        Spacer(modifier = Modifier.size(40.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text(
+                text = "极简、沉浸式长小说写作软件，你所想的，在这里实现",
+                fontFamily = SettingsSerif,
+                fontSize = 15.sp,
+                lineHeight = 24.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "技术栈：Kotlin · Jetpack Compose · Material 3",
+                fontFamily = SettingsSerif,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "开发者：bibimingming · DeepSeek · ChatGPT",
+                fontFamily = SettingsSerif,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "项目地址：暂无",
+                fontFamily = SettingsSerif,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "检查更新",
+                fontFamily = SettingsSerif,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        android.widget.Toast.makeText(
+                            context,
+                            "暂未接入在线更新",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    .padding(vertical = 2.dp),
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
         Text(
+            text = "「文字，超脱飞扬」",
             fontFamily = SettingsSerif,
-            text = "本地优先、专注长篇小说创作。正文以普通 TXT 文件保存，离线可用。",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         )
     }
 }
