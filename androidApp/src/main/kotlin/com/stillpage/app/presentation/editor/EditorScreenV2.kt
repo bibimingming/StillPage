@@ -1951,15 +1951,14 @@ fun EditorScreenV2(
                         androidx.compose.foundation.text.selection.LocalTextSelectionColors
                             provides textSelectionColors,
                     ) {
+                    val bodyFontFamily = remember(editorPrefs.customFontFile, editorPrefs.fontFamily) {
+                        resolveEditorFontFamily(context, editorPrefs)
+                    }
                     Box {
                     BasicTextField(
                         state = textState,
                         textStyle = androidx.compose.ui.text.TextStyle(
-                            fontFamily = if (editorPrefs.fontFamily == EditorFontFamily.SERIF) {
-                                com.stillpage.app.presentation.theme.StillpageSerif
-                            } else {
-                                FontFamily.SansSerif
-                            },
+                            fontFamily = bodyFontFamily,
                             fontSize = editorPrefs.fontSizeSp.sp,
                             lineHeight = (editorPrefs.fontSizeSp * editorPrefs.lineSpacingMultiplier).sp,
                             color = MaterialTheme.colorScheme.onBackground,

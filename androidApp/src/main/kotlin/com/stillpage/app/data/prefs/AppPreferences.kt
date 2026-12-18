@@ -35,6 +35,7 @@ object AppPreferences {
     private val EDITOR_LINE_SPACING = floatPreferencesKey("editor_line_spacing")
     private val EDITOR_PADDING = intPreferencesKey("editor_padding_dp")
     private val EDITOR_FONT_FAMILY = stringPreferencesKey("editor_font_family")
+    private val EDITOR_CUSTOM_FONT = stringPreferencesKey("editor_custom_font")
     private val TYPEWRITER_MODE = booleanPreferencesKey("editor_typewriter_mode")
     private val EDITOR_FULLSCREEN = booleanPreferencesKey("editor_fullscreen")
     private val EDITOR_KEEP_SCREEN_ON = booleanPreferencesKey("editor_keep_screen_on")
@@ -415,6 +416,7 @@ object AppPreferences {
                 EditorFontFamily.SERIF.name -> EditorFontFamily.SERIF
                 else -> EditorFontFamily.SANS
             },
+            customFontFile = preferences[EDITOR_CUSTOM_FONT]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -493,6 +495,12 @@ object AppPreferences {
             store[EDITOR_LINE_SPACING] = preferences.lineSpacingMultiplier
             store[EDITOR_PADDING] = preferences.horizontalPaddingDp
             store[EDITOR_FONT_FAMILY] = preferences.fontFamily.name
+            val customFont = preferences.customFontFile
+            if (customFont.isNullOrBlank()) {
+                store.remove(EDITOR_CUSTOM_FONT)
+            } else {
+                store[EDITOR_CUSTOM_FONT] = customFont
+            }
         }
     }
 }

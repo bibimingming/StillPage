@@ -16,6 +16,8 @@ data class EditorPreferences(
     val lineSpacingMultiplier: Float = DEFAULT_LINE_SPACING,
     val horizontalPaddingDp: Int = DEFAULT_PADDING_DP,
     val fontFamily: EditorFontFamily = EditorFontFamily.SERIF,
+    /** 已导入字体的文件名（应用私有 files/fonts 下）；null 表示使用内置/系统字体。 */
+    val customFontFile: String? = null,
 ) {
     fun withFontSize(sp: Float): EditorPreferences =
         copy(fontSizeSp = sp.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP))
@@ -28,6 +30,14 @@ data class EditorPreferences(
 
     fun withFontFamily(family: EditorFontFamily): EditorPreferences =
         copy(fontFamily = family)
+
+    /** 选择已导入的自定义字体（文件存放在应用私有目录）；null 清除自定义字体。 */
+    fun withCustomFont(fileName: String?): EditorPreferences =
+        copy(customFontFile = fileName?.takeIf { it.isNotBlank() })
+
+    /** 选择内置/系统字体（宋体或黑体），并清除自定义字体。 */
+    fun withBuiltInFont(family: EditorFontFamily): EditorPreferences =
+        copy(fontFamily = family, customFontFile = null)
 
     companion object {
         const val MIN_FONT_SIZE_SP = 14f

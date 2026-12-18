@@ -49,4 +49,19 @@ class EditorPreferencesTest {
         assertEquals(EditorFontFamily.SERIF, changed.fontFamily)
         assertEquals(20f, changed.fontSizeSp)
     }
+
+    @Test
+    fun `自定义字体选择与回退内置`() {
+        val preferences = EditorPreferences()
+        assertEquals(null, preferences.customFontFile)
+
+        val custom = preferences.withCustomFont("myfont.ttf")
+        assertEquals("myfont.ttf", custom.customFontFile)
+
+        val builtIn = custom.withBuiltInFont(EditorFontFamily.SANS)
+        assertEquals(null, builtIn.customFontFile)
+        assertEquals(EditorFontFamily.SANS, builtIn.fontFamily)
+
+        assertEquals(null, preferences.withCustomFont("").customFontFile)
+    }
 }

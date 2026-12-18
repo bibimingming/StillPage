@@ -1,6 +1,8 @@
 package com.stillpage.app.presentation.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,6 +42,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stillpage.app.data.fonts.ImportedFont
+import com.stillpage.app.data.fonts.ImportedFonts
 import com.stillpage.app.data.library.BookDataStatus
 import com.stillpage.app.data.library.BookDataStatusCache
 import com.stillpage.app.data.library.BookDataStatusScanner
@@ -53,7 +57,9 @@ import com.stillpage.core.domain.NumberingMode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 设置页统一使用打包宋体（思源宋体 SC）。 */
 private val SettingsSerif: FontFamily =
@@ -272,23 +278,125 @@ private fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun FontSettings(current: EditorPreferences, onUpdate: (EditorPreferences) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var importedFonts by remember { mutableStateOf(ImportedFonts.list(context)) }
+    var fontMessage by remember { mutableStateOf("") }
+    val fontPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    ImportedFonts.import(context, uri)
+                }
+                result.onSuccess { font ->
+                    importedFonts = ImportedFonts.list(context)
+                    onUpdate(current.withCustomFont(font.fileName))
+                    fontMessage = "已导入并应用：${font.displayName}"
+                }.onFailure { error ->
+                    fontMessage = "导入失败：${error.message ?: "未知错误"}"
+                }
+            }
+        }
+    }
+    val selectedCustom = current.customFontFile
     SettingsPage {
         Text(
             fontFamily = SettingsSerif,
-            text = "字体",
+            text = "正文字体",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FontChip(
                 label = "宋体",
-                selected = current.fontFamily == EditorFontFamily.SERIF,
-                onClick = { onUpdate(current.withFontFamily(EditorFontFamily.SERIF)) },
+                selected = selectedCustom == null &&
+                    current.fontFamily == EditorFontFamily.SERIF,
+                onClick = { onUpdate(current.withBuiltInFont(EditorFontFamily.SERIF)) },
             )
             FontChip(
                 label = "黑体",
-                selected = current.fontFamily == EditorFontFamily.SANS,
-                onClick = { onUpdate(current.withFontFamily(EditorFontFamily.SANS)) },
+                selected = selectedCustom == null &&
+                    current.fontFamily == EditorFontFamily.SANS,
+                onClick = { onUpdate(current.withBuiltInFont(EditorFontFamily.SANS)) },
+            )
+        }
+        if (importedFonts.isNotEmpty()) {
+            Text(
+                fontFamily = SettingsSerif,
+                text = "已导入字体",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            importedFonts.forEach { font ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FontChip(
+                        label = font.displayName,
+                        selected = selectedCustom == font.fileName,
+                        onClick = { onUpdate(current.withCustomFont(font.fileName)) },
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        fontFamily = SettingsSerif,
+                        text = "删除",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                scope.launch {
+                                    val wasCurrent = current.customFontFile == font.fileName
+                                    val deleted = withContext(Dispatchers.IO) {
+                                        ImportedFonts.delete(context, font.fileName)
+                                    }
+                                    if (deleted) {
+                                        importedFonts = ImportedFonts.list(context)
+                                        if (wasCurrent) {
+                                            onUpdate(
+                                                current.withBuiltInFont(EditorFontFamily.SERIF),
+                                            )
+                                        }
+                                        fontMessage = "已删除字体：${font.displayName}"
+                                    } else {
+                                        fontMessage = "删除失败：${font.displayName}"
+                                    }
+                                }
+                            }
+                            .padding(6.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            fontFamily = SettingsSerif,
+            text = "＋ 导入字体（.ttf / .otf / .ttc）",
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { fontPicker.launch(arrayOf("*/*")) }
+                .padding(vertical = 4.dp),
+        )
+        Text(
+            fontFamily = SettingsSerif,
+            text = "仅正文使用；原字体文件不会被修改。",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+        )
+        if (fontMessage.isNotBlank()) {
+            Text(
+                fontFamily = SettingsSerif,
+                text = fontMessage,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -639,6 +747,8 @@ private fun FontChip(label: String, selected: Boolean, onClick: () -> Unit) {
             text = label,
             fontFamily = if (label == "宋体") SettingsSerif else FontFamily.SansSerif,
             fontSize = 14.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = if (selected) {
                 LocalStillpageAccent.current.chipSelected
             } else {
