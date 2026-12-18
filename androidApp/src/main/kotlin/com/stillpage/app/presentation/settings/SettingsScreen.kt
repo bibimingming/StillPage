@@ -117,7 +117,12 @@ fun SettingsScreen(
     fun update(new: EditorPreferences) {
         prefs = new
         onPreferencesChanged?.invoke(new)
-        scope.launch { AppPreferences.setEditorPreferences(context, new) }
+        // NonCancellable：即使立刻离开设置页，偏好写入也不会被取消。
+        scope.launch {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                AppPreferences.setEditorPreferences(context, new)
+            }
+        }
     }
 
     Box(
@@ -292,7 +297,10 @@ private fun FontSettings(current: EditorPreferences, onUpdate: (EditorPreference
                 }
                 result.onSuccess { font ->
                     importedFonts = ImportedFonts.list(context)
-                    onUpdate(current.withCustomFont(font.fileName))
+                    val newPrefs = current.withCustomFont(font.fileName)
+                    onUpdate(newPrefs)
+                    // 导入后立即落盘，避免离开页面导致选择丢失。
+                    runCatching { AppPreferences.setEditorPreferences(context, newPrefs) }
                     fontMessage = "已导入并应用：${font.displayName}"
                 }.onFailure { error ->
                     fontMessage = "导入失败：${error.message ?: "未知错误"}"
@@ -358,9 +366,15 @@ private fun FontSettings(current: EditorPreferences, onUpdate: (EditorPreference
                                     if (deleted) {
                                         importedFonts = ImportedFonts.list(context)
                                         if (wasCurrent) {
-                                            onUpdate(
-                                                current.withBuiltInFont(EditorFontFamily.SERIF),
+                                            val fallback = current.withBuiltInFont(
+                                                EditorFontFamily.SERIF,
                                             )
+                                            onUpdate(fallback)
+                                            runCatching {
+                                                AppPreferences.setEditorPreferences(
+                                                    context, fallback,
+                                                )
+                                            }
                                         }
                                         fontMessage = "已删除字体：${font.displayName}"
                                     } else {
