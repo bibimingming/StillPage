@@ -661,3 +661,9 @@
 - 朗读：调用系统 TTS（TextToSpeech）逐句朗读当前章节；`SpeechSegmenter` 按句末标点（。！？；等）与换行分句（省略号不作句末，句末引号并入同一句），保留原文索引；TTS `onStart` 跟踪当前句 → 编辑器 Canvas 以灰色色块（#9A9A9A 32%）覆盖当前句，并自动滚动到该句（上部约 100dp）；最后一读完自动结束、开关复位。
 - 朗读面板：朗读开关（开=开始朗读，关=停止）、语速滑块 0.5×~2.0×（实时生效，偏好 `tts_speech_rate` 持久化，默认 1.0×）；TTS 未就绪提示「朗读不可用」、无内容提示「没有可朗读的内容」；TTS 中文不可用时回退系统默认语言；切章/离开编辑器在 onDispose 停止并释放 TTS。
 - 验证：`./gradlew :core:domain:test` 通过（新增 `SpeechSegmenterTest` 5 用例）；`./gradlew :androidApp:assembleDebug` 成功；已安装；真机验收交由负责人。
+
+### 2026-12-19 · 朗读面板调整：去语速，改朗读/暂停开关
+- 去掉语速滑块与语速偏好（`tts_speech_rate` 清理）；面板只留两个开关：朗读（开=开始/恢复，关=停止并复位）、暂停（开=暂停当前朗读并保留当前句，关=从暂停句继续往下读，不从头开始）；暂停开关仅在朗读中可用。
+- 开关选中使用主题特征色：`checkedTrackColor = primary`、`checkedThumbColor = onPrimary`（动态取色开启时跟随动态主题色，关闭时固定蓝灰）。
+- 暂停/继续实现：暂停 = `tts.stop()` + `paused=true`（保留句子列表与当前索引）；继续 = 从当前句 `QUEUE_FLUSH` 重新入队剩余句子；`onDone/onError` 在暂停状态下不结束会话。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；已安装；真机验收交由负责人。
