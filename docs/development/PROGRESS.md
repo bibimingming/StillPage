@@ -722,3 +722,11 @@
   2. **选择后滚动仍卡**：系统选区底色（Compose 文本内部绘制）在选区可见且滚动时导致文本层每帧重绘（大文本 + 选区路径）→ 将系统 `backgroundColor` 设为透明；新增屏幕级 `SelectionHighlightOverlay`（根 Box 内、滚动内容之后）：读取文本 Box 屏幕位置（`onGloballyPositioned`）与滚动位置，仅按可见行计算选区字符范围并绘制路径（`getPathForRange`），滚动/拖动时只重绘屏幕大小的覆盖层；选区滚出屏幕不绘制。
 - 验证：`./gradlew :androidApp:assembleDebug` 成功；`./gradlew :core:domain:test` 256 通过；已安装；真机验收交由负责人（重点：选择柄显示与拖动、选区高亮位置/颜色、选择后滚动、跨屏选区、取消选择）。
 - 提交：perf(editor): 选择高亮改屏幕级覆盖层、修复选择柄位置。
+
+### 2026-12-19 · 1.0.0 正式签名发布包与真机安装
+- 生成发布用 keystore（保存在仓库外本地目录，**不入库**）；仓库根创建 `signing.properties`（`.gitignore` 已忽略，不入库，模板见 `signing.properties.example`）。
+- `./gradlew :androidApp:assembleRelease` 成功：`androidApp/build/outputs/apk/release/androidApp-release.apk`（12.7 MB，APK Signature Scheme v2，证书 `CN=Stillpage`）。
+- 校验：`apksigner verify` 通过；`aapt2 dump badging`：`com.stillpage` / versionName `1.0.0` / versionCode 1 / minSdk 26 / targetSdk 36 / 应用名「静页」/ 无网络权限。
+- 真机安装（HONOR 真机 / Android 13）：旧 debug 版与发布签名不一致无法覆盖，已卸载旧版后安装正式包成功；`versionName=1.0.0`；启动 `MainActivity` 正常，无崩溃日志。
+- 卸载影响：应用私有数据（DataStore 设置、导入字体、目录选择记忆、稿纸/自定义分隔、缓存）重置；小说库文件在 SAF 外部目录不受影响，需在书库重新选择小说库目录；旧 debug 数据已备份到本机（不入库，仅本地参考）。
+- 后续：关于页「项目地址」待上传 GitHub 后回填；打 tag `v1.0.0` 发布 Release 并附签名 APK；后续版本升级必须沿用同一 keystore。
