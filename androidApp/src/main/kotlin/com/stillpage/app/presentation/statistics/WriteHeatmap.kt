@@ -114,7 +114,9 @@ internal fun WriteHeatmap(
             var lastMonth = -1
             while (date <= endDate) {
                 if (date.dayOfWeek == java.time.DayOfWeek.MONDAY) {
-                    if (date.monthValue != lastMonth) {
+                    // 只在目标年份内绘制月份标签：避免起始周落入上一年 12 月时
+                    // 出现 "12月" 与 "1月" 标签重叠。
+                    if (date.year == year && date.monthValue != lastMonth) {
                         lastMonth = date.monthValue
                         val label = "${date.monthValue}月"
                         drawText(
