@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -103,20 +104,30 @@ fun SnapshotsScreen(onBack: () -> Unit) {
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .background(MaterialTheme.colorScheme.background),
     ) {
+        // 顶栏悬浮在内容之上（内容可滚到顶栏下方）。
         StillpageTopBar(
             title = "快照",
             onLeftMenu = onBack,
             onChapterMenu = {},
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .zIndex(10f),
         )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 80.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -312,6 +323,7 @@ fun SnapshotsScreen(onBack: () -> Unit) {
                 Text("将用该快照覆盖当前项目（恢复前会自动保护当前版本）。确定继续？")
             },
         )
+        }
     }
 }
 

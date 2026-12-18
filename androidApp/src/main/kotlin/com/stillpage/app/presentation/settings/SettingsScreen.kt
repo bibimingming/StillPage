@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stillpage.app.data.library.BookDataStatus
@@ -95,21 +96,27 @@ fun SettingsScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        // 顶栏悬浮在内容之上（内容可滚到顶栏下方；zIndex 保证绘制在最上层）。
+        StillpageTopBar(
+            title = selected?.title ?: "设置",
+            onLeftMenu = {
+                if (selected != null) selected = null else onBack()
+            },
+            onChapterMenu = { /* 占位 */ },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .zIndex(10f),
+        )
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            StillpageTopBar(
-                title = selected?.title ?: "设置",
-                onLeftMenu = {
-                    if (selected != null) selected = null else onBack()
-                },
-                onChapterMenu = { /* 占位 */ },
-            )
-
             val current = prefs
             if (current == null) {
                 Text(
                     text = "读取设置…",
                     fontFamily = SettingsSerif,
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(
+                        start = 24.dp, end = 24.dp, top = 88.dp, bottom = 24.dp,
+                    ),
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -170,7 +177,7 @@ private fun CategoryList(onSelect: (SettingsCategory) -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 80.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         SettingsCategory.entries.forEach { category ->
@@ -215,7 +222,7 @@ private fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 80.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         content = content,
     )

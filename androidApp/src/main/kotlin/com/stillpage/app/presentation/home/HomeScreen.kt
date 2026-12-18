@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -59,11 +60,6 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            StillpageTopBar(
-                onLeftMenu = { /* 左侧菜单占位 */ },
-                onChapterMenu = { /* 章节目录占位 */ },
-            )
-
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -90,6 +86,16 @@ fun HomeScreen(
                 }
             }
         }
+
+        // 顶栏：悬浮在内容之上。
+        StillpageTopBar(
+            onLeftMenu = { /* 左侧菜单占位 */ },
+            onChapterMenu = { /* 章节目录占位 */ },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .zIndex(10f),
+        )
 
         // 展开时的遮罩：点击空白处收起菜单。
         if (menuExpanded) {
@@ -163,9 +169,10 @@ fun StillpageTopBar(
     title: String = "",
     onLeftMenu: () -> Unit,
     onChapterMenu: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 10.dp)
             .height(52.dp)

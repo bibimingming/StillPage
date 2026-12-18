@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -390,15 +391,10 @@ fun LibraryScreenV2(
             .background(MaterialTheme.colorScheme.background),
     ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            StillpageTopBar(
-                onLeftMenu = { onOpenHome() },
-                onChapterMenu = { /* 章节目录占位 */ },
-            )
-
             when {
                 loading -> Text(
                     "正在读取书库…",
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 88.dp, bottom = 24.dp),
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -438,7 +434,7 @@ fun LibraryScreenV2(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                         start = 24.dp,
                         end = 24.dp,
-                        top = 8.dp,
+                        top = 80.dp,
                         bottom = 120.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -484,6 +480,16 @@ fun LibraryScreenV2(
                 }
             }
         }
+
+        // 顶栏：悬浮在内容之上。
+        StillpageTopBar(
+            onLeftMenu = { onOpenHome() },
+            onChapterMenu = { /* 章节目录占位 */ },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .zIndex(10f),
+        )
 
         if (menuExpanded) {
             Box(
