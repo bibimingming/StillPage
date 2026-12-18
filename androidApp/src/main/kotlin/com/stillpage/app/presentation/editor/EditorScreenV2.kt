@@ -1872,13 +1872,50 @@ fun EditorScreenV2(
                             }
                         },
                         onDeleteChapter = { chapterId ->
+                            // 先本地立即移除（章节马上消失，其他章节字数保持不变）。
+                            val beforeMeta = catalogMeta
+                            val beforeWords = catalogWords
+                            val beforeExcerpts = catalogExcerpts
+                            val beforeEdited = catalogEdited
+                            val wasCurrent = chapterId == current.chapterId
+                            if (beforeMeta != null) {
+                                catalogMeta = beforeMeta.copy(
+                                    chapters = beforeMeta.chapters.filterNot { it.id == chapterId },
+                                )
+                            }
+                            catalogWords = catalogWords - chapterId
+                            catalogExcerpts = catalogExcerpts - chapterId
+                            catalogEdited = catalogEdited - chapterId
                             scope.launch {
-                                val access = rootRepository.openFileAccess() ?: return@launch
-                                // 删除前先创建保护快照（误删可恢复）。
+                                val access = rootRepository.openFileAccess()
+                                if (access == null) {
+                                    catalogMeta = beforeMeta
+                                    catalogWords = beforeWords
+                                    catalogExcerpts = beforeExcerpts
+                                    catalogEdited = beforeEdited
+                                    return@launch
+                                }
+                                // 保护：只备份被删章节正文（单文件，不再复制整本书）。
                                 withContext(Dispatchers.IO) {
                                     runCatching {
-                                        com.stillpage.core.domain.SnapshotRepository(access)
-                                            .create(current.folder, "删除前保护")
+                                        val cid = com.stillpage.core.domain.ChapterId
+                                            .fromPersisted(chapterId)
+                                        if (cid != null) {
+                                            val body = (ChapterContentRepository(access)
+                                                .read(current.folder, cid)
+                                                as? ChapterTextResult.Success)?.text
+                                            if (body != null) {
+                                                val ts = java.time.format.DateTimeFormatter
+                                                    .ofPattern("yyyy-MM-dd'T'HH-mm-ss-SSS")
+                                                    .withZone(java.time.ZoneOffset.UTC)
+                                                    .format(java.time.Instant.now())
+                                                access.writeText(
+                                                    "${current.folder}/backups/deleted/" +
+                                                        "$chapterId-$ts.txt",
+                                                    body,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 val result = withContext(Dispatchers.IO) {
@@ -1890,16 +1927,40 @@ fun EditorScreenV2(
                                     }
                                     if (remaining != null) {
                                         catalogMeta = remaining
-                                        if (chapterId == current.chapterId) {
-                                            val first = remaining.chapters.firstOrNull()
-                                            if (first != null) {
-                                                onOpenChapter(first.id)
-                                            } else {
-                                                onBack()
-                                            }
+                                        EditorCache.remember(projectId, current.folder, remaining)
+                                        // 同步目录缓存（内存 + 磁盘），切章重建后字数不归零。
+                                        val newItems = catalogItems
+                                            .filterNot { it.chapterId == chapterId }
+                                        val cacheItems = newItems.map { i ->
+                                            CatalogCacheItem(
+                                                i.chapterId, i.title, i.excerpt, i.words,
+                                                i.volumeId, i.numberLabel, i.editedAtMillis,
+                                            )
+                                        }
+                                        EditorCache.rememberCatalog(projectId, cacheItems)
+                                        runCatching {
+                                            AppPreferences.setCatalogCache(
+                                                context,
+                                                projectId,
+                                                kotlinx.serialization.json.Json
+                                                    .encodeToString(cacheItems),
+                                            )
+                                        }
+                                    }
+                                    if (wasCurrent) {
+                                        val first = remaining?.chapters?.firstOrNull()
+                                        if (first != null) {
+                                            onOpenChapter(first.id)
+                                        } else {
+                                            onBack()
                                         }
                                     }
                                 } else {
+                                    // 回滚本地状态。
+                                    catalogMeta = beforeMeta
+                                    catalogWords = beforeWords
+                                    catalogExcerpts = beforeExcerpts
+                                    catalogEdited = beforeEdited
                                     android.widget.Toast.makeText(
                                         context,
                                         "删除章节失败：${result.exceptionOrNull()?.message}",
