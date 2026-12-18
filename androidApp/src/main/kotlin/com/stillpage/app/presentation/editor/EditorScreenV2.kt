@@ -3615,9 +3615,10 @@ fun EditorScreenV2(
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
+                            // 与设置页开关一致：固定模式灰白滑块（switchThumb），动态模式跟随主题色。
                             val switchColors = androidx.compose.material3.SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                checkedThumbColor = LocalStillpageAccent.current.switchThumb,
+                                checkedTrackColor = MaterialTheme.colorScheme.surface,
                                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 uncheckedTrackColor = MaterialTheme.colorScheme.surface,
                                 uncheckedBorderColor = MaterialTheme.colorScheme.outline,
