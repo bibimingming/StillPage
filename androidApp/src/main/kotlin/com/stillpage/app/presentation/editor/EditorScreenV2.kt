@@ -179,7 +179,10 @@ fun EditorScreenV2(
     onOpenChapter: (String) -> Unit = {},
     onOpenLibraryWithCreate: () -> Unit = {},
     initialCursorParam: Int = 0,
-    onOpenChapterAt: (String, Int) -> Unit = { chapterId, _ -> onOpenChapter(chapterId) },
+    initialSearchQuery: String? = null,
+    onOpenChapterAt: (String, Int, String) -> Unit = { chapterId, _, _ ->
+        onOpenChapter(chapterId)
+    },
 ) {
     val context = LocalContext.current
     val rootRepository = remember { LibraryRootRepository(context) }
@@ -1394,6 +1397,34 @@ fun EditorScreenV2(
                         }
                 }
 
+                // 搜索跳转后的关键词高亮：初始显示，用户操作屏幕/输入后淡出。
+                var searchHighlightDismissed by remember(initialSearchQuery) {
+                    mutableStateOf(false)
+                }
+                val searchHighlightAlpha = remember(initialSearchQuery) {
+                    androidx.compose.animation.core.Animatable(
+                        if (initialSearchQuery.isNullOrBlank()) 0f else 1f,
+                    )
+                }
+                LaunchedEffect(searchHighlightDismissed) {
+                    if (searchHighlightDismissed) {
+                        searchHighlightAlpha.animateTo(
+                            0f,
+                            androidx.compose.animation.core.tween(600),
+                        )
+                    }
+                }
+                LaunchedEffect(textState) {
+                    androidx.compose.runtime.snapshotFlow {
+                        textState.text.toString()
+                    }.collect {
+                        if (!initialSearchQuery.isNullOrBlank() &&
+                            searchHighlightAlpha.value > 0f
+                        ) {
+                            searchHighlightDismissed = true
+                        }
+                    }
+                }
                 val scrollState = rememberScrollState(initial = current.initialScrollY.coerceAtLeast(0))
                 // 后台预热全书章节正文缓存（搜索更快；分批并发、不阻塞编辑）。
                 LaunchedEffect(projectId, current.chapterId) {
@@ -1651,7 +1682,24 @@ fun EditorScreenV2(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(textFieldFocus)
-                            ,
+                            .pointerInput(initialSearchQuery) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(
+                                            androidx.compose.ui.input.pointer
+                                                .PointerEventPass.Initial,
+                                        )
+                                        if (event.type ==
+                                            androidx.compose.ui.input.pointer
+                                                .PointerEventType.Press
+                                        ) {
+                                            if (searchHighlightAlpha.value > 0f) {
+                                                searchHighlightDismissed = true
+                                            }
+                                        }
+                                    }
+                                }
+                            },
                         onTextLayout = { getResult -> layoutResult = getResult() },
                         // 隐藏系统光标（由自绘光标替代）。
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(
@@ -1660,6 +1708,37 @@ fun EditorScreenV2(
                     )
                     // 自绘光标 + 选择手柄：独立绘制层，位于应用内（会被工具栏/目录覆盖）。
                     Canvas(modifier = Modifier.matchParentSize()) {
+                        // 搜索跳转后的关键词高亮（用户触摸后淡出）。
+                        val hlQuery = initialSearchQuery?.trim().orEmpty()
+                        if (hlQuery.isNotEmpty() && searchHighlightAlpha.value > 0.01f) {
+                            val hlLayout = layoutResult
+                            if (hlLayout != null) {
+                                val hlText = textState.text.toString()
+                                val lowerText = hlText.lowercase()
+                                val lowerQuery = hlQuery.lowercase()
+                                var idx = lowerText.indexOf(lowerQuery)
+                                var guard = 0
+                                while (idx >= 0 && guard < 100) {
+                                    val end = (idx + hlQuery.length)
+                                        .coerceAtMost(hlText.length)
+                                    if (end > idx) {
+                                        val path = hlLayout.getPathForRange(idx, end)
+                                        drawPath(
+                                            path = path,
+                                            color = androidx.compose.ui.graphics.Color(0xFFE2E2E2)
+                                                .copy(
+                                                    alpha = 0.30f * searchHighlightAlpha.value,
+                                                ),
+                                        )
+                                    }
+                                    idx = lowerText.indexOf(
+                                        lowerQuery,
+                                        idx + hlQuery.length.coerceAtLeast(1),
+                                    )
+                                    guard++
+                                }
+                            }
+                        }
                         // 自绘选择手柄（系统手柄透明）。
                         val selNow = textState.selection
                         val textLenNow = textState.text.toString().length
@@ -2678,7 +2757,7 @@ fun EditorScreenV2(
                         Column(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .padding(start = 20.dp, end = 20.dp, top = 120.dp)
+                                .padding(start = 20.dp, end = 20.dp, top = 80.dp)
                                 .fillMaxWidth()
                                 .softShadow(cornerRadius = 14.dp)
                                 .clip(RoundedCornerShape(14.dp))
@@ -2722,7 +2801,10 @@ fun EditorScreenV2(
                                                     indication = null,
                                                 ) {
                                                     showSearch = false
-                                                    onOpenChapterAt(hit.chapterId, hit.offset)
+                                                    onOpenChapterAt(
+                                                        hit.chapterId, hit.offset,
+                                                        searchQuery.trim(),
+                                                    )
                                                 }
                                                 .padding(horizontal = 4.dp, vertical = 8.dp),
                                         ) {

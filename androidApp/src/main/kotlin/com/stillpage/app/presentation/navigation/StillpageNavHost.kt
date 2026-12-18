@@ -40,13 +40,20 @@ object Routes {
     const val STATISTICS_ALL = "statistics_all"
 
     /** 编辑器目的地路由模式（用于 popUpTo 去重）。 */
-    const val EDITOR_ROUTE = "editor/{projectId}?chapterId={chapterId}&cursor={cursor}"
+    const val EDITOR_ROUTE =
+        "editor/{projectId}?chapterId={chapterId}&cursor={cursor}&query={query}"
 
-    fun editor(projectId: String, chapterId: String? = null, cursor: Int? = null): String =
+    fun editor(
+        projectId: String,
+        chapterId: String? = null,
+        cursor: Int? = null,
+        query: String? = null,
+    ): String =
         if (chapterId == null) {
             "$EDITOR/$projectId"
         } else {
-            "$EDITOR/$projectId?chapterId=$chapterId&cursor=${cursor ?: 0}"
+            val encodedQuery = android.net.Uri.encode(query.orEmpty())
+            "$EDITOR/$projectId?chapterId=$chapterId&cursor=${cursor ?: 0}&query=$encodedQuery"
         }
 
     fun statistics(projectId: String): String = "$STATISTICS/$projectId"
@@ -137,6 +144,11 @@ fun StillpageNavHost() {
                     type = NavType.IntType
                     defaultValue = 0
                 },
+                navArgument("query") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
         ) { entry ->
             val projectId = entry.arguments?.getString("projectId").orEmpty()
@@ -146,6 +158,7 @@ fun StillpageNavHost() {
                 projectId = projectId,
                 chapterIdParam = entry.arguments?.getString("chapterId"),
                 initialCursorParam = entry.arguments?.getInt("cursor") ?: 0,
+                initialSearchQuery = entry.arguments?.getString("query"),
                 onBack = {
                     // 软件主界面是编辑器：在编辑器退出即退出应用。
                     (context as? android.app.Activity)?.finish()
@@ -159,8 +172,10 @@ fun StillpageNavHost() {
                         popUpTo(Routes.EDITOR_ROUTE) { inclusive = true }
                     }
                 },
-                onOpenChapterAt = { chapterId, cursor ->
-                    navController.navigate(Routes.editor(projectId, chapterId, cursor)) {
+                onOpenChapterAt = { chapterId, cursor, query ->
+                    navController.navigate(
+                        Routes.editor(projectId, chapterId, cursor, query),
+                    ) {
                         popUpTo(Routes.EDITOR_ROUTE) { inclusive = true }
                     }
                 },
