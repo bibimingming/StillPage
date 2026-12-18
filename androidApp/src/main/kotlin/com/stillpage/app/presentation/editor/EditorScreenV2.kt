@@ -973,8 +973,8 @@ fun EditorScreenV2(
                 // 朗读：系统 TTS 状态（逐句朗读，灰色色块跟踪当前句）。
                 var showReadPanel by remember { mutableStateOf(false) }
                 var speaking by remember { mutableStateOf(false) }
+                var paused by remember { mutableStateOf(false) }
                 var ttsReady by remember { mutableStateOf(false) }
-                var speechRate by remember { mutableStateOf(1.0f) }
                 var speechSegments by remember {
                     mutableStateOf<List<com.stillpage.core.domain.SpeechSegment>>(emptyList())
                 }
@@ -999,7 +999,7 @@ fun EditorScreenV2(
                                 val index = utteranceId?.removePrefix("seg-")?.toIntOrNull()
                                     ?: return
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    if (index >= speechSegments.lastIndex) {
+                                    if (!paused && index >= speechSegments.lastIndex) {
                                         speaking = false
                                         speechIndex = -1
                                     }
@@ -1008,8 +1008,10 @@ fun EditorScreenV2(
 
                             override fun onError(utteranceId: String?) {
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    speaking = false
-                                    speechIndex = -1
+                                    if (!paused) {
+                                        speaking = false
+                                        speechIndex = -1
+                                    }
                                 }
                             }
 
@@ -1037,15 +1039,6 @@ fun EditorScreenV2(
                             runCatching { tts.setLanguage(java.util.Locale.getDefault()) }
                         }
                     }
-                }
-                // 语速：读取上次设置并实时应用。
-                LaunchedEffect(Unit) {
-                    speechRate = runCatching {
-                        AppPreferences.getTtsSpeechRate(context)
-                    }.getOrDefault(1.0f)
-                }
-                LaunchedEffect(speechRate) {
-                    runCatching { ttsHolder[0]?.setSpeechRate(speechRate) }
                 }
                 var layoutResult by remember {
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
@@ -3519,9 +3512,9 @@ fun EditorScreenV2(
                         return
                     }
                     runCatching { tts.stop() }
-                    runCatching { tts.setSpeechRate(speechRate) }
                     speechSegments = segments
                     speechIndex = -1
+                    paused = false
                     speaking = true
                     segments.forEachIndexed { index, segment ->
                         val params = android.os.Bundle()
@@ -3533,8 +3526,42 @@ fun EditorScreenV2(
                         tts.speak(segment.text, mode, params, "seg-$index")
                     }
                 }
+                // 暂停：停止当前朗读但保留位置（当前句索引与句子列表）。
+                fun pauseSpeaking() {
+                    if (!speaking) return
+                    paused = true
+                    runCatching { ttsHolder[0]?.stop() }
+                }
+                // 继续：从暂停时的当前句继续往下读（不从头开始）。
+                fun resumeSpeaking() {
+                    val tts = ttsHolder[0]
+                    if (tts == null || !ttsReady) {
+                        android.widget.Toast.makeText(
+                            context, "朗读不可用", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        return
+                    }
+                    if (!speaking) {
+                        startSpeaking()
+                        return
+                    }
+                    if (speechSegments.isEmpty()) return
+                    val from = speechIndex.coerceIn(0, speechSegments.lastIndex)
+                    paused = false
+                    runCatching { tts.stop() }
+                    for (index in from..speechSegments.lastIndex) {
+                        val params = android.os.Bundle()
+                        val mode = if (index == from) {
+                            android.speech.tts.TextToSpeech.QUEUE_FLUSH
+                        } else {
+                            android.speech.tts.TextToSpeech.QUEUE_ADD
+                        }
+                        tts.speak(speechSegments[index].text, mode, params, "seg-$index")
+                    }
+                }
                 fun stopSpeaking() {
                     speaking = false
+                    paused = false
                     speechIndex = -1
                     speechSegments = emptyList()
                     runCatching { ttsHolder[0]?.stop() }
@@ -3585,9 +3612,16 @@ fun EditorScreenV2(
                                     },
                                     indication = null,
                                 ) { }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
+                            val switchColors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                uncheckedTrackColor = MaterialTheme.colorScheme.surface,
+                                uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3603,16 +3637,13 @@ fun EditorScreenV2(
                                 androidx.compose.material3.Switch(
                                     checked = speaking,
                                     onCheckedChange = { checked ->
-                                        if (checked) startSpeaking() else stopSpeaking()
+                                        if (checked) {
+                                            if (paused) resumeSpeaking() else startSpeaking()
+                                        } else {
+                                            stopSpeaking()
+                                        }
                                     },
-                                    colors = androidx.compose.material3.SwitchDefaults.colors(
-                                        checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                        checkedTrackColor = MaterialTheme.colorScheme.surface,
-                                        uncheckedThumbColor = MaterialTheme.colorScheme
-                                            .onSurfaceVariant,
-                                        uncheckedTrackColor = MaterialTheme.colorScheme.surface,
-                                        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
-                                    ),
+                                    colors = switchColors,
                                 )
                             }
                             Row(
@@ -3621,38 +3652,21 @@ fun EditorScreenV2(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "语速",
+                                    text = "暂停",
                                     fontFamily =
                                         com.stillpage.app.presentation.theme.StillpageSerif,
                                     fontSize = 15.sp,
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
-                                Text(
-                                    text = "%.1f×".format(speechRate),
-                                    fontFamily =
-                                        com.stillpage.app.presentation.theme.StillpageSerif,
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                androidx.compose.material3.Switch(
+                                    checked = paused,
+                                    enabled = speaking,
+                                    onCheckedChange = { checked ->
+                                        if (checked) pauseSpeaking() else resumeSpeaking()
+                                    },
+                                    colors = switchColors,
                                 )
                             }
-                            androidx.compose.material3.Slider(
-                                value = speechRate,
-                                onValueChange = { speechRate = it.coerceIn(0.5f, 2.0f) },
-                                onValueChangeFinished = {
-                                    scope.launch {
-                                        runCatching {
-                                            AppPreferences.setTtsSpeechRate(context, speechRate)
-                                        }
-                                    }
-                                },
-                                valueRange = 0.5f..2.0f,
-                                colors = androidx.compose.material3.SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = MaterialTheme.colorScheme.onBackground
-                                        .copy(alpha = 0.2f),
-                                ),
-                            )
                         }
                     }
                 }
