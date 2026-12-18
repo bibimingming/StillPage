@@ -700,3 +700,17 @@
   5. 搜索结果改 `LazyColumn`（每组一个 item，组内保留展开/收起动画与折叠状态）。
 - 验证：`./gradlew :androidApp:assembleDebug` 成功；`./gradlew :core:domain:test` 256 通过；已安装；流畅度效果待负责人在真机对比验收（建议场景：长章连续输入、滚动、目录滚动、搜索结果多、键盘弹出/收起、朗读滚动）。
 - 提交：`2802e44`（第一轮优化）；图标改为「页」：`42607b4`。
+
+### 2026-12-19 · 流畅度专项 · 第二轮：选择文本卡顿
+- 现象：仅滑动正文流畅；一旦选择文本即掉帧卡顿；选择区域划出屏幕后恢复流畅。
+- 定位（选择期间每帧触发的开销）：
+  1. 整层自绘 Canvas 每帧重绘：Canvas 中绘制选择手柄并读取选区；光标呼吸动画持续运行；光标位置动画 effect 在选区变化时仍每帧计算/启动动画并改写 `cursorAnimating`/`cursorPosAnim`。
+  2. 选择手柄 `SelectionHandleDragBox`：`pointerInput` 以选区范围为 key → 拖动时每帧重建手势检测器；`dragOffset` 也随选区每帧重置。
+  3. 每帧全文拷贝：选择手柄热区 `textState.text.toString().length`；光标字数 effect 在选区变化时仍 `substring(0, cursor)` 并扫描；光标位置 effect 每帧 `textState.text.toString()`。
+- 优化（本轮）：
+  1. **选择文本时隐藏光标**：光标呼吸循环检测到选区非空即停止动画（`cursorBlinkAlpha=0` 并挂起等待取消选择），Canvas 不再每帧重绘整层；光标位置 effect 与光标字数 effect 在选区非空时跳过。
+  2. **手柄移出大 Canvas**：`HandleDot` 小 Canvas 自绘手柄圆点（仅小区域重绘）；大 Canvas 删除选区读取与手柄绘制。
+  3. **拖动手柄 pointerInput 稳定**：以 `Unit` 为 key，用 `rememberUpdatedState` 读取最新选区/布局；每帧重置拖动偏移避免累积；热区文本长度改用布局文本长度（不再全文拷贝）。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；`./gradlew :core:domain:test` 256 通过；已安装；真机流畅度待负责人验收（场景：长按/拖动选择、跨多行/长选区、快速拖动选择柄、取消选择后光标恢复）。
+- 若仍不够流畅，后续可选：自绘选择高亮（透明系统选区 + 仅可见区域绘制）、可见区覆盖层渲染自绘层、长文本编辑组件方案评估。
+- 提交：本轮提交见 Git 记录（perf(editor): 选择文本性能优化）。
