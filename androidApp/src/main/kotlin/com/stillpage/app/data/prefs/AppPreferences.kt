@@ -15,6 +15,7 @@ import com.stillpage.core.domain.EditorPosition
 import com.stillpage.core.domain.EditorPreferences
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 private val Context.stillpagePrefs by preferencesDataStore(name = "stillpage_prefs")
 
@@ -40,6 +41,7 @@ object AppPreferences {
     private val NUMBERING_MODE = stringPreferencesKey("chapter_numbering_mode")
     private val SHOW_CHAPTER_META = booleanPreferencesKey("show_chapter_meta")
     private val SHOW_EDITED_TIME = booleanPreferencesKey("show_edited_time")
+    private val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
 
     suspend fun setLastChapterId(context: Context, projectId: String, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -227,6 +229,23 @@ object AppPreferences {
             preferences[SHOW_CHAPTER_META] = show
         }
     }
+    /** 动态取色默认值：开（Android 12+ 跟随系统主题色；低版本自动回退固定配色）。 */
+    const val DYNAMIC_COLOR_DEFAULT = true
+
+    /** 是否启用动态取色（控件/强调色跟随系统主题色，正文保持中性深灰）。 */
+    suspend fun getDynamicColorEnabled(context: Context): Boolean =
+        context.stillpagePrefs.data.first()[DYNAMIC_COLOR_ENABLED] ?: DYNAMIC_COLOR_DEFAULT
+
+    suspend fun setDynamicColorEnabled(context: Context, enabled: Boolean) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[DYNAMIC_COLOR_ENABLED] = enabled
+        }
+    }
+
+    /** 动态取色开关变化流：主题实时响应开关切换。 */
+    fun dynamicColorEnabledFlow(context: Context): kotlinx.coroutines.flow.Flow<Boolean> =
+        context.stillpagePrefs.data.map { it[DYNAMIC_COLOR_ENABLED] ?: DYNAMIC_COLOR_DEFAULT }
+
 
     /** 今日新增字数（按项目+日期累加）。 */
     suspend fun addTodayWords(context: Context, projectId: String, delta: Int) {

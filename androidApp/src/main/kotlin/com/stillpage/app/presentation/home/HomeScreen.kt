@@ -148,14 +148,14 @@ fun HomeScreen(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "关闭",
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp),
                 )
             } else {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "功能菜单",
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -192,7 +192,7 @@ fun StillpageTopBar(
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = "菜单",
-                tint = Color(0xFFC8C8C8),
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -219,7 +219,7 @@ fun StillpageTopBar(
             Icon(
                 imageVector = Icons.Default.Menu,
                 contentDescription = "章节目录",
-                tint = Color(0xFFC8C8C8),
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp),
             )
         }

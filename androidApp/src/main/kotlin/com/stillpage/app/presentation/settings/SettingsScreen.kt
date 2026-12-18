@@ -88,12 +88,16 @@ fun SettingsScreen(
     var showEditedTime by remember { mutableStateOf(true) }
     var numberingWholeBook by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<SettingsCategory?>(null) }
+    var dynamicColorEnabled by remember { mutableStateOf(AppPreferences.DYNAMIC_COLOR_DEFAULT) }
+    val dynamicColorSupported =
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
 
     LaunchedEffect(Unit) {
         prefs = AppPreferences.getEditorPreferences(context)
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingWholeBook = AppPreferences.getNumberingMode(context) == NumberingMode.WholeBook
+        dynamicColorEnabled = AppPreferences.getDynamicColorEnabled(context)
     }
 
     // 分类详情页：返回键回到分类列表。
@@ -176,6 +180,16 @@ fun SettingsScreen(
                         SettingsCategory.APPEARANCE -> AppearanceSettings(
                             showChapterMeta = showChapterMeta,
                             showEditedTime = showEditedTime,
+                            dynamicColorEnabled = dynamicColorEnabled && dynamicColorSupported,
+                            dynamicColorSupported = dynamicColorSupported,
+                            onDynamicColorChange = { checked ->
+                                if (dynamicColorSupported) {
+                                    dynamicColorEnabled = checked
+                                    scope.launch {
+                                        AppPreferences.setDynamicColorEnabled(context, checked)
+                                    }
+                                }
+                            },
                             onChapterMetaChange = { checked ->
                                 showChapterMeta = checked
                                 scope.launch {
@@ -329,10 +343,28 @@ private fun EditorSettings(
 private fun AppearanceSettings(
     showChapterMeta: Boolean,
     showEditedTime: Boolean,
+    dynamicColorEnabled: Boolean,
+    dynamicColorSupported: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
     onChapterMetaChange: (Boolean) -> Unit,
     onEditedTimeChange: (Boolean) -> Unit,
 ) {
     SettingsPage {
+        SettingSwitch(
+            label = "动态取色",
+            checked = dynamicColorEnabled,
+            onChange = onDynamicColorChange,
+        )
+        Text(
+            fontFamily = SettingsSerif,
+            text = if (dynamicColorSupported) {
+                "跟随系统壁纸主题色，用于控件与强调色；正文保持深灰。"
+            } else {
+                "当前系统版本不支持动态取色（需 Android 12+）。"
+            },
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         SettingSwitch(
             label = "目录显示章节编号与字数",
             checked = showChapterMeta,
@@ -541,7 +573,7 @@ private fun SettingSwitch(
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.onBackground,
+                checkedThumbColor = MaterialTheme.colorScheme.primary,
                 checkedTrackColor = MaterialTheme.colorScheme.surface,
                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 uncheckedTrackColor = MaterialTheme.colorScheme.surface,
@@ -587,8 +619,8 @@ private fun SettingSlider(
             onValueChangeFinished = { onDragging(false) },
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.onBackground,
-                activeTrackColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
                 inactiveTrackColor = MaterialTheme.colorScheme.surface,
             ),
         )
@@ -602,7 +634,7 @@ private fun FontChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(8.dp))
             .background(
                 if (selected) {
-                    MaterialTheme.colorScheme.surface
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                 } else {
                     MaterialTheme.colorScheme.background
                 },
@@ -619,7 +651,7 @@ private fun FontChip(label: String, selected: Boolean, onClick: () -> Unit) {
             fontFamily = if (label == "宋体") SettingsSerif else FontFamily.SansSerif,
             fontSize = 14.sp,
             color = if (selected) {
-                MaterialTheme.colorScheme.onBackground
+                MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },

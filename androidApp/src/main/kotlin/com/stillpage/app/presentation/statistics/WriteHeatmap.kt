@@ -60,13 +60,15 @@ internal fun WriteHeatmap(
         }
         weeks
     }
-    // 灰白色阶（与软件深色调一致，逐渐加深）
+    // 动态主题色阶：由主色（动态取色）与深灰 surface 插值，随主题色变化。
+    val heatAccent = MaterialTheme.colorScheme.primary
+    val heatBase = MaterialTheme.colorScheme.surface
     val whites = listOf(
-        androidx.compose.ui.graphics.Color(0xFF3A3A3A),
-        androidx.compose.ui.graphics.Color(0xFF5A5A5A),
-        androidx.compose.ui.graphics.Color(0xFF7A7A7A),
-        androidx.compose.ui.graphics.Color(0xFF9E9E9E),
-        androidx.compose.ui.graphics.Color(0xFFD8D8D8),
+        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.25f),
+        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.40f),
+        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.55f),
+        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.72f),
+        androidx.compose.ui.graphics.lerp(heatBase, heatAccent, 0.92f),
     )
     val emptyColor = MaterialTheme.colorScheme.surface
     val scrollState = rememberScrollState()

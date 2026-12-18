@@ -911,7 +911,7 @@ fun EditorScreenV2(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = if (menuExpanded) "关闭" else "功能菜单",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .size(28.dp)
                             .rotate(plusRotation),
@@ -924,8 +924,7 @@ fun EditorScreenV2(
                 val textSelectionColors = androidx.compose.foundation.text.selection.TextSelectionColors(
                     // 系统选择柄是独立 Popup 窗口（无法被工具栏/目录覆盖），改为透明并由自绘手柄替代。
                     handleColor = androidx.compose.ui.graphics.Color.Transparent,
-                    backgroundColor = androidx.compose.ui.graphics.Color(0xFFD8D8D8)
-                        .copy(alpha = 0.25f),
+                    backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
                 )
                 val textState = remember(current.chapterId) {
                     androidx.compose.foundation.text.input.TextFieldState(
@@ -1992,6 +1991,7 @@ fun EditorScreenV2(
                         ),
                     )
                     // 自绘光标 + 选择手柄：独立绘制层，位于应用内（会被工具栏/目录覆盖）。
+                    val accentColor = MaterialTheme.colorScheme.primary
                     Canvas(modifier = Modifier.matchParentSize()) {
                         // 搜索跳转后的关键词高亮（用户触摸后淡出）。
                         val hlQuery = initialSearchQuery?.trim().orEmpty()
@@ -2010,10 +2010,9 @@ fun EditorScreenV2(
                                         val path = hlLayout.getPathForRange(idx, end)
                                         drawPath(
                                             path = path,
-                                            color = androidx.compose.ui.graphics.Color(0xFFE2E2E2)
-                                                .copy(
-                                                    alpha = 0.30f * searchHighlightAlpha.value,
-                                                ),
+                                            color = accentColor.copy(
+                                                alpha = 0.30f * searchHighlightAlpha.value,
+                                            ),
                                         )
                                     }
                                     idx = lowerText.indexOf(
@@ -2033,7 +2032,7 @@ fun EditorScreenV2(
                             layoutResult?.let { layout ->
                                 val r = 8.dp.toPx()
                                 val gap = 2.dp.toPx()
-                                val hc = androidx.compose.ui.graphics.Color(0xFFD8D8D8)
+                                val hc = accentColor
                                 val sr = layout.getCursorRect(sStartNow)
                                 val er = layout.getCursorRect(sEndNow)
                                 drawLine(
@@ -2069,8 +2068,7 @@ fun EditorScreenV2(
                             if (alpha > 0f) {
                                 val pos = cursorPosAnim.value
                                 drawRoundRect(
-                                    color = androidx.compose.ui.graphics.Color(0xFFD8D8D8)
-                                        .copy(alpha = alpha),
+                                    color = accentColor.copy(alpha = alpha),
                                     topLeft = pos,
                                     size = androidx.compose.ui.geometry.Size(
                                         2.5.dp.toPx(),
@@ -2252,7 +2250,7 @@ fun EditorScreenV2(
                             Text(
                                 text = "\u25B2",
                                 fontSize = 10.sp,
-                                color = Color(0xFFD8D8D8),
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.clickable {
                                     scope.launch {
                                         scrollState.animateScrollTo(
@@ -2264,7 +2262,7 @@ fun EditorScreenV2(
                             Text(
                                 text = "\u25BC",
                                 fontSize = 10.sp,
-                                color = Color(0xFFD8D8D8),
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.clickable {
                                     scope.launch {
                                         scrollState.animateScrollTo(
@@ -2349,7 +2347,7 @@ fun EditorScreenV2(
                                     text = label,
                                     fontSize = 13.sp,
                                     lineHeight = 15.sp,
-                                    color = Color(0xFFBBBBBB),
+                                    color = MaterialTheme.colorScheme.primary,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
                             }
@@ -2415,7 +2413,7 @@ fun EditorScreenV2(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "关闭",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(26.dp),
                             )
                         } else {
@@ -2423,7 +2421,7 @@ fun EditorScreenV2(
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "功能菜单",
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(28.dp),
                                 )
                             }
@@ -3377,7 +3375,10 @@ fun EditorScreenV2(
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(
                                                         text = highlightSearchContext(
-                                                            hit.context, searchQuery.trim(),
+                                                            hit.context,
+                                                            searchQuery.trim(),
+                                                            MaterialTheme.colorScheme.onBackground,
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                                                         ),
                                                         fontSize = 12.sp,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3438,7 +3439,10 @@ fun EditorScreenV2(
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Text(
                                                             text = highlightSearchContext(
-                                                                hit.context, searchQuery.trim(),
+                                                                hit.context,
+                                                                searchQuery.trim(),
+                                                                MaterialTheme.colorScheme.onBackground,
+                                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                                                             ),
                                                             fontSize = 12.sp,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -4390,7 +4394,7 @@ private fun CatalogRow(
                 .width(2.dp)
                 .height(36.dp)
                 .background(
-                    if (item.current) MaterialTheme.colorScheme.onBackground else Color.Transparent,
+                    if (item.current) MaterialTheme.colorScheme.primary else Color.Transparent,
                 ),
         )
         Column(
@@ -4532,7 +4536,12 @@ private fun SelectionHandleDragBox(
 
 
 /** 搜索结果上下文高亮（大小写不敏感的简单子串匹配）。 */
-private fun highlightSearchContext(context: String, query: String): AnnotatedString {
+private fun highlightSearchContext(
+    context: String,
+    query: String,
+    highlightText: Color,
+    highlightBackground: Color,
+): AnnotatedString {
     val needle = query.trim()
     if (needle.isEmpty()) return AnnotatedString(context)
     return buildAnnotatedString {
@@ -4548,8 +4557,8 @@ private fun highlightSearchContext(context: String, query: String): AnnotatedStr
             if (i > start) append(context.substring(start, i))
             withStyle(
                 SpanStyle(
-                    color = androidx.compose.ui.graphics.Color(0xFFE2E2E2),
-                    background = androidx.compose.ui.graphics.Color(0xFF4A4A4A),
+                    color = highlightText,
+                    background = highlightBackground,
                     fontWeight = FontWeight.Medium,
                 ),
             ) {

@@ -804,7 +804,7 @@ fun LibraryScreenV2(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "关闭",
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp),
                 )
             } else {
@@ -812,7 +812,7 @@ fun LibraryScreenV2(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "功能菜单",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp),
                     )
                 }

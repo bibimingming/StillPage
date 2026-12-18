@@ -1,14 +1,21 @@
 package com.stillpage.app.presentation.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stillpage.app.data.prefs.AppPreferences
 
 /**
  * 静页深色主题基线（SP-0202）。
@@ -99,10 +106,35 @@ object StillpageSpacing {
     val xl = 32.dp
 }
 
+/**
+ * 动态取色（B 方案）：仅从系统主题取强调色（primary/secondary/tertiary），
+ * 中性色（背景、surface、正文/面板文字）保持固定深灰，正文不被壁纸染色。
+ * Android 12（API 31）以下或开关关闭时回退固定配色。
+ */
+private fun dynamicColorScheme(context: android.content.Context, enabled: Boolean): ColorScheme? {
+    if (!enabled || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+        return null
+    }
+    val dynamic = dynamicDarkColorScheme(context)
+    return StillpageDarkColors.copy(
+        primary = dynamic.primary,
+        secondary = dynamic.secondary,
+        tertiary = dynamic.tertiary,
+        onPrimary = dynamic.onPrimary,
+    )
+}
+
 @Composable
 fun StillpageTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val dynamicEnabled by AppPreferences.dynamicColorEnabledFlow(context).collectAsState(
+        initial = AppPreferences.DYNAMIC_COLOR_DEFAULT,
+    )
+    val colorScheme = remember(dynamicEnabled) {
+        dynamicColorScheme(context, dynamicEnabled) ?: StillpageDarkColors
+    }
     MaterialTheme(
-        colorScheme = StillpageDarkColors,
+        colorScheme = colorScheme,
         typography = StillpageTypography,
         content = content,
     )
