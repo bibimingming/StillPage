@@ -315,16 +315,17 @@ fun EditorScreenV2(
 
             val resolvedFolder = folder ?: return@withContext EditorV2State.Failed("未找到该作品")
             val resolvedMetadata = metadata ?: return@withContext EditorV2State.Failed("无法读取 project.json")
-            val chapter = (if (chapterIdParam != null) {
-                resolvedMetadata.chapters.firstOrNull { it.id == chapterIdParam }
-            } else {
-                // 未指定章节：恢复该书上次编辑的章节，没有则回退第一章。
+            val requestedChapter = chapterIdParam?.let { id ->
+                resolvedMetadata.chapters.firstOrNull { it.id == id }
+            }
+            val chapter = requestedChapter ?: run {
+                // 未指定章节，或指定章节已不存在：恢复上次编辑章节，否则回退第一章。
                 val lastId = runCatching {
                     AppPreferences.getLastChapterId(context, projectId)
                 }.getOrNull()
                 resolvedMetadata.chapters.firstOrNull { it.id == lastId }
                     ?: resolvedMetadata.chapters.sortedBy { it.order }.firstOrNull()
-            })
+            }
                 ?: return@withContext EditorV2State.Failed(
                     "这个作品还没有章节",
                     folder = resolvedFolder,
@@ -363,6 +364,12 @@ fun EditorScreenV2(
             "Stillpage",
             "加载阶段完成: 耗时=${System.currentTimeMillis() - loadStartMs}ms",
         )
+        // 记录最后编辑章节（下次启动/从书库打开时恢复）。
+        (state as? EditorV2State.Ready)?.let { readyState ->
+            runCatching {
+                AppPreferences.setLastChapterId(context, projectId, readyState.chapterId)
+            }
+        }
 
         // 后台预加载：一次遍历所有章节，产出目录数据与全书字数（不阻塞打开）。
         val ready = state as? EditorV2State.Ready ?: return@LaunchedEffect
@@ -2018,6 +2025,22 @@ fun EditorScreenV2(
                                                 kotlinx.serialization.json.Json
                                                     .encodeToString(cacheItems),
                                             )
+                                        }
+                                    }
+                                    // 更新 lastChapter：删除的若是上次章节，改记为剩余第一章。
+                                    runCatching {
+                                        val last = AppPreferences.getLastChapterId(
+                                            context, projectId,
+                                        )
+                                        if (last == chapterId) {
+                                            val next = remaining?.chapters
+                                                ?.sortedBy { it.order }
+                                                ?.firstOrNull()
+                                            if (next != null) {
+                                                AppPreferences.setLastChapterId(
+                                                    context, projectId, next.id,
+                                                )
+                                            }
                                         }
                                     }
                                     if (wasCurrent) {
