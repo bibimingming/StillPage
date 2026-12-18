@@ -2268,7 +2268,8 @@ fun EditorScreenV2(
 
                 // 底部工具栏：全宽、高度减半；仅键盘弹出时显示，随键盘同步出现/消失。
                 AnimatedVisibility(
-                    visible = mode != EditorMode.Fullscreen && imeBottomPx > 0 && !showCatalog,
+                    visible = mode != EditorMode.Fullscreen && imeBottomPx > 0 &&
+                        !showCatalog && !showSearch && !showReplace && !showScratchpad,
                     modifier = Modifier
                         .zIndex(1f)
                         .align(Alignment.BottomCenter)
@@ -3060,27 +3061,26 @@ fun EditorScreenV2(
                                     fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
-                                Text(
-                                    text = "关闭",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .clickable(
-                                            interactionSource = remember {
-                                                androidx.compose.foundation.interaction
-                                                    .MutableInteractionSource()
-                                            },
-                                            indication = null,
-                                        ) { showScratchpad = false }
-                                        .padding(6.dp),
-                                )
+
                             }
                             androidx.compose.foundation.text.BasicTextField(
                                 value = scratchpadText,
                                 onValueChange = { scratchpadText = it },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 200.dp, max = 420.dp)
+                                    .heightIn(
+                                        min = minOf(
+                                            200.dp,
+                                            with(density) {
+                                                ((screenHeightPx - imeBottomPx).toDp() -
+                                                    80.dp - 40.dp)
+                                            }.coerceAtLeast(120.dp),
+                                        ),
+                                        max = with(density) {
+                                            ((screenHeightPx - imeBottomPx).toDp() -
+                                                80.dp - 40.dp)
+                                        }.coerceAtLeast(120.dp),
+                                    )
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 4.dp, vertical = 6.dp),
                                 textStyle = androidx.compose.ui.text.TextStyle(
