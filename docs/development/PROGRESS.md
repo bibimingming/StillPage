@@ -641,3 +641,9 @@
 - 新章（空正文）且开启「回车自动缩进」时：编辑器打开空章时自动在行首补两个全角空格（`　　`），光标置于缩进之后；关闭自动缩进时不补。
 - 实现：`AutoIndent.initialIndentText(text, enabled)` + 编辑器 `LaunchedEffect(current.chapterId)`（直接读 DataStore 偏好，避免与异步状态竞态）；单测 `AutoIndentInitialTest`。
 - 验证：`./gradlew :androidApp:assembleDebug` 成功；`./gradlew :core:domain:test` 通过；已安装；真机验收交由负责人。
+
+### 2026-12-19 · 关于界面按概念图重做
+- 排版：大标题「静页」居中（68sp）+ 实际版本号（24sp，来自 versionName=0.1.0）居中；简介、技术栈、开发者、项目地址、检查更新左对齐；底部「文字，超脱飞扬」贴底居中。
+- 内容：简介按概念图；技术栈 Kotlin · Jetpack Compose · Material 3；开发者 bibimingming · DeepSeek · ChatGPT；项目地址暂无（仓库无 remote）。
+- 检查更新：未接入在线更新（应用无网络权限），点击诚实提示「暂未接入在线更新」，不做假成功。
+- 验证：assembleDebug 成功；已安装；真机验收交由负责人。
