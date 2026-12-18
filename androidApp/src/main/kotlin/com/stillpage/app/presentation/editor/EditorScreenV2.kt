@@ -202,6 +202,8 @@ fun EditorScreenV2(
     var replaceWholeBook by remember { mutableStateOf(false) }
     var showReplaceConfirm by remember { mutableStateOf(false) }
     var replaceRunning by remember { mutableStateOf(false) }
+    var replaceProgressDone by remember { mutableStateOf(0) }
+    var replaceProgressTotal by remember { mutableStateOf(0) }
     var searchRefreshToken by remember { mutableStateOf(0) }
     // 目录源数据：目录项（编号/顺序/字数/摘要/时间）全部由它们派生，任何变化立即重绘。
     var catalogMeta by remember {
@@ -255,8 +257,17 @@ fun EditorScreenV2(
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingMode = AppPreferences.getNumberingMode(context)
     }
+    // 当前章节 id（替换面板选「本章」时搜索结果只显示本章）。
+    val searchScopeChapterId = (state as? EditorV2State.Ready)?.chapterId.orEmpty()
     // 全书搜索：输入防抖 300ms；IO 线程；优先内存缓存文本。
-    LaunchedEffect(showSearch || showReplace, searchQuery, searchRefreshToken) {
+    LaunchedEffect(
+        showSearch || showReplace,
+        searchQuery,
+        searchRefreshToken,
+        showReplace,
+        replaceWholeBook,
+        searchScopeChapterId,
+    ) {
         if (!showSearch && !showReplace) return@LaunchedEffect
         val q = searchQuery.trim()
         if (q.isEmpty()) {
@@ -291,7 +302,12 @@ fun EditorScreenV2(
                     .searchGrouped(folder, meta, q, textProvider = provider)
             }.getOrDefault(emptyList())
         }
-        searchGroups = found
+        // 替换面板选择「本章」时，只显示当前章节的命中。
+        searchGroups = if (showReplace && !replaceWholeBook) {
+            found.filter { it.chapterId == searchScopeChapterId }
+        } else {
+            found
+        }
         expandedSearchChapters = emptySet()
         searchRunning = false
     }
@@ -1337,6 +1353,8 @@ fun EditorScreenV2(
                 fun performReplace(wholeBook: Boolean, old: String, new: String) {
                     if (old.isEmpty()) return
                     replaceRunning = true
+                    replaceProgressDone = 0
+                    replaceProgressTotal = 0
                     scope.launch {
                         var total = 0
                         var failedChapters = 0
@@ -1379,10 +1397,17 @@ fun EditorScreenV2(
                                             "Stillpage", "替换前快照创建失败，已取消全书替换",
                                         )
                                     }
+                                    val chapterRefs = orderedChapters(meta)
+                                    replaceProgressTotal = if (snapshotFailed) {
+                                        0
+                                    } else {
+                                        chapterRefs.size
+                                    }
+                                    replaceProgressDone = 0
                                     for (ref in if (snapshotFailed) {
                                         emptyList()
                                     } else {
-                                        orderedChapters(meta)
+                                        chapterRefs
                                     }) {
                                         if (ref.id == current.chapterId) {
                                             // 当前章：用内存编辑文本替换。
@@ -1399,41 +1424,51 @@ fun EditorScreenV2(
                                                 }
                                                 total += res.count
                                             }
-                                            continue
-                                        }
-                                        // 其他章：读盘 → 替换 → 安全写盘。
-                                        val cid = runCatching {
-                                            ChapterId.fromPersisted(ref.id)
-                                        }.getOrNull() ?: continue
-                                        val read = withContext(Dispatchers.IO) {
-                                            ChapterContentRepository(access).read(folder, cid)
-                                        }
-                                        if (read !is ChapterTextResult.Success) {
-                                            failedChapters++
-                                            continue
-                                        }
-                                        val res = com.stillpage.core.domain.TextReplacement
-                                            .replaceAll(read.text, old, new)
-                                        if (res.count == 0) continue
-                                        val write = withContext(Dispatchers.IO) {
-                                            ChapterContentRepository(access)
-                                                .write(folder, cid, res.text)
-                                        }
-                                        if (write is ChapterTextResult.Success) {
-                                            total += res.count
-                                            val words = WordCount.count(res.text)
-                                            EditorCache.putText(ref.id, res.text)
-                                            catalogWords = catalogWords + (ref.id to words)
-                                            catalogExcerpts = catalogExcerpts + (
-                                                ref.id to
-                                                    res.text.replace("\n", " ").trim().take(60)
-                                            )
-                                            runCatching {
-                                                AppPreferences.setChapterWords(context, ref.id, words)
-                                            }
                                         } else {
-                                            failedChapters++
+                                            // 其他章：读盘 → 替换 → 安全写盘。
+                                            val cid = runCatching {
+                                                ChapterId.fromPersisted(ref.id)
+                                            }.getOrNull()
+                                            if (cid != null) {
+                                                val read = withContext(Dispatchers.IO) {
+                                                    ChapterContentRepository(access)
+                                                        .read(folder, cid)
+                                                }
+                                                if (read !is ChapterTextResult.Success) {
+                                                    failedChapters++
+                                                } else {
+                                                    val res =
+                                                        com.stillpage.core.domain.TextReplacement
+                                                            .replaceAll(read.text, old, new)
+                                                    if (res.count > 0) {
+                                                        val write = withContext(Dispatchers.IO) {
+                                                            ChapterContentRepository(access)
+                                                                .write(folder, cid, res.text)
+                                                        }
+                                                        if (write is ChapterTextResult.Success) {
+                                                            total += res.count
+                                                            val words = WordCount.count(res.text)
+                                                            EditorCache.putText(ref.id, res.text)
+                                                            catalogWords =
+                                                                catalogWords + (ref.id to words)
+                                                            catalogExcerpts = catalogExcerpts + (
+                                                                ref.id to res.text
+                                                                    .replace("\n", " ")
+                                                                    .trim().take(60)
+                                                            )
+                                                            runCatching {
+                                                                AppPreferences.setChapterWords(
+                                                                    context, ref.id, words,
+                                                                )
+                                                            }
+                                                        } else {
+                                                            failedChapters++
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
+                                        replaceProgressDone += 1
                                     }
                                     // 当前章替换后立即保存。
                                     if (total > 0) {
@@ -3076,6 +3111,29 @@ fun EditorScreenV2(
                                         .padding(6.dp),
                                 )
                             }
+                            }
+                            if (replaceMode && replaceRunning) {
+                                val ratio = if (replaceProgressTotal > 0) {
+                                    replaceProgressDone.toFloat() / replaceProgressTotal
+                                } else {
+                                    0f
+                                }
+                                Text(
+                                    text = if (replaceProgressTotal > 0) {
+                                        "替换中：${replaceProgressDone}/${replaceProgressTotal} 章"
+                                    } else {
+                                        "替换中…"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                )
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { ratio },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
                             }
                             Text(
                                 text = when {
