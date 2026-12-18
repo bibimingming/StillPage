@@ -838,10 +838,15 @@ fun EditorScreenV2(
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow {
                         val layout = layoutResult
-                        if (layout == null) null else {
+                        val textNow = textState.text.toString()
+                        // 布局与文本必须一致：输入后 onTextLayout 尚未更新时，
+                        // 用旧布局计算新光标位置会得到错误坐标（行尾输入时跳到下一行再回）。
+                        if (layout == null || layout.layoutInput.text.text != textNow) {
+                            null
+                        } else {
                             val selection = textState.selection
                             val cursor = maxOf(selection.start, selection.end)
-                                .coerceIn(0, textState.text.toString().length)
+                                .coerceIn(0, textNow.length)
                             layout.getCursorRect(cursor)
                         }
                     }.collect { rect ->
