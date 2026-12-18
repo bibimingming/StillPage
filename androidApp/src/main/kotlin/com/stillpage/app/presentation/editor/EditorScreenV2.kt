@@ -1927,10 +1927,18 @@ fun EditorScreenV2(
                                 "StillpagePerf",
                                 "onDragChapter chapter=${chapterId.take(8)} steps=$steps",
                             )
-                            // 1) 立即本地重排（视觉即时落位，不等 IO）。
-                            val moved = catalogItems.firstOrNull { it.chapterId == chapterId }
+                            // 1) 立即本地重排（用最新状态现算，避免快速连续拖拽用到过期目录）。
+                            val latestCatalog = buildCatalogFromSources(
+                                meta = catalogMeta,
+                                words = catalogWords,
+                                excerpts = catalogExcerpts,
+                                edited = catalogEdited,
+                                numberingMode = numberingMode,
+                                currentChapterId = chapterIdParam.orEmpty(),
+                            )
+                            val moved = latestCatalog.firstOrNull { it.chapterId == chapterId }
                             if (moved != null) {
-                                val group = catalogItems.filter { it.volumeId == moved.volumeId }
+                                val group = latestCatalog.filter { it.volumeId == moved.volumeId }
                                 val idx = group.indexOfFirst { it.chapterId == chapterId }
                                 if (idx >= 0) {
                                     val target = (idx + steps).coerceIn(0, group.size - 1)
@@ -1938,6 +1946,11 @@ fun EditorScreenV2(
                                         removeAt(idx)
                                         add(target, moved)
                                     }
+                                    android.util.Log.d(
+                                        "StillpagePerf",
+                                        "本地重排: from=$idx to=$target 组内顺序=" +
+                                            reordered.map { it.chapterId.take(6) },
+                                    )
                                     val baseMeta = catalogMeta
                                     if (baseMeta != null) {
                                         val newOrder = reordered.mapIndexed { index, item ->
@@ -1999,6 +2012,11 @@ fun EditorScreenV2(
                                         if (reorderSeq == mySeq) {
                                             catalogMeta = newMeta
                                         }
+                                        android.util.Log.d(
+                                            "StillpagePerf",
+                                            "拖拽写盘完成: seq=$mySeq/$reorderSeq " +
+                                                "应用=${reorderSeq == mySeq}",
+                                        )
                                         // 目录缓存按最新状态重建（顺序与磁盘一致）。
                                         val latestItems = buildCatalogFromSources(
                                             meta = catalogMeta,
