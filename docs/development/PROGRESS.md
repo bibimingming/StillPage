@@ -667,3 +667,7 @@
 - 开关选中使用主题特征色：`checkedTrackColor = primary`、`checkedThumbColor = onPrimary`（动态取色开启时跟随动态主题色，关闭时固定蓝灰）。
 - 暂停/继续实现：暂停 = `tts.stop()` + `paused=true`（保留句子列表与当前索引）；继续 = 从当前句 `QUEUE_FLUSH` 重新入队剩余句子；`onDone/onError` 在暂停状态下不结束会话。
 - 验证：`./gradlew :androidApp:assembleDebug` 成功；已安装；真机验收交由负责人。
+
+### 2026-12-19 · 朗读开关颜色对齐设置页
+- 朗读面板「朗读/暂停」开关颜色改为与设置页开关完全一致：`checkedThumbColor = LocalStillpageAccent.current.switchThumb`（固定模式灰白 #8D8D8D，动态取色开启时为动态主题色）；轨道 surface；未选中 onSurfaceVariant/surface/outline。
+- 提交：`7156ac1`；已编译安装，真机验收交由负责人。
