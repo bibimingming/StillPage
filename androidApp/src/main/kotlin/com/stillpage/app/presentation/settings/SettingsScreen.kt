@@ -44,6 +44,10 @@ import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.NumberingMode
 import kotlinx.coroutines.launch
 
+/** 设置页统一使用打包宋体（思源宋体 SC）。 */
+private val SettingsSerif: FontFamily =
+    com.stillpage.app.presentation.theme.StillpageSerif
+
 /** 设置分类（概念图：每类一个等大方块 + 名称）。 */
 private enum class SettingsCategory(val glyph: String, val title: String) {
     FONT("字", "字体"),
@@ -98,7 +102,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             val current = prefs
             if (current == null) {
                 Text(
-                    "读取设置…",
+                    text = "读取设置…",
+                    fontFamily = SettingsSerif,
                     modifier = Modifier.padding(24.dp),
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,7 +187,7 @@ private fun CategoryList(onSelect: (SettingsCategory) -> Unit) {
                 ) {
                     Text(
                         text = category.glyph,
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = SettingsSerif,
                         fontSize = 46.sp,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
@@ -190,7 +195,7 @@ private fun CategoryList(onSelect: (SettingsCategory) -> Unit) {
                 Text(
                     text = category.title,
                     modifier = Modifier.padding(start = 28.dp),
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = SettingsSerif,
                     fontSize = 26.sp,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -215,6 +220,7 @@ private fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
 private fun FontSettings(current: EditorPreferences, onUpdate: (EditorPreferences) -> Unit) {
     SettingsPage {
         Text(
+            fontFamily = SettingsSerif,
             text = "字体",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -300,16 +306,19 @@ private fun AppearanceSettings(
 private fun StorageSettings(libraryRootUri: String?) {
     SettingsPage {
         Text(
+            fontFamily = SettingsSerif,
             text = "小说库目录",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
+            fontFamily = SettingsSerif,
             text = libraryRootUri ?: "尚未选择小说库目录",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
+            fontFamily = SettingsSerif,
             text = "正文与备份保存在你选择的目录中；应用仅保存统计、目录缓存等派生数据，可随时重建。",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
@@ -328,16 +337,18 @@ private fun AboutSettings() {
     SettingsPage {
         Text(
             text = "静页 Stillpage",
-            fontFamily = FontFamily.Serif,
+            fontFamily = SettingsSerif,
             fontSize = 22.sp,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
+            fontFamily = SettingsSerif,
             text = "版本 $versionName",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
+            fontFamily = SettingsSerif,
             text = "本地优先、专注长篇小说创作。正文以普通 TXT 文件保存，离线可用。",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -357,6 +368,7 @@ private fun SettingSwitch(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
+            fontFamily = SettingsSerif,
             text = label,
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onBackground,
@@ -389,11 +401,13 @@ private fun SettingSlider(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
+                fontFamily = SettingsSerif,
                 text = label,
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
+                fontFamily = SettingsSerif,
                 text = valueLabel,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -433,7 +447,7 @@ private fun FontChip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = label,
-            fontFamily = if (label == "宋体") FontFamily.Serif else FontFamily.SansSerif,
+            fontFamily = if (label == "宋体") SettingsSerif else FontFamily.SansSerif,
             fontSize = 14.sp,
             color = if (selected) {
                 MaterialTheme.colorScheme.onBackground
