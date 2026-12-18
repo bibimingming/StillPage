@@ -117,6 +117,10 @@ import com.stillpage.core.domain.ChapterNumberingPolicy
 import com.stillpage.core.domain.ChapterTextResult
 import com.stillpage.core.domain.WordCount
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -217,16 +221,23 @@ fun EditorScreenV2(
     }
     // 打开目录时刷新章节编辑时间。
     LaunchedEffect(showCatalog) {
-        if (showCatalog && catalogItems.isNotEmpty()) {
-            val editedMap = withContext(Dispatchers.IO) {
-                AppPreferences.getChapterEditedMap(context)
+        if (showCatalog) {
+            android.util.Log.d(
+                "Stillpage",
+                "目录面板打开: items=${catalogItems.size} volumes=${catalogVolumes.size}",
+            )
+            if (catalogItems.isNotEmpty()) {
+                val editedMap = withContext(Dispatchers.IO) {
+                    AppPreferences.getChapterEditedMap(context)
+                }
+                android.util.Log.d("StillpagePerf", "editedMap size=${editedMap.size} keys=${editedMap.keys}")
+                catalogEdited = editedMap
             }
-            android.util.Log.d("StillpagePerf", "editedMap size=${editedMap.size} keys=${editedMap.keys}")
-            catalogEdited = editedMap
         }
     }
     LaunchedEffect(projectId, chapterIdParam) {
         // 切换项目时先重置状态（避免显示上一个项目内容）。
+        val loadStartMs = System.currentTimeMillis()
         state = EditorV2State.Loading
         android.util.Log.d(
             "Stillpage",
@@ -348,6 +359,10 @@ fun EditorScreenV2(
             )
         }
         currentWords = (state as? EditorV2State.Ready)?.let { WordCount.count(it.text) } ?: 0
+        android.util.Log.d(
+            "Stillpage",
+            "加载阶段完成: 耗时=${System.currentTimeMillis() - loadStartMs}ms",
+        )
 
         // 后台预加载：一次遍历所有章节，产出目录数据与全书字数（不阻塞打开）。
         val ready = state as? EditorV2State.Ready ?: return@LaunchedEffect
@@ -443,24 +458,34 @@ fun EditorScreenV2(
                 .getOrDefault(emptyMap())
             val wordsMap = runCatching { AppPreferences.getChapterWordsMap(context) }
                 .getOrDefault(emptyMap())
-            val items = orderedChapters(metadata).map { ref ->
-                val cid = runCatching { ChapterId.fromPersisted(ref.id) }.getOrNull()
-                val chapterText = if (cid != null) {
-                    (ChapterContentRepository(access).read(ready.folder, cid)
-                        as? ChapterTextResult.Success)?.text.orEmpty()
-                } else {
-                    ""
-                }
-                CatalogItem(
-                    chapterId = ref.id,
-                    title = stripChapterNumber(ref.title),
-                    excerpt = chapterText.replace("\n", " ").trim().take(60),
-                    words = wordsMap[ref.id] ?: WordCount.count(chapterText),
-                    current = ref.id == ready.chapterId,
-                    volumeId = ref.volumeId,
-                    numberLabel = numbering[ref.id]?.let { ChapterNumbering.label(it) } ?: "",
-                    editedAtMillis = editedMap[ref.id] ?: 0L,
-                )
+            // 并发读取章节正文（首次无缓存时提速）。
+            val items = kotlinx.coroutines.coroutineScope {
+                val sem = Semaphore(4)
+                orderedChapters(metadata).map { ref ->
+                    async(Dispatchers.IO) {
+                        sem.withPermit {
+                            val cid = runCatching { ChapterId.fromPersisted(ref.id) }.getOrNull()
+                            val chapterText = if (cid != null) {
+                                (ChapterContentRepository(access).read(ready.folder, cid)
+                                    as? ChapterTextResult.Success)?.text.orEmpty()
+                            } else {
+                                ""
+                            }
+                            CatalogItem(
+                                chapterId = ref.id,
+                                title = stripChapterNumber(ref.title),
+                                excerpt = chapterText.replace("\n", " ").trim().take(60),
+                                words = wordsMap[ref.id] ?: WordCount.count(chapterText),
+                                current = ref.id == ready.chapterId,
+                                volumeId = ref.volumeId,
+                                numberLabel = numbering[ref.id]?.let {
+                                    ChapterNumbering.label(it)
+                                } ?: "",
+                                editedAtMillis = editedMap[ref.id] ?: 0L,
+                            )
+                        }
+                    }
+                }.awaitAll()
             }
             // 写入目录缓存（内存 + 磁盘）。
             val cacheItems = items.map { i ->
@@ -478,6 +503,14 @@ fun EditorScreenV2(
                 projectId,
                 cacheItems,
             )
+            // 同步写磁盘目录缓存（之前漏写，导致每次切书都要重新扫描正文）。
+            runCatching {
+                AppPreferences.setCatalogCache(
+                    context,
+                    projectId,
+                    kotlinx.serialization.json.Json.encodeToString(cacheItems),
+                )
+            }
             android.util.Log.d(
                 "Stillpage",
                 "目录来源=扫描 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }} wordsMap=${wordsMap.size}",
@@ -1499,6 +1532,10 @@ fun EditorScreenV2(
                         title = current.projectTitle,
                         onLeftMenu = { showToolMenu = true },
                         onChapterMenu = {
+                            android.util.Log.d(
+                                "Stillpage",
+                                "打开目录点击: items=${catalogItems.size} state=${state::class.simpleName}",
+                            )
                             showCatalog = true
                         },
                     )
@@ -2488,6 +2525,7 @@ private fun CatalogOverlay(
             }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(Unit) {
+                android.util.Log.d("Stillpage", "目录界面首帧: items=${items.size}")
                 // 打开目录时定位到当前章节。
                 var targetIndex = 0
                 var found = false
