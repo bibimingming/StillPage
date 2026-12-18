@@ -193,6 +193,8 @@ fun EditorScreenV2(
     var showSearch by remember { mutableStateOf(false) }
     var showReplace by remember { mutableStateOf(false) }
     var showScratchpad by remember { mutableStateOf(false) }
+    var showFontPanel by remember { mutableStateOf(false) }
+    var fontSliderDragging by remember { mutableStateOf(false) }
     var scratchpadText by remember { mutableStateOf("") }
     var scratchpadLoaded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -718,6 +720,13 @@ fun EditorScreenV2(
     var editorPrefs by remember { mutableStateOf(EditorPreferences()) }
     LaunchedEffect(Unit) {
         editorPrefs = AppPreferences.getEditorPreferences(context)
+    }
+
+    // 字体面板关闭时保存偏好（滑动手势中途关面板也能保存）。
+    LaunchedEffect(showFontPanel) {
+        if (!showFontPanel) {
+            runCatching { AppPreferences.setEditorPreferences(context, editorPrefs) }
+        }
     }
 
     val plusRotation by animateFloatAsState(
@@ -1291,6 +1300,8 @@ fun EditorScreenV2(
                 BackHandler { navigateAfterSave { onBack() } }
                 // 稿纸打开时，返回键只关闭稿纸。
                 BackHandler(enabled = showScratchpad) { showScratchpad = false }
+                // 字体面板打开时，返回键关闭面板。
+                BackHandler(enabled = showFontPanel) { showFontPanel = false }
                 // 快速保存（在 IO 协程中调用）：读盘校验 + 单次覆盖写，尽快落盘。
                 // 注意：不在主线程调用（SAF 读写不可在主线程/onPause 中阻塞）。
                 suspend fun flushPendingFast() {
@@ -3022,6 +3033,189 @@ fun EditorScreenV2(
                     )
                 }
 
+                // 字体设置悬浮面板：滑动滑块时面板半透明，露出编辑器实时预览。
+                AnimatedVisibility(
+                    visible = showFontPanel,
+                    modifier = Modifier.fillMaxSize().zIndex(45f),
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120)),
+                ) {
+                    val previewAlpha by animateFloatAsState(
+                        targetValue = if (fontSliderDragging) 0.08f else 1f,
+                        animationSpec = tween(140),
+                        label = "fontPanelPreviewAlpha",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = previewAlpha }
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { showFontPanel = false },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 20.dp, end = 20.dp, top = 80.dp)
+                                .fillMaxWidth()
+                                .softShadow(cornerRadius = 14.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(
+                                    interactionSource = remember {
+                                        androidx.compose.foundation.interaction
+                                            .MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                ) { }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "字体",
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "更多设置",
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) {
+                                            showFontPanel = false
+                                            if (textState.text.toString() != lastSavedText) {
+                                                scope.launch {
+                                                    withContext(
+                                                        kotlinx.coroutines.NonCancellable,
+                                                    ) { doSave() }
+                                                    onOpenSettings()
+                                                }
+                                            } else {
+                                                onOpenSettings()
+                                            }
+                                        }
+                                        .padding(6.dp),
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                listOf(
+                                    "宋体" to EditorFontFamily.SERIF,
+                                    "黑体" to EditorFontFamily.SANS,
+                                ).forEach { (label, family) ->
+                                    val selected = editorPrefs.fontFamily == family
+                                    Text(
+                                        text = label,
+                                        fontFamily = if (family == EditorFontFamily.SERIF) {
+                                            com.stillpage.app.presentation.theme.StillpageSerif
+                                        } else {
+                                            FontFamily.SansSerif
+                                        },
+                                        fontSize = 14.sp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onBackground
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (selected) {
+                                                    MaterialTheme.colorScheme.background
+                                                } else {
+                                                    MaterialTheme.colorScheme.surface
+                                                },
+                                            )
+                                            .clickable(
+                                                interactionSource = remember {
+                                                    androidx.compose.foundation.interaction
+                                                        .MutableInteractionSource()
+                                                },
+                                                indication = null,
+                                            ) {
+                                                editorPrefs = editorPrefs.withFontFamily(family)
+                                                scope.launch {
+                                                    AppPreferences.setEditorPreferences(
+                                                        context, editorPrefs,
+                                                    )
+                                                }
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                            FontPanelSlider(
+                                label = "字号",
+                                valueLabel = "${editorPrefs.fontSizeSp.toInt()} sp",
+                                value = editorPrefs.fontSizeSp,
+                                range = EditorPreferences.MIN_FONT_SIZE_SP..
+                                    EditorPreferences.MAX_FONT_SIZE_SP,
+                                onChange = { v ->
+                                    editorPrefs = editorPrefs.withFontSize(v)
+                                    fontSliderDragging = true
+                                },
+                                onFinish = {
+                                    fontSliderDragging = false
+                                    scope.launch {
+                                        AppPreferences.setEditorPreferences(context, editorPrefs)
+                                    }
+                                },
+                            )
+                            FontPanelSlider(
+                                label = "行距",
+                                valueLabel = "%.1f".format(editorPrefs.lineSpacingMultiplier),
+                                value = editorPrefs.lineSpacingMultiplier,
+                                range = EditorPreferences.MIN_LINE_SPACING..
+                                    EditorPreferences.MAX_LINE_SPACING,
+                                onChange = { v ->
+                                    editorPrefs = editorPrefs.withLineSpacing(v)
+                                    fontSliderDragging = true
+                                },
+                                onFinish = {
+                                    fontSliderDragging = false
+                                    scope.launch {
+                                        AppPreferences.setEditorPreferences(context, editorPrefs)
+                                    }
+                                },
+                            )
+                            FontPanelSlider(
+                                label = "边距",
+                                valueLabel = "${editorPrefs.horizontalPaddingDp} dp",
+                                value = editorPrefs.horizontalPaddingDp.toFloat(),
+                                range = EditorPreferences.MIN_PADDING_DP.toFloat()..
+                                    EditorPreferences.MAX_PADDING_DP.toFloat(),
+                                onChange = { v ->
+                                    editorPrefs = editorPrefs.withHorizontalPadding(v.toInt())
+                                    fontSliderDragging = true
+                                },
+                                onFinish = {
+                                    fontSliderDragging = false
+                                    scope.launch {
+                                        AppPreferences.setEditorPreferences(context, editorPrefs)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+
                 // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
                 AnimatedVisibility(
                     visible = showScratchpad,
@@ -3638,9 +3832,12 @@ fun EditorScreenV2(
                                         ).show()
                                     }
                                 }
-                                "设置", "书库", "统计", "快照" -> {
+                                "设置" -> {
+                                    // 编辑器内直接调字体（悬浮面板）；完整设置从面板内「更多设置」进入。
+                                    showFontPanel = true
+                                }
+                                "书库", "统计", "快照" -> {
                                     val action = when (label) {
-                                        "设置" -> onOpenSettings
                                         "书库" -> onOpenLibrary
                                         "统计" -> onOpenStatistics
                                         else -> onOpenSnapshots
@@ -4530,5 +4727,46 @@ private fun highlightSearchContext(context: String, query: String): AnnotatedStr
             }
             start = i + needle.length.coerceAtLeast(1)
         }
+    }
+}
+
+@Composable
+private fun FontPanelSlider(
+    label: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+    onFinish: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = valueLabel,
+                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            onValueChangeFinished = onFinish,
+            valueRange = range,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.onBackground,
+                activeTrackColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                inactiveTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f),
+            ),
+        )
     }
 }
