@@ -192,7 +192,10 @@ fun EditorScreenV2(
     var showCatalog by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
+    var searchGroups by remember {
+        mutableStateOf<List<com.stillpage.core.domain.SearchChapterGroup>>(emptyList())
+    }
+    var expandedSearchChapters by remember { mutableStateOf<Set<String>>(emptySet()) }
     var searchRunning by remember { mutableStateOf(false) }
     // 目录源数据：目录项（编号/顺序/字数/摘要/时间）全部由它们派生，任何变化立即重绘。
     var catalogMeta by remember {
@@ -251,7 +254,8 @@ fun EditorScreenV2(
         if (!showSearch) return@LaunchedEffect
         val q = searchQuery.trim()
         if (q.isEmpty()) {
-            searchResults = emptyList()
+            searchGroups = emptyList()
+            expandedSearchChapters = emptySet()
             searchRunning = false
             return@LaunchedEffect
         }
@@ -278,16 +282,18 @@ fun EditorScreenV2(
                     }
                 }
                 com.stillpage.core.domain.SearchRepository(access)
-                    .search(folder, meta, q, textProvider = provider)
+                    .searchGrouped(folder, meta, q, textProvider = provider)
             }.getOrDefault(emptyList())
         }
-        searchResults = found
+        searchGroups = found
+        expandedSearchChapters = emptySet()
         searchRunning = false
     }
     LaunchedEffect(showSearch) {
         if (!showSearch) {
             searchQuery = ""
-            searchResults = emptyList()
+            searchGroups = emptyList()
+            expandedSearchChapters = emptySet()
             searchRunning = false
         }
     }
@@ -2779,54 +2785,113 @@ fun EditorScreenV2(
                                 text = when {
                                     searchRunning -> "搜索中…"
                                     searchQuery.isBlank() -> "输入关键词搜索全书章节"
-                                    searchResults.isEmpty() -> "未找到匹配"
-                                    else -> "找到 ${searchResults.size} 处结果"
+                                    searchGroups.isEmpty() -> "未找到匹配"
+                                    else -> "找到 ${searchGroups.sumOf { it.totalCount }} 处结果" +
+                                        "（${searchGroups.size} 章）"
                                 },
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             )
-                            if (searchResults.isNotEmpty()) {
+                            if (searchGroups.isNotEmpty()) {
                                 androidx.compose.foundation.lazy.LazyColumn(
                                     modifier = Modifier.heightIn(max = 400.dp),
                                 ) {
-                                    items(
-                                        items = searchResults,
-                                        key = { "${it.chapterId}:${it.offset}" },
-                                    ) { hit ->
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable(
-                                                    interactionSource = remember {
-                                                        androidx.compose.foundation.interaction
-                                                            .MutableInteractionSource()
+                                    searchGroups.forEach { group ->
+                                        val expanded = group.chapterId in expandedSearchChapters
+                                        val shown = if (expanded) {
+                                            group.hits
+                                        } else {
+                                            group.hits.take(2)
+                                        }
+                                        item(key = "group:${group.chapterId}") {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = stripChapterNumber(
+                                                        group.chapterTitle,
+                                                    ),
+                                                    fontFamily = FontFamily.Serif,
+                                                    fontSize = 14.sp,
+                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    text = "${group.totalCount} 处",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        items(
+                                            items = shown,
+                                            key = { "${it.chapterId}:${it.offset}" },
+                                        ) { hit ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable(
+                                                        interactionSource = remember {
+                                                            androidx.compose.foundation.interaction
+                                                                .MutableInteractionSource()
+                                                        },
+                                                        indication = null,
+                                                    ) {
+                                                        showSearch = false
+                                                        onOpenChapterAt(
+                                                            hit.chapterId, hit.offset,
+                                                            searchQuery.trim(),
+                                                        )
+                                                    }
+                                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = highlightSearchContext(
+                                                        hit.context, searchQuery.trim(),
+                                                    ),
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (group.totalCount > shown.size) {
+                                            item(key = "more:${group.chapterId}") {
+                                                Text(
+                                                    text = if (expanded) {
+                                                        "收起"
+                                                    } else {
+                                                        "展开本章全部（还有 " +
+                                                            "${group.totalCount - shown.size} 处）"
                                                     },
-                                                    indication = null,
-                                                ) {
-                                                    showSearch = false
-                                                    onOpenChapterAt(
-                                                        hit.chapterId, hit.offset,
-                                                        searchQuery.trim(),
-                                                    )
-                                                }
-                                                .padding(horizontal = 4.dp, vertical = 8.dp),
-                                        ) {
-                                            Text(
-                                                text = stripChapterNumber(hit.chapterTitle),
-                                                fontFamily = FontFamily.Serif,
-                                                fontSize = 14.sp,
-                                                color = MaterialTheme.colorScheme.onBackground,
-                                            )
-                                            Text(
-                                                text = highlightSearchContext(
-                                                    hit.context, searchQuery.trim(),
-                                                ),
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                            )
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable(
+                                                            interactionSource = remember {
+                                                                androidx.compose.foundation.interaction
+                                                                    .MutableInteractionSource()
+                                                            },
+                                                            indication = null,
+                                                        ) {
+                                                            expandedSearchChapters =
+                                                                if (expanded) {
+                                                                    expandedSearchChapters -
+                                                                        group.chapterId
+                                                                } else {
+                                                                    expandedSearchChapters +
+                                                                        group.chapterId
+                                                                }
+                                                        }
+                                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
