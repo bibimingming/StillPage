@@ -98,6 +98,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.focusRequester
@@ -3394,38 +3395,39 @@ private fun CatalogRow(
             Text(
                 text = titleText,
                 fontFamily = FontFamily.Serif,
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = Color(0xFFE2E2E2),
             )
             if (item.excerpt.isNotBlank()) {
                 Text(
                     text = item.excerpt,
-                    fontSize = 12.sp,
-                    maxLines = 1,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
                 )
             }
-            if (showEditedTime) {
-                Text(
-                    text = if (item.editedAtMillis > 0) {
+            if (showEditedTime || showMeta) {
+                val datePart = if (showEditedTime) {
+                    if (item.editedAtMillis > 0) {
                         "更新于 ${formatEditedTime(item.editedAtMillis)}"
                     } else {
                         "未记录编辑时间"
-                    },
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    }
+                } else {
+                    null
+                }
+                val wordsPart = if (showMeta) "${item.words} 字" else null
+                Text(
+                    text = listOfNotNull(datePart, wordsPart).joinToString(", "),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 )
             }
-        }
-        if (showMeta) {
-            Text(
-                text = "${item.words} 字",
-                modifier = Modifier.width(64.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
         }
         // 拖动把手：按住把手拖动，其他章节实时让位。
         Box(
@@ -3459,7 +3461,9 @@ private fun CatalogRow(
 private fun formatEditedTime(millis: Long): String {
     val zone = java.time.ZoneId.systemDefault()
     val time = java.time.Instant.ofEpochMilli(millis).atZone(zone)
-    return "%d年%02d月%02d日".format(time.year, time.monthValue, time.dayOfMonth)
+    return "%02d-%02d %02d:%02d".format(
+        time.monthValue, time.dayOfMonth, time.hour, time.minute,
+    )
 }
 
 
