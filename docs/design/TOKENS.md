@@ -45,15 +45,20 @@
 - 真机验证：系统深色与浅色模式下，应用界面均保持深色。
 - 待确认：是否增加浅色主题、是否跟随系统、是否按时间自动切换（规范 5.3 将「主题亮度或背景深浅」列为建议设置项，属于 UNDECIDED）。
 
-### 3.1 动态取色（B 方案）
+### 3.1 动态取色（完整 MD3 动态取色风格，2026-12-18 升级）
 
-- 范围：**仅强调色/控件动态，正文保持中性**。
-  - 动态：`primary`、`secondary`、`tertiary`（来自 `dynamicDarkColorScheme(context)`，仅 API 31+）。
-  - 固定：`background`、`surface`、文字、边框、错误色等全部中性色。
-  - 跟随动态的控件：加号/关闭图标、顶栏图标、工具栏文字、光标、选择柄、选区、滚动条三角、目录当前章节指示条、设置页开关/滑块/字体选中、搜索高亮、热力图色阶、进度条与 primary 文字按钮。
+- 范围：**整套 MD3 动态色**（从 `dynamicDarkColorScheme(context)` 取色，仅 API 31+）：
+  - `background` / `onBackground`：正文区背景与文字（动态 background / onBackground）
+  - `surface` / `onSurface`：顶栏、面板、加号底、菜单、工具栏、按钮（映射到动态 `surfaceContainerHigh`，与背景分层）
+  - `surfaceVariant`：菜单格等填充（映射到动态 `surfaceContainerHighest`）
+  - `onSurfaceVariant`、`outline`、`outlineVariant`、`error`、`secondary`、`tertiary` 等全部取动态值
+  - 强调控件（加号/顶栏图标/工具栏文字/光标/选择柄/选区/滚动条三角/目录当前章节条/开关/滑块/字体选中/搜索高亮/热力图）继续用动态 `primary`
+  - 硬编码中性色已替换：顶栏标题、菜单文字、菜单格底、工具栏底、滚动条底、目录标题、遮罩（`scrim`）等
 - 开关：`设置 → 外观 → 动态取色`（默认开；`AppPreferences` key `dynamic_color_enabled`；主题通过 DataStore flow 实时切换）。
-- 回退：Android 12 以下或开关关闭时使用固定 `#8FA6B8` 蓝灰强调色。
-- 验证（2026-12-18，HONOR RMO-AN00 / Android 13）：系统主题色 `system_accent1_500=#4F79A8`，编辑器顶栏图标与右下角加号显示为动态主题色；正文背景/文字保持中性深灰（`/tmp/dyn1.png`）。
+- 回退：Android 12 以下或开关关闭时使用固定深灰配色（`StillpageDarkColors`：background `#2A2A2A`、surface `#1F1F1F`、onBackground `#8D8D8D`、primary `#8FA6B8`）。
+- 验证（2026-12-18，HONOR RMO-AN00 / Android 13，系统 `system_accent1_500=#4F79A8`）：
+  - 编辑器：正文背景变深黑、文字亮白、顶栏 surfaceContainerHigh 灰紫、加号/图标/滚动条三角为动态主题蓝（`/tmp/md3-editor.png`）
+  - 弹出菜单：surfaceContainerHigh 面板 + onBackground 文字 + primary 加号（`/tmp/md3-menu.png`）
 
 ## 4. 验证记录（真机 HONOR RMO-AN00 / Android 13）
 

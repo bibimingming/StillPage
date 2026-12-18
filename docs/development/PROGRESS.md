@@ -586,3 +586,9 @@
 - 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13，系统 accent `#4F79A8`）安装后编辑器顶栏图标与右下角加号显示为动态主题色，正文保持中性（`/tmp/dyn1.png`）。
 - 未验证：切换系统壁纸/主题色后的动态跟随（需用户手动切换系统主题色）、动态取色开关关闭回退固定色的真机截图、Android 12 以下回退。
 - 分支状态：`feature/dynamic-color-theme` 已提交 `2d7eeb3`，待用户验收后合并 master。
+
+### 2026-12-18 · 动态取色升级为完整 MD3 动态取色风格（分支 feature/dynamic-color-theme）
+- 变更：在 B 方案（仅强调色动态）基础上，升级为整套 MD3 动态色：背景/文字/面板/顶栏/菜单/工具栏/描边/错误色全部取 `dynamicDarkColorScheme(context)`；`surface` 映射 `surfaceContainerHigh`、`surfaceVariant` 映射 `surfaceContainerHighest` 以保持层次。
+- 硬编码替换：编辑器菜单格/菜单文字/工具栏底/滚动条底/目录标题/遮罩（scrim）、顶栏标题（onBackground）改为动态 token。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13）安装后编辑器顶栏/正文背景/文字/加号/滚动条与弹出菜单均为 MD3 动态色（`/tmp/md3-editor.png`、`/tmp/md3-menu.png`）。
+- 分支提交：`c11efa3`（完整 MD3 动态取色）；此前 `2d7eeb3`（B 方案）、`96c7305`（文档）。待用户验收后合并 master。
