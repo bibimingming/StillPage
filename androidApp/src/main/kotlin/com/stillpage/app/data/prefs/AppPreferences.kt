@@ -43,6 +43,7 @@ object AppPreferences {
     private val SHOW_CHAPTER_META = booleanPreferencesKey("show_chapter_meta")
     private val SHOW_EDITED_TIME = booleanPreferencesKey("show_edited_time")
     private val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+    private val CUSTOM_SECTION_DIVIDER = stringPreferencesKey("custom_section_divider")
 
     suspend fun setLastChapterId(context: Context, projectId: String, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -246,6 +247,16 @@ object AppPreferences {
     /** 动态取色开关变化流：主题实时响应开关切换。 */
     fun dynamicColorEnabledFlow(context: Context): kotlinx.coroutines.flow.Flow<Boolean> =
         context.stillpagePrefs.data.map { it[DYNAMIC_COLOR_ENABLED] ?: DYNAMIC_COLOR_DEFAULT }
+
+    /** 自定义场景分隔线（上次使用的自定义文本）。 */
+    suspend fun getCustomSectionDivider(context: Context): String =
+        context.stillpagePrefs.data.first()[CUSTOM_SECTION_DIVIDER].orEmpty()
+
+    suspend fun setCustomSectionDivider(context: Context, value: String) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[CUSTOM_SECTION_DIVIDER] = value
+        }
+    }
 
 
     /** 今日新增字数（按项目+日期累加）。 */

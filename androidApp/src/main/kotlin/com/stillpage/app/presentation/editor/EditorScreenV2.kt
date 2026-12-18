@@ -196,6 +196,8 @@ fun EditorScreenV2(
     var showReplace by remember { mutableStateOf(false) }
     var showScratchpad by remember { mutableStateOf(false) }
     var showSettingsOverlay by remember { mutableStateOf(false) }
+    var showDividerPanel by remember { mutableStateOf(false) }
+    var customDividerInput by remember { mutableStateOf("") }
     var scratchpadText by remember { mutableStateOf("") }
     var scratchpadLoaded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -292,6 +294,14 @@ fun EditorScreenV2(
             runCatching {
                 AppPreferences.setScratchpad(context, projectId, scratchpadText)
             }
+        }
+    }
+    // 分隔线面板：打开时回填上次自定义分隔线。
+    LaunchedEffect(showDividerPanel) {
+        if (showDividerPanel) {
+            customDividerInput = runCatching {
+                AppPreferences.getCustomSectionDivider(context)
+            }.getOrDefault("")
         }
     }
     // 当前章节 id（替换面板选「本章」时搜索结果只显示本章）。
@@ -921,6 +931,10 @@ fun EditorScreenV2(
             }
 
             is EditorV2State.Ready -> {
+                // 编辑器焦点（正文输入框），供分隔线插入后恢复输入焦点。
+                val editorFocusRequester = remember {
+                    androidx.compose.ui.focus.FocusRequester()
+                }
                 // state-based 文本输入：光标由 TextFieldState 内部管理，点击位置定位准确。
                 val textSelectionColors = androidx.compose.foundation.text.selection.TextSelectionColors(
                     // 系统选择柄是独立 Popup 窗口（无法被工具栏/目录覆盖），改为透明并由自绘手柄替代。
@@ -1302,6 +1316,8 @@ fun EditorScreenV2(
                 BackHandler { navigateAfterSave { onBack() } }
                 // 稿纸打开时，返回键只关闭稿纸。
                 BackHandler(enabled = showScratchpad) { showScratchpad = false }
+                // 分隔线面板打开时，返回键关闭面板。
+                BackHandler(enabled = showDividerPanel) { showDividerPanel = false }
                 // 快速保存（在 IO 协程中调用）：读盘校验 + 单次覆盖写，尽快落盘。
                 // 注意：不在主线程调用（SAF 读写不可在主线程/onPause 中阻塞）。
                 suspend fun flushPendingFast() {
@@ -1911,7 +1927,6 @@ fun EditorScreenV2(
                             bottom = 56.dp,
                         ),
                 ) {
-                    val textFieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                     // 章节标题：就地编辑，与正文同色；空白时用占位色。
                     BasicTextField(
                         value = chapterTitle,
@@ -1965,7 +1980,7 @@ fun EditorScreenV2(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .focusRequester(textFieldFocus)
+                            .focusRequester(editorFocusRequester)
                             .pointerInput(initialSearchQuery) {
                                 awaitPointerEventScope {
                                     while (true) {
@@ -2146,7 +2161,7 @@ fun EditorScreenV2(
                                         val end = length
                                         selection = androidx.compose.ui.text.TextRange(end)
                                     }
-                                    textFieldFocus.requestFocus()
+                                    editorFocusRequester.requestFocus()
                                 }
                             },
                     )
@@ -2546,9 +2561,9 @@ fun EditorScreenV2(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(
-                                listOf("搜索", null),
+                                listOf("搜索", "稿纸"),
                                 listOf("替换", null),
-                                listOf("稿纸", null),
+                                listOf("分隔", null),
                             ).forEach { gridColumn ->
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     gridColumn.forEach { label ->
@@ -2573,6 +2588,9 @@ fun EditorScreenV2(
                                                     } else if (label == "稿纸") {
                                                         showToolMenu = false
                                                         showScratchpad = true
+                                                    } else if (label == "分隔") {
+                                                        showToolMenu = false
+                                                        showDividerPanel = true
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center,
@@ -3045,7 +3063,137 @@ fun EditorScreenV2(
                     }
                 }
 
-                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
+                // 场景分隔线：预设或自定义，插入到光标处（前后各留空行）。
+                fun insertSectionDivider(rawText: String, saveAsCustom: Boolean) {
+                    val content = rawText.trim()
+                    if (saveAsCustom && content.isEmpty()) return
+                    val insert = if (content.isEmpty()) "\n\n" else "\n\n$content\n\n"
+                    textState.edit {
+                        val start = selection.start.coerceIn(0, length)
+                        val end = selection.end.coerceIn(0, length)
+                        replace(start, end, insert)
+                        selection = androidx.compose.ui.text.TextRange(
+                            (start + insert.length).coerceIn(0, length),
+                        )
+                    }
+                    if (saveAsCustom) {
+                        scope.launch {
+                            runCatching {
+                                AppPreferences.setCustomSectionDivider(context, content)
+                            }
+                        }
+                    }
+                    showDividerPanel = false
+                    editorFocusRequester.requestFocus()
+                }
+                AnimatedVisibility(
+                    visible = showDividerPanel,
+                    modifier = Modifier.fillMaxSize().zIndex(45f),
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { showDividerPanel = false },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 20.dp, end = 20.dp, top = 80.dp)
+                                .fillMaxWidth()
+                                .softShadow(cornerRadius = 14.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(
+                                    interactionSource = remember {
+                                        androidx.compose.foundation.interaction
+                                            .MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                ) { }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "分隔线",
+                                fontFamily =
+                                    com.stillpage.app.presentation.theme.StillpageSerif,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            listOf(
+                                "＊ ＊ ＊",
+                                "— — —",
+                                "※ ※ ※",
+                                "◇ ◇ ◇",
+                                "……",
+                                "──────",
+                                "",
+                            ).forEach { preset ->
+                                Text(
+                                    text = if (preset.isEmpty()) "（空行）" else preset,
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) {
+                                            insertSectionDivider(preset, saveAsCustom = false)
+                                        }
+                                        .padding(vertical = 7.dp),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = customDividerInput,
+                                    onValueChange = { customDividerInput = it },
+                                    singleLine = true,
+                                    placeholder = { Text("自定义分隔线") },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "插入",
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) {
+                                            insertSectionDivider(
+                                                customDividerInput,
+                                                saveAsCustom = true,
+                                            )
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
                 AnimatedVisibility(
                     visible = showScratchpad,
                     modifier = Modifier.fillMaxSize().zIndex(50f),

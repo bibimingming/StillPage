@@ -399,12 +399,6 @@ private fun FontSettings(current: EditorPreferences, onUpdate: (EditorPreference
                 ) { fontPicker.launch(arrayOf("*/*")) }
                 .padding(vertical = 4.dp),
         )
-        Text(
-            fontFamily = SettingsSerif,
-            text = "仅正文使用；原字体文件不会被修改。",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-        )
         if (fontMessage.isNotBlank()) {
             Text(
                 fontFamily = SettingsSerif,
