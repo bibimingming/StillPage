@@ -2,17 +2,22 @@
 
 > 状态：**实验初稿**，不是最终设计定稿。
 > 来源：SP-0101「验证 Compose 基础页面与主题」的主题实验页。
-> 颜色与排版参数在后续设计任务中确认，任何改动需同步 `androidApp/src/main/kotlin/com/stillpage/app/theme/StillpageTheme.kt`。
+> 颜色与排版参数在后续设计任务中确认，任何改动需同步 `androidApp/src/main/kotlin/com/stillpage/app/presentation/theme/StillpageTheme.kt`。
 
 ## 1. 颜色 Token
 
 | Token | 值 | 用途 | 状态 |
 |---|---|---|---|
-| `background` | `#141414` | 编辑器与页面主背景（深灰黑） | 初稿，可调 |
-| `onBackground` | `#E6E6E6` | 主文字颜色（柔和浅灰，非纯白） | 初稿，可调 |
-| `surface` | `#1B1B1B` | 浮层、面板、卡片背景 | 初稿，可调 |
-| `onSurface` | `#E6E6E6` | 浮层上的文字 | 初稿，可调 |
-| `primary` | `#8FA6B8` | 低饱和蓝灰强调色（选中、链接、强调控件） | 初稿，可调 |
+| `background` | `#2A2A2A`（固定中性） | 页面/正文主背景（深灰，不随动态取色变化） | 现行 |
+| `onBackground` | `#8D8D8D`（固定中性） | 正文/主要文字（不随动态取色变化） | 现行 |
+| `surface` | `#1F1F1F`（固定中性） | 顶栏、面板、按钮、卡片背景 | 现行 |
+| `onSurface` | `#8D8D8D`（固定中性） | 浮层文字 | 现行 |
+| `surfaceVariant` | `#1F1F1F`（固定中性） | 面板底 | 现行 |
+| `onSurfaceVariant` | `#6E6E6E`（固定中性） | 次要文字、说明 | 现行 |
+| `primary` | 固定 `#8FA6B8`；动态取色开启时为系统主题色（Android 12+） | 强调/控件（加号、顶栏图标、工具栏、光标、选择柄、滚动条、当前章节条、开关/滑块、搜索高亮、热力图） | 现行 |
+| `secondary` / `tertiary` | 动态取色开启时为系统主题色，否则默认 | 备用强调色 | 现行 |
+| `outline` / `outlineVariant` | `#1F1F1F` / `#373737`（固定中性） | 边框/分隔 | 现行 |
+| `error` / `onError` | `#CF8A8A` / `#2B2B2B`（固定） | 错误提示 | 现行 |
 
 取色依据：产品规范 5.1「深灰黑色背景、柔和白色或浅灰色正文、低饱和蓝灰色强调色」。
 
@@ -35,9 +40,20 @@
 
 ## 3. 深色模式策略
 
-- 当前实现：**固定深色**，`StillpageTheme` 始终使用 `darkColorScheme`，不读取系统深浅色设置。
+- 当前实现：**固定深色**，`StillpageTheme` 始终使用深色方案，不读取系统深浅色设置。
+- 动态取色（B 方案，2026-12-18 起）：在固定深色基础上，仅让 `primary`/`secondary`/`tertiary` 取系统主题强调色（Android 12+），中性色与正文保持固定深灰。
 - 真机验证：系统深色与浅色模式下，应用界面均保持深色。
 - 待确认：是否增加浅色主题、是否跟随系统、是否按时间自动切换（规范 5.3 将「主题亮度或背景深浅」列为建议设置项，属于 UNDECIDED）。
+
+### 3.1 动态取色（B 方案）
+
+- 范围：**仅强调色/控件动态，正文保持中性**。
+  - 动态：`primary`、`secondary`、`tertiary`（来自 `dynamicDarkColorScheme(context)`，仅 API 31+）。
+  - 固定：`background`、`surface`、文字、边框、错误色等全部中性色。
+  - 跟随动态的控件：加号/关闭图标、顶栏图标、工具栏文字、光标、选择柄、选区、滚动条三角、目录当前章节指示条、设置页开关/滑块/字体选中、搜索高亮、热力图色阶、进度条与 primary 文字按钮。
+- 开关：`设置 → 外观 → 动态取色`（默认开；`AppPreferences` key `dynamic_color_enabled`；主题通过 DataStore flow 实时切换）。
+- 回退：Android 12 以下或开关关闭时使用固定 `#8FA6B8` 蓝灰强调色。
+- 验证（2026-12-18，HONOR RMO-AN00 / Android 13）：系统主题色 `system_accent1_500=#4F79A8`，编辑器顶栏图标与右下角加号显示为动态主题色；正文背景/文字保持中性深灰（`/tmp/dyn1.png`）。
 
 ## 4. 验证记录（真机 HONOR RMO-AN00 / Android 13）
 

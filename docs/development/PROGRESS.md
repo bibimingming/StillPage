@@ -579,3 +579,10 @@
 - 实际运行命令：`./gradlew :core:domain:test`（223 个测试通过）；`./gradlew :androidApp:assembleDebug`。
 - 尚未解决：今日字数统计口径未定；撤销增强（重做/输入法组合合并/跨章持久化）未做；进程强杀在元数据与正文写之间的极小事务窗口（P09 数据健康）。
 - 下一步最小动作：按用户验收结果继续。
+
+### 2026-12-18 · 动态取色主题（B 方案，分支 feature/dynamic-color-theme）
+- 决策：采用 B 方案——仅控件/强调色跟随系统主题色（primary/secondary/tertiary），正文与中性色保持固定深灰。
+- 实现：`StillpageTheme` 按开关（`AppPreferences.dynamicColorEnabledFlow`，key `dynamic_color_enabled`，默认开）在 API 31+ 使用 `dynamicDarkColorScheme` 的强调色；设置 → 外观新增「动态取色」开关；编辑器加号/顶栏图标/工具栏/光标/选择柄/选区/滚动条三角/目录当前章节条/搜索高亮/设置页开关与滑块/热力图改用 `colorScheme.primary`；搜索片段高亮参数化。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；真机（Android 13，系统 accent `#4F79A8`）安装后编辑器顶栏图标与右下角加号显示为动态主题色，正文保持中性（`/tmp/dyn1.png`）。
+- 未验证：切换系统壁纸/主题色后的动态跟随（需用户手动切换系统主题色）、动态取色开关关闭回退固定色的真机截图、Android 12 以下回退。
+- 分支状态：`feature/dynamic-color-theme` 已提交 `2d7eeb3`，待用户验收后合并 master。
