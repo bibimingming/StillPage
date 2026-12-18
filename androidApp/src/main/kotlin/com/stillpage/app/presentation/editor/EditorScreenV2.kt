@@ -1170,32 +1170,42 @@ fun EditorScreenV2(
                     }
                 }
                 BackHandler { navigateAfterSave { onBack() } }
-                // 生命周期离开前同步保存（阻塞到写完，避免后台被杀时丢失）。
+                // 生命周期离开前同步保存（阻塞到写完；走快速路径：读盘校验 + 单次覆盖写）。
                 fun flushPendingBlocking() {
-                    val snapshot = textState.text.toString()
                     if (suppressSaveChapterId == current.chapterId) return
-                    if (snapshot != lastSavedText) {
-                        val access = runCatching {
-                            kotlinx.coroutines.runBlocking { rootRepository.openFileAccess() }
-                        }.getOrNull()
-                        val cid = runCatching {
-                            ChapterId.fromPersisted(current.chapterId)
-                        }.getOrNull()
-                        if (access != null && cid != null) {
-                            val repo = ChapterContentRepository(access)
-                            val diskText = runCatching {
-                                (repo.read(current.folder, cid)
-                                    as? ChapterTextResult.Success)?.text
-                            }.getOrNull()
-                            if (diskText == null || diskText == lastSavedText) {
-                                val result = runCatching {
-                                    repo.write(current.folder, cid, snapshot)
-                                }.getOrNull()
-                                if (result is ChapterTextResult.Success) {
-                                    lastSavedText = snapshot
-                                    EditorCache.putText(current.chapterId, snapshot)
-                                } else {
-                                    android.util.Log.w("Stillpage", "生命周期同步保存失败")
+                    if (textState.text.toString() == lastSavedText) return
+                    kotlinx.coroutines.runBlocking {
+                        kotlinx.coroutines.withTimeoutOrNull(2500) {
+                            saveMutex.withLock {
+                                val snapshot = textState.text.toString()
+                                if (snapshot == lastSavedText) return@withLock
+                                val access = rootRepository.openFileAccess()
+                                    ?: return@withLock
+                                val cid = runCatching {
+                                    ChapterId.fromPersisted(current.chapterId)
+                                }.getOrNull() ?: return@withLock
+                                val chapterPath = ChapterContentRepository(access)
+                                    .chapterPath(current.folder, cid)
+                                val disk = (access.readText(chapterPath)
+                                    as? FileAccessResult.Success)?.value
+                                // 磁盘与上次保存基线不同 → 外部修改，跳过（交给冲突流程）。
+                                if (disk != null && disk != lastSavedText) return@withLock
+                                // 原内容非空先留备份；空文件无需备份（无可失内容）。
+                                if (!disk.isNullOrEmpty()) {
+                                    runCatching { access.writeText("$chapterPath.bak.txt", disk) }
+                                }
+                                // 快速路径：单次覆盖写（不 tmp/校验，尽快在进程被杀前完成）。
+                                when (val res = access.writeText(chapterPath, snapshot)) {
+                                    is FileAccessResult.Success -> {
+                                        lastSavedText = snapshot
+                                        EditorCache.putText(current.chapterId, snapshot)
+                                    }
+                                    is FileAccessResult.Failure -> {
+                                        android.util.Log.w(
+                                            "Stillpage",
+                                            "生命周期同步快速保存失败：${res.error}",
+                                        )
+                                    }
                                 }
                             }
                         }
