@@ -2658,7 +2658,7 @@ fun EditorScreenV2(
                                                 }
                                             }
                                             .padding(horizontal = 12.dp, vertical = 12.dp),
-                                        fontFamily = FontFamily.Serif,
+                                        fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                                         fontSize = 16.sp,
                                         color = MaterialTheme.colorScheme.onBackground,
                                     )
@@ -3058,7 +3058,7 @@ fun EditorScreenV2(
                             ) {
                                 Text(
                                     text = "稿纸",
-                                    fontFamily = FontFamily.Serif,
+                                    fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                                     fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
@@ -3100,7 +3100,7 @@ fun EditorScreenV2(
                                         if (scratchpadText.isEmpty()) {
                                             Text(
                                                 text = "在此记录灵感…",
-                                                fontFamily = FontFamily.Serif,
+                                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                                                 fontSize = editorPrefs.fontSizeSp.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -3318,7 +3318,7 @@ fun EditorScreenV2(
                                             )
                                             Text(
                                                 text = stripChapterNumber(group.chapterTitle),
-                                                fontFamily = FontFamily.Serif,
+                                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                                                 fontSize = 14.sp,
                                                 color = MaterialTheme.colorScheme.onBackground,
                                                 modifier = Modifier
@@ -3916,7 +3916,7 @@ private fun CatalogOverlay(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "篇章（${items.size}）",
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                         fontSize = 22.sp,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
@@ -4025,7 +4025,7 @@ private fun CatalogOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(start = 8.dp),
-                                fontFamily = FontFamily.Serif,
+                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -4126,7 +4126,7 @@ private fun CatalogOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(start = 8.dp),
-                                fontFamily = FontFamily.Serif,
+                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -4380,7 +4380,7 @@ private fun CatalogRow(
             }
             Text(
                 text = titleText,
-                fontFamily = FontFamily.Serif,
+                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                 fontSize = 18.sp,
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Medium,

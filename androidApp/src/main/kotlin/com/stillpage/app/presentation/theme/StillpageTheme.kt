@@ -44,38 +44,51 @@ val StillpageSerif: androidx.compose.ui.text.font.FontFamily =
  * 字号全部使用 sp，保证跟随系统字体缩放。
  * 正文行高偏宽，留给长时间阅读与写作。
  */
-private val StillpageTypography = Typography(
-    headlineMedium = TextStyle(
-        fontFamily = StillpageSerif,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
-        fontWeight = FontWeight.Normal,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = StillpageSerif,
-        fontSize = 17.sp,
-        lineHeight = 28.sp,
-        fontWeight = FontWeight.Normal,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = StillpageSerif,
-        fontSize = 15.sp,
-        lineHeight = 24.sp,
-        fontWeight = FontWeight.Normal,
-    ),
-    bodySmall = TextStyle(
-        fontFamily = StillpageSerif,
-        fontSize = 13.sp,
-        lineHeight = 20.sp,
-        fontWeight = FontWeight.Normal,
-    ),
-    labelLarge = TextStyle(
-        fontFamily = StillpageSerif,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-        fontWeight = FontWeight.Medium,
-    ),
-)
+private val StillpageTypography = Typography().let { base ->
+    fun serif(style: TextStyle): TextStyle = style.copy(fontFamily = StillpageSerif)
+    Typography(
+        displayLarge = serif(base.displayLarge),
+        displayMedium = serif(base.displayMedium),
+        displaySmall = serif(base.displaySmall),
+        headlineLarge = serif(base.headlineLarge),
+        headlineMedium = TextStyle(
+            fontFamily = StillpageSerif,
+            fontSize = 24.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        headlineSmall = serif(base.headlineSmall),
+        titleLarge = serif(base.titleLarge),
+        titleMedium = serif(base.titleMedium),
+        titleSmall = serif(base.titleSmall),
+        bodyLarge = TextStyle(
+            fontFamily = StillpageSerif,
+            fontSize = 17.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = StillpageSerif,
+            fontSize = 15.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        bodySmall = TextStyle(
+            fontFamily = StillpageSerif,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        labelLarge = TextStyle(
+            fontFamily = StillpageSerif,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        labelMedium = serif(base.labelMedium),
+        labelSmall = serif(base.labelSmall),
+    )
+}
 
 /** 间距基线，避免页面各自硬编码不同的 dp 值。 */
 object StillpageSpacing {

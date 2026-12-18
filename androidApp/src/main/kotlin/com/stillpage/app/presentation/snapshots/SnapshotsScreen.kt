@@ -180,7 +180,7 @@ fun SnapshotsScreen(onBack: () -> Unit) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = formatSnapshotTime(snapshot),
-                                fontFamily = FontFamily.Serif,
+                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
