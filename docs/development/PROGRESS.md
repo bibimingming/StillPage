@@ -683,4 +683,4 @@
 - 仓库文档：重写 `README.md`；新增 `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md` + `docs/licenses/NotoSerifCJK-copyright.txt`（Noto Serif SC / OFL 1.1）、`CHANGELOG.md`、`CONTRIBUTING.md`、`.github/workflows/android.yml`、Issue/PR 模板、`docs/development/evidence/README.md`。
 - 脱敏与通用化：本机路径（JDK/SDK）、设备型号、临时截图路径引用批量通用化/改为「本地截图」；数据事故记录脱敏；历史文档顶部加注。
 - 任务状态：P09 更新为进行中（SP-0901 IN_PROGRESS、SP-0902 REVIEW、SP-0905 IN_PROGRESS）；删除已合并分支 `feature/dynamic-color-theme`。
-- 验证：`./gradlew :core:domain:test`（256 通过）；`./gradlew :androidApp:assembleDebug`、`:androidApp:assembleRelease` 成功；从干净 clone 验证构建（见下）。
+- 验证：`./gradlew :core:domain:test`（256 通过）；`./gradlew :androidApp:assembleDebug`、`:androidApp:assembleRelease`（无正式签名时回退 debug 签名）成功；从干净 clone（`git clone` 后仅补 `local.properties`）运行 `:core:domain:test :androidApp:assembleDebug` 成功，256 测试 0 失败，clone 中无 keystore/签名/正文/research 文件。
