@@ -973,6 +973,10 @@ fun EditorScreenV2(
                 suspend fun doSave(force: Boolean = false) {
                     // 正在删除的当前章节：跳过保存，避免把内容写回已删文件。
                     if (suppressSaveChapterId == current.chapterId) return
+                    android.util.Log.d(
+                        "Stillpage",
+                        "doSave start len=${textState.text.toString().length} force=$force",
+                    )
                     val t0 = System.currentTimeMillis()
                     var saveFailed = false
                     saveMutex.withLock {
@@ -1180,13 +1184,14 @@ fun EditorScreenV2(
                             "savedLen=${lastSavedText.length} equal=${snapshotNow == lastSavedText}",
                     )
                     if (snapshotNow == lastSavedText) return
-                    kotlinx.coroutines.runBlocking {
+                    val done = kotlinx.coroutines.runBlocking {
                         kotlinx.coroutines.withTimeoutOrNull(2500) {
                             saveMutex.withLock {
                                 val snapshot = textState.text.toString()
                                 if (snapshot == lastSavedText) return@withLock
                                 val access = rootRepository.openFileAccess()
                                     ?: return@withLock
+                                android.util.Log.d("Stillpage", "flush: access ok")
                                 val cid = runCatching {
                                     ChapterId.fromPersisted(current.chapterId)
                                 }.getOrNull() ?: return@withLock
@@ -1194,17 +1199,23 @@ fun EditorScreenV2(
                                     .chapterPath(current.folder, cid)
                                 val disk = (access.readText(chapterPath)
                                     as? FileAccessResult.Success)?.value
+                                android.util.Log.d(
+                                    "Stillpage",
+                                    "flush: diskLen=${disk?.length} savedLen=${lastSavedText.length}",
+                                )
                                 // 磁盘与上次保存基线不同 → 外部修改，跳过（交给冲突流程）。
                                 if (disk != null && disk != lastSavedText) return@withLock
                                 // 原内容非空先留备份；空文件无需备份（无可失内容）。
                                 if (!disk.isNullOrEmpty()) {
                                     runCatching { access.writeText("$chapterPath.bak.txt", disk) }
                                 }
+                                android.util.Log.d("Stillpage", "flush: writing len=${snapshot.length}")
                                 // 快速路径：单次覆盖写（不 tmp/校验，尽快在进程被杀前完成）。
                                 when (val res = access.writeText(chapterPath, snapshot)) {
                                     is FileAccessResult.Success -> {
                                         lastSavedText = snapshot
                                         EditorCache.putText(current.chapterId, snapshot)
+                                        android.util.Log.d("Stillpage", "flush: write success")
                                     }
                                     is FileAccessResult.Failure -> {
                                         android.util.Log.w(
@@ -1216,6 +1227,7 @@ fun EditorScreenV2(
                             }
                         }
                     }
+                    android.util.Log.d("Stillpage", "flush: done=${done != null}")
                     // 标题兜底保存（同步）。
                     val title = chapterTitle.trim()
                     if (title.isNotEmpty() && title != stripChapterNumber(current.chapterTitle)) {
