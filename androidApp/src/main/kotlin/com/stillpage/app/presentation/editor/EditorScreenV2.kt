@@ -2030,8 +2030,9 @@ fun EditorScreenV2(
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = 20.dp, top = 80.dp)
-                            .widthIn(max = 320.dp)
+                            // 与顶栏同宽（顶栏左右各 20dp 内边距）。
+                            .padding(start = 20.dp, end = 20.dp, top = 80.dp)
+                            .fillMaxWidth()
                             .softShadow(cornerRadius = 16.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surface)
