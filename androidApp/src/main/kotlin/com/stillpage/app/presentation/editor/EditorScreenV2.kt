@@ -1893,8 +1893,9 @@ fun EditorScreenV2(
                         )
                         .verticalScroll(scrollState, flingBehavior = dampedFling)
                         .padding(
-                            start = 24.dp,
-                            end = 24.dp,
+                            // 左右边距跟随设置「编辑器 → 边距」。
+                            start = editorPrefs.horizontalPaddingDp.dp,
+                            end = editorPrefs.horizontalPaddingDp.dp,
                             top = 88.dp,
                             // 底部留白：工具栏高度 + 余量（色块本身提供滚动空间，
                             // 内容不再延伸到键盘下方，避免选择柄透过键盘显示）。

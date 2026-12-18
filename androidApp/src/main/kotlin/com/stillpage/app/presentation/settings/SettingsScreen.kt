@@ -115,8 +115,9 @@ fun SettingsScreen(
             // graphicsLayer 必须在 background 之前：整层（含背景色）一起淡出，
             // 否则背景不透明只剩内容淡出，看起来像盖了一层灰蒙层。
             .graphicsLayer {
-                // 覆盖层模式下拖动排版滑块时，设置页悄然隐去，露出编辑器实时预览。
-                alpha = if (overlayMode && previewing) 0.06f else 1f
+                // 覆盖层模式下拖动排版滑块时，设置页半透明淡出：露出编辑器实时预览，
+                // 同时操作界面仍清晰可见（0.45）。
+                alpha = if (overlayMode && previewing) 0.45f else 1f
             }
             .background(MaterialTheme.colorScheme.background),
     ) {
