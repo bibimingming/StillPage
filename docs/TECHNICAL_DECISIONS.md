@@ -1,9 +1,9 @@
 # 技术决策记录（P01 技术预研结论）
 
-> 注：本文件为阶段性历史记录；最新功能与状态以 `docs/development/PROGRESS.md` 为准。
+> 注：本文件是技术预研与早期决策的历史记录。其中「原生 EditText 正文 + Room 索引」为当时预研结论；当前实现采用 Compose state-based 文本输入组件（`BasicTextField`）且未使用数据库（Room 依赖已移除），详见 `docs/ARCHITECTURE.md`；最新变化见 `CHANGELOG.md`。
 
 > 版本：1.0（2026-12-11）
-> 依据：SP-0101 ~ SP-0106 的真机与单元测试证据，详见 `docs/development/evidence/` 与本文末尾的证据索引。
+> 依据：SP-0101 ~ SP-0106 阶段的技术预研记录（原验证记录保存在本地，未随公开仓库发布）。
 > 状态标记：**已冻结** = 有实测依据，正式实现沿用；**待验证** = 未实测，不得当作通过；**未决** = 产品决策未定，不得由 AI 自行拍板。
 
 ## 1. 决策总表
@@ -105,11 +105,11 @@
 | 任务 | 证据 |
 |---|---|
 | SP-0101 | 主题实验截图（`research/evidence/SP-0101-*.png`）、`docs/design/TOKENS.md` |
-| SP-0102 | `docs/development/evidence/SP-0102-验证记录.md` |
-| SP-0103 | `docs/development/evidence/SP-0103-性能记录.md` |
-| SP-0104 | `docs/development/evidence/SP-0104-SAF验证记录.md` |
-| SP-0105 | `docs/development/evidence/SP-0105-序列化记录.md` |
-| SP-0106 | `docs/development/evidence/SP-0106-存储记录.md` |
+| SP-0102 | 中文输入与 IME 真机验证记录（本地保留，未随公开仓库发布） |
+| SP-0103 | 长文本性能记录（本地保留，未随公开仓库发布） |
+| SP-0104 | SAF 验证记录（本地保留，未随公开仓库发布） |
+| SP-0105 | 序列化记录（本地保留，未随公开仓库发布） |
+| SP-0106 | 存储记录（本地保留，未随公开仓库发布） |
 
 ## 7. 复现命令
 

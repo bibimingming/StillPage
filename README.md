@@ -57,14 +57,16 @@ stillpage/
 ├── androidApp/                  Android 应用（Jetpack Compose + Material 3）
 │   └── src/main/...             SAF 文件访问、DataStore 偏好、编辑器/书库/设置/统计/快照
 ├── docs/
-│   ├── PRODUCT_ARCHITECTURE.md  产品与工程规范
-│   ├── ARCHITECTURE.md          技术架构
+│   ├── PRODUCT_ARCHITECTURE.md  产品与工程规范（含早期规划）
+│   ├── ARCHITECTURE.md          技术架构与包结构
 │   ├── DATA_FORMAT_SPEC.md      项目文件格式规范
 │   ├── design/TOKENS.md         设计 Token（颜色 / 字体 / 动态取色）
-│   ├── development/             分阶段任务书、进度、验证记录
+│   ├── TESTING.md               测试与本地验证说明
+│   ├── TOOLCHAIN.md             构建工具链与版本
+│   ├── TECHNICAL_DECISIONS.md   技术预研与决策记录（历史）
 │   └── licenses/                第三方许可（Noto Serif SC / OFL）
 ├── gradle/libs.versions.toml    依赖版本集中管理
-└── AGENTS.md                    协作约定（开发规范、数据安全红线、Git 规则）
+└── .github/workflows/           持续集成（领域测试 + Debug 构建）
 ```
 
 ## 文档
@@ -75,14 +77,13 @@ stillpage/
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层与技术架构 |
 | [docs/DATA_FORMAT_SPEC.md](docs/DATA_FORMAT_SPEC.md) | 项目文件格式 v1（`format_version`、目录结构、迁移规则） |
 | [docs/design/TOKENS.md](docs/design/TOKENS.md) | 颜色/字体 Token、动态取色策略 |
-| [docs/development/PROGRESS.md](docs/development/PROGRESS.md) | 任务状态、决策与验证记录（唯一状态来源） |
-| [docs/development/TASK_INDEX.md](docs/development/TASK_INDEX.md) | 分阶段任务索引 |
-| [docs/TESTING.md](docs/TESTING.md) | 测试分层与命令 |
+| [docs/TESTING.md](docs/TESTING.md) | 测试分层、命令与验证记录 |
 | [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) | 构建工具链与版本 |
-| [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) | 技术决策记录 |
-| [AGENTS.md](AGENTS.md) | 协作约定（数据安全底线、Git 流程、验证要求） |
+| [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) | 技术预研与决策记录（历史） |
+| [CHANGELOG.md](CHANGELOG.md) | 版本更新日志 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南 |
 
-> 说明：`docs/development/evidence/` 与 `docs/development/PROGRESS.md` 中引用的部分截图/录屏保存在本地 `research/` 或临时目录，**未随仓库发布**；`research/` 已在 `.gitignore` 中。仓库不包含任何用户小说正文。
+> 说明：开发过程中的任务书、进度与验证记录保存在本地，**未随公开仓库发布**；仓库不包含任何用户小说正文。
 
 ## 隐私
 
@@ -98,7 +99,7 @@ stillpage/
 - 动态取色仅 Android 12+，低版本回退经典固定配色
 - 「关于 → 检查更新」未接入在线更新（离线应用）；项目地址待补充
 - 撤销重做尚在完善中（当前支持撤销）；今日字数统计口径待确认
-- 大项目性能基准、多机型/低版本兼容与生命周期验收仍在进行（见 PROGRESS 的 P09）
+- 大项目性能基准、多机型/低版本兼容与生命周期验收仍在进行
 
 ## 许可
 

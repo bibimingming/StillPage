@@ -33,3 +33,8 @@ research/
 
 # Kotlin 会话缓存
 .kotlin/
+
+# 内部开发过程与 AI 协作资料（不随公开仓库发布，仅本地保留）
+/AGENTS.md
+/.dsh/
+/docs/development/
