@@ -262,6 +262,15 @@ fun EditorScreenV2(
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingMode = AppPreferences.getNumberingMode(context)
     }
+    // 打开目录 / 关闭设置覆盖层时重新读取显示开关，
+    // 让「外观」里的「目录显示章节编号与字数」「目录显示最后编辑时间」改动立即生效。
+    LaunchedEffect(showCatalog, showSettingsOverlay) {
+        if (showCatalog || !showSettingsOverlay) {
+            showChapterMeta = AppPreferences.getShowChapterMeta(context)
+            showEditedTime = AppPreferences.getShowEditedTime(context)
+            numberingMode = AppPreferences.getNumberingMode(context)
+        }
+    }
     // 稿纸：打开时读取（按项目），内容变化时自动保存；关闭时立即保存一次。
     LaunchedEffect(showScratchpad) {
         if (showScratchpad) {
