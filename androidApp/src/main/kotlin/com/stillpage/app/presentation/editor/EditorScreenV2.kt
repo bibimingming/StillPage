@@ -1170,19 +1170,30 @@ fun EditorScreenV2(
                     }
                 }
                 BackHandler { navigateAfterSave { onBack() } }
+                // 使用 Activity 的生命周期（NavBackStackEntry 的 ON_STOP 未必随宿主触发）。
                 val lifecycleOwnerForSave = LocalLifecycleOwner.current
-                DisposableEffect(lifecycleOwnerForSave, textState, current.chapterId) {
+                val saveLifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+                    ?: lifecycleOwnerForSave.lifecycle
+                DisposableEffect(saveLifecycle, textState, current.chapterId) {
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_STOP &&
-                            textState.text.toString() != lastSavedText
+                        if (event == Lifecycle.Event.ON_PAUSE ||
+                            event == Lifecycle.Event.ON_STOP
                         ) {
-                            scope.launch {
-                                withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                            val pending = textState.text.toString()
+                            android.util.Log.d(
+                                "Stillpage",
+                                "生命周期保存: event=$event pending=${pending.length} " +
+                                    "saved=${lastSavedText.length}",
+                            )
+                            if (pending != lastSavedText) {
+                                scope.launch {
+                                    withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                                }
                             }
                         }
                     }
-                    lifecycleOwnerForSave.lifecycle.addObserver(observer)
-                    onDispose { lifecycleOwnerForSave.lifecycle.removeObserver(observer) }
+                    saveLifecycle.addObserver(observer)
+                    onDispose { saveLifecycle.removeObserver(observer) }
                 }
                 // 章节标题自动保存（600ms 防抖；标题是章节元数据，必须持久化到 project.json）。
                 LaunchedEffect(chapterTitle, current.chapterId) {
@@ -1246,12 +1257,15 @@ fun EditorScreenV2(
                         }
                 }
 
-                // 2000ms 防抖：输入停顿足够久才写盘（SAF 写盘较慢，减少 IO 抢占）。
+                // 800ms 防抖：输入停顿足够久才写盘（SAF 写盘较慢，减少 IO 抢占）。
+                // 大段变化（粘贴）立即保存，避免切后台/进程被杀时丢失。
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow { textState.text.toString() }
                         .collectLatest { value ->
                             if (value == lastSavedText) return@collectLatest
-                            kotlinx.coroutines.delay(800)
+                            val largeChange =
+                                kotlin.math.abs(value.length - lastSavedText.length) > 200
+                            if (!largeChange) kotlinx.coroutines.delay(800)
                             withContext(kotlinx.coroutines.NonCancellable) { doSave() }
                         }
                 }
