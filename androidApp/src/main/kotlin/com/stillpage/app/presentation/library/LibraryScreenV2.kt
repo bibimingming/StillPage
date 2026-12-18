@@ -351,14 +351,18 @@ fun LibraryScreenV2(
     }
 
     // 卡片逐个淡入：只在数量变化时执行（字数填充、排序不重复播放）。
+    var lastCardCount by remember { mutableStateOf(0) }
     LaunchedEffect(cards.size) {
-        if (cards.size <= visibleCount) {
-            // 删除（数量减少）：不重播渐显，立即全部可见。
-            visibleCount = cards.size
+        val newSize = cards.size
+        if (newSize < lastCardCount) {
+            // 删除（数量减少）：不重播渐显，立即全部可见（无论当时渐显到第几张）。
+            visibleCount = newSize
+            lastCardCount = newSize
             return@LaunchedEffect
         }
+        lastCardCount = newSize
         // 首次加载或新增：逐条渐显。
-        repeat(cards.size) { index ->
+        repeat(newSize) { index ->
             delay(45)
             visibleCount = index + 1
         }
