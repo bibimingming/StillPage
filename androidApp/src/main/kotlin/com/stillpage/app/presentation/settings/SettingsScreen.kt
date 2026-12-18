@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,11 +38,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stillpage.app.data.library.BookDataStatus
+import com.stillpage.app.data.library.BookDataStatusScanner
+import com.stillpage.app.data.library.LibraryDataStatus
 import com.stillpage.app.data.prefs.AppPreferences
 import com.stillpage.app.presentation.home.StillpageTopBar
 import com.stillpage.core.domain.EditorFontFamily
 import com.stillpage.core.domain.EditorPreferences
 import com.stillpage.core.domain.NumberingMode
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 /** 设置页统一使用打包宋体（思源宋体 SC）。 */
@@ -66,7 +73,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     var showChapterMeta by remember { mutableStateOf(true) }
     var showEditedTime by remember { mutableStateOf(true) }
     var numberingWholeBook by remember { mutableStateOf(true) }
-    var libraryRootUri by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<SettingsCategory?>(null) }
 
     LaunchedEffect(Unit) {
@@ -74,7 +80,6 @@ fun SettingsScreen(onBack: () -> Unit) {
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingWholeBook = AppPreferences.getNumberingMode(context) == NumberingMode.WholeBook
-        libraryRootUri = AppPreferences.getLibraryRootUri(context)
     }
 
     // 分类详情页：返回键回到分类列表。
@@ -149,7 +154,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 }
                             },
                         )
-                        SettingsCategory.STORAGE -> StorageSettings(libraryRootUri)
+                        SettingsCategory.STORAGE -> StorageSettings()
                         SettingsCategory.ABOUT -> AboutSettings()
                     }
                 }
@@ -303,28 +308,181 @@ private fun AppearanceSettings(
 }
 
 @Composable
-private fun StorageSettings(libraryRootUri: String?) {
+private fun StorageSettings() {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf<LibraryDataStatus?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var refreshKey by remember { mutableStateOf(0) }
+
+    LaunchedEffect(refreshKey) {
+        loading = true
+        status = runCatching { BookDataStatusScanner(context).scan() }.getOrNull()
+        loading = false
+    }
+
     SettingsPage {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                fontFamily = SettingsSerif,
+                text = "小说库目录",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                fontFamily = SettingsSerif,
+                text = "重新扫描",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { refreshKey++ }
+                    .padding(4.dp),
+            )
+        }
         Text(
             fontFamily = SettingsSerif,
-            text = "小说库目录",
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            fontFamily = SettingsSerif,
-            text = libraryRootUri ?: "尚未选择小说库目录",
+            text = status?.readableRoot?.takeIf { it.isNotBlank() }
+                ?: "尚未选择小说库目录",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        if (loading) {
+            Text(
+                fontFamily = SettingsSerif,
+                text = "正在扫描书库…",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            val data = status
+            if (data == null) {
+                Text(
+                    fontFamily = SettingsSerif,
+                    text = "扫描失败，请重试",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                data.problems.forEach { problem ->
+                    Text(
+                        fontFamily = SettingsSerif,
+                        text = "提示：$problem",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (data.books.isNotEmpty()) {
+                    Text(
+                        fontFamily = SettingsSerif,
+                        text = "共 ${data.books.size} 本 · 章节 " +
+                            "${data.books.sumOf { it.chapterCount }} · 字数 " +
+                            "${data.books.sumOf { it.wordCount }}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    data.books.forEach { book -> BookStatusCard(book) }
+                } else if (data.problems.isEmpty()) {
+                    Text(
+                        fontFamily = SettingsSerif,
+                        text = "书库里还没有作品",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         Text(
             fontFamily = SettingsSerif,
-            text = "正文与备份保存在你选择的目录中；应用仅保存统计、目录缓存等派生数据，可随时重建。",
+            text = "只读扫描：正文在 chapters/*.txt，快照与自动备份在 backups/ 下；" +
+                "此页不会修改任何文件。应用私有目录只保存偏好、目录缓存与稿纸。",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
         )
     }
 }
+
+@Composable
+private fun BookStatusCard(book: BookDataStatus) {
+    val recentSnapshot = book.recentSnapshotAt?.let { formatInstant(it) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            fontFamily = SettingsSerif,
+            text = book.title,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            fontFamily = SettingsSerif,
+            text = "${book.chapterCount} 章 · ${book.wordCount} 字 · " +
+                "正文文件 ${book.chapterFileCount}/${book.chapterCount} 个" +
+                "（${formatBytes(book.chapterBytes)}）",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            fontFamily = SettingsSerif,
+            text = "手动快照 ${book.snapshotCount} 个" +
+                (recentSnapshot?.let { "（最近 $it）" } ?: "") +
+                if (book.corruptedSnapshotCount > 0) {
+                    " · 其中损坏 ${book.corruptedSnapshotCount} 个"
+                } else {
+                    ""
+                },
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            fontFamily = SettingsSerif,
+            text = "自动备份 ${book.autoBackupFiles} 个" +
+                "（${book.autoBackupChapters} 章）" +
+                (book.recentAutoBackupLabel?.let { "（最近 $it）" } ?: ""),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            fontFamily = SettingsSerif,
+            text = "最后更新 ${formatInstant(book.updatedAt)}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            fontFamily = SettingsSerif,
+            text = "数据状态：${book.statusSummary}",
+            fontSize = 12.sp,
+            color = if (book.hasIssues) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onBackground
+            },
+        )
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> "%.1f KB".format(bytes / 1024.0)
+    else -> "$bytes B"
+}
+
+private fun formatInstant(instant: Instant?): String =
+    instant?.atZone(ZoneId.systemDefault())
+        ?.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+        ?: "—"
 
 @Composable
 private fun AboutSettings() {
