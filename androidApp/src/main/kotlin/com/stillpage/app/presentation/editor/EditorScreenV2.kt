@@ -2802,7 +2802,15 @@ private fun buildCatalogFromSources(
 }
 
 private fun stripChapterNumber(title: String): String =
-    title.replace(Regex("^第[0-9零一二三四五六七八九十百千]+章\\s*"), "").ifBlank { title }
+    title.replace(
+        Regex(
+            "^(?:第[0-9零一二三四五六七八九十百千两]+[章节回卷篇部]" +
+                "|Chapter\\s+[0-9IVXLCivxlc]+" +
+                "|CHAPTER\\s+[0-9IVXLCivxlc]+)" +
+                "[\\s\\-—–－_、:：.·~～]*",
+        ),
+        "",
+    ).ifBlank { title }
 
 
 private data class SelectionMenu(
