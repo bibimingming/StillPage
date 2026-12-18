@@ -182,7 +182,6 @@ fun SettingsScreen(
                             showChapterMeta = showChapterMeta,
                             showEditedTime = showEditedTime,
                             dynamicColorEnabled = dynamicColorEnabled && dynamicColorSupported,
-                            dynamicColorSupported = dynamicColorSupported,
                             onDynamicColorChange = { checked ->
                                 if (dynamicColorSupported) {
                                     dynamicColorEnabled = checked
@@ -345,7 +344,6 @@ private fun AppearanceSettings(
     showChapterMeta: Boolean,
     showEditedTime: Boolean,
     dynamicColorEnabled: Boolean,
-    dynamicColorSupported: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
     onChapterMetaChange: (Boolean) -> Unit,
     onEditedTimeChange: (Boolean) -> Unit,
@@ -355,16 +353,6 @@ private fun AppearanceSettings(
             label = "动态取色",
             checked = dynamicColorEnabled,
             onChange = onDynamicColorChange,
-        )
-        Text(
-            fontFamily = SettingsSerif,
-            text = if (dynamicColorSupported) {
-                "跟随系统壁纸主题色，用于控件与强调色；正文保持深灰。"
-            } else {
-                "当前系统版本不支持动态取色（需 Android 12+）。"
-            },
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SettingSwitch(
             label = "目录显示章节编号与字数",
