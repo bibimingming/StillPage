@@ -803,6 +803,19 @@ fun EditorScreenV2(
                 var layoutResult by remember {
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
+                // 目录打开时折叠文本选择（隐藏系统选择柄，避免穿透目录显示）。
+                LaunchedEffect(showCatalog) {
+                    if (showCatalog) {
+                        val selection = textState.selection
+                        if (selection.start != selection.end) {
+                            textState.edit {
+                                this.selection = androidx.compose.ui.text.TextRange(
+                                    selection.end,
+                                )
+                            }
+                        }
+                    }
+                }
                 // 自绘光标（移动动画）：单一 Offset 动画（x/y 同步）。
                 // 插值器对齐 Mwriter：OvershootInterpolator(1.3) 轻微回弹。
                 val overshootEasing = androidx.compose.animation.core.Easing { fraction ->
@@ -1332,7 +1345,7 @@ fun EditorScreenV2(
                     )
                     // 自绘光标：独立绘制层（不触发文字重绘，性能更好）。
                     Canvas(modifier = Modifier.matchParentSize()) {
-                        if (cursorHeightPx > 0f) {
+                        if (cursorHeightPx > 0f && !showCatalog) {
                             val alpha = if (cursorAnimating) 1f else cursorBlinkAlpha.value
                             if (alpha > 0f) {
                                 val pos = cursorPosAnim.value
@@ -1498,7 +1511,7 @@ fun EditorScreenV2(
 
                 // 底部工具栏：全宽、高度减半；仅键盘弹出时显示，随键盘同步出现/消失。
                 AnimatedVisibility(
-                    visible = mode != EditorMode.Fullscreen && imeBottomPx > 0,
+                    visible = mode != EditorMode.Fullscreen && imeBottomPx > 0 && !showCatalog,
                     modifier = Modifier
                         .zIndex(1f)
                         .align(Alignment.BottomCenter)
@@ -1865,7 +1878,7 @@ fun EditorScreenV2(
 
                 AnimatedVisibility(
                     visible = showCatalog,
-                    modifier = Modifier.zIndex(2f),
+                    modifier = Modifier.zIndex(30f),
                     enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it },
                     exit = fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it },
                 ) {
