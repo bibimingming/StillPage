@@ -355,7 +355,9 @@ fun EditorScreenV2(
             val metadata = ChapterManager(access).readMetadata(ready.folder) ?: return@withContext null
             // 目录缓存命中：直接复用（切换章节秒开目录）。
             val cachedCatalog = EditorCache.catalog
-            if (cachedCatalog != null && EditorCache.isFor(projectId)) {
+            if (cachedCatalog != null && cachedCatalog.isNotEmpty() &&
+                EditorCache.isFor(projectId)
+            ) {
                 // 编号按当前模式重算（缓存可能来自旧的编号设置）。
                 val cacheMetadata = EditorCache.metadata
                 val cacheNumbering = if (cacheMetadata != null) {
@@ -379,6 +381,10 @@ fun EditorScreenV2(
                         editedAtMillis = c.editedAtMillis,
                     )
                 }
+                android.util.Log.d(
+                    "Stillpage",
+                    "目录来源=内存缓存 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }}",
+                )
                 // 内存缓存命中：同时把磁盘缓存补齐（冷启动可用）。
                 runCatching {
                     AppPreferences.setCatalogCache(
@@ -414,6 +420,10 @@ fun EditorScreenV2(
                             editedAtMillis = c.editedAtMillis,
                         )
                     }
+                    android.util.Log.d(
+                        "Stillpage",
+                        "目录来源=磁盘缓存 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }}",
+                    )
                     EditorCache.rememberCatalog(projectId, diskItems)
                     return@withContext items to ready.totalWords
                 }
@@ -462,6 +472,10 @@ fun EditorScreenV2(
                 projectId,
                 cacheItems,
             )
+            android.util.Log.d(
+                "Stillpage",
+                "目录来源=扫描 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }} wordsMap=${wordsMap.size}",
+            )
             items to items.sumOf { it.words }
         }
         // 数据健康检测：孤儿章节文件 / 残留 .bak（仅记录日志，不自动删除）。
@@ -504,6 +518,10 @@ fun EditorScreenV2(
             }
             catalogMeta = freshMeta ?: EditorCache.metadata
             catalogWords = loaded.first.associate { it.chapterId to it.words }
+            android.util.Log.d(
+                "Stillpage",
+                "目录已加载: chapters=${loaded.first.size} wordsSum=${loaded.first.sumOf { it.words }}",
+            )
             catalogExcerpts = loaded.first.associate { it.chapterId to it.excerpt }
             catalogEdited = loaded.first.associate { it.chapterId to it.editedAtMillis }
             state = ready.copy(totalWords = loaded.second)
@@ -1029,13 +1047,16 @@ fun EditorScreenV2(
                             catalogExcerpts = catalogExcerpts + (
                                 current.chapterId to value.replace("\n", " ").trim().take(60)
                             )
-                            EditorCache.rememberCatalog(
-                                projectId,
-                                catalogItems.map { i ->
-                                    CatalogCacheItem(i.chapterId, i.title, i.excerpt, i.words,
-                                        i.volumeId, i.numberLabel, i.editedAtMillis)
-                                },
-                            )
+                            // 仅在元数据已加载时同步目录缓存；否则会把初始空目录写进缓存。
+                            if (catalogMeta != null) {
+                                EditorCache.rememberCatalog(
+                                    projectId,
+                                    catalogItems.map { i ->
+                                        CatalogCacheItem(i.chapterId, i.title, i.excerpt, i.words,
+                                            i.volumeId, i.numberLabel, i.editedAtMillis)
+                                    },
+                                )
+                            }
                         }
                 }
 
