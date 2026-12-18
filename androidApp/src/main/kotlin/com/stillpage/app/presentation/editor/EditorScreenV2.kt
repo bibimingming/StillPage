@@ -2011,7 +2011,7 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 工具菜单（概念图网格）：3 列 × 2 行方格，可横向滑动以便日后扩展；暂不接功能。
+                // 工具菜单（概念图网格）：3 列 × 2 行方格；未滚动时铺满面板宽度；可横向滑动扩展。
                 AnimatedVisibility(
                     visible = showToolMenu,
                     enter = fadeIn(tween(160)),
@@ -2027,49 +2027,55 @@ fun EditorScreenV2(
                                 indication = null,
                             ) { showToolMenu = false },
                     )
-                    Row(
+                    androidx.compose.foundation.layout.BoxWithConstraints(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             // 与顶栏同宽（顶栏左右各 20dp 内边距）。
                             .padding(start = 20.dp, end = 20.dp, top = 80.dp)
-                            .fillMaxWidth()
-                            .softShadow(cornerRadius = 16.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .fillMaxWidth(),
                     ) {
-                        // 每列 2 个方格（列优先，便于横向滑动扩展列）。
-                        listOf(
-                            listOf("搜索", null),
-                            listOf("替换", null),
-                            listOf(null, null),
-                        ).forEach { gridColumn ->
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                gridColumn.forEach { label ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(88.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFF2A2A2A))
-                                            .clickable(
-                                                interactionSource = remember {
-                                                    androidx.compose.foundation.interaction
-                                                        .MutableInteractionSource()
+                        // 每屏 3 列；格子宽度自适应铺满（未来加列可横向滑动）。
+                        val cellWidth = (maxWidth - 32.dp) / 3
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .softShadow(cornerRadius = 16.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .horizontalScroll(rememberScrollState())
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                listOf("搜索", null),
+                                listOf("替换", null),
+                                listOf(null, null),
+                            ).forEach { gridColumn ->
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    gridColumn.forEach { label ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = cellWidth, height = 88.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFF2A2A2A))
+                                                .clickable(
+                                                    interactionSource = remember {
+                                                        androidx.compose.foundation.interaction
+                                                            .MutableInteractionSource()
+                                                    },
+                                                    indication = null,
+                                                ) {
+                                                    // 占位方格：暂不接功能。
                                                 },
-                                                indication = null,
-                                            ) {
-                                                // 占位方格：暂不接功能。
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (label != null) {
-                                            Text(
-                                                text = label,
-                                                fontSize = 20.sp,
-                                                color = Color(0xFF9A9A9A),
-                                            )
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (label != null) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 20.sp,
+                                                    color = Color(0xFF9A9A9A),
+                                                )
+                                            }
                                         }
                                     }
                                 }
