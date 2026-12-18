@@ -354,7 +354,7 @@ fun EditorScreenV2(
         val loaded = withContext(Dispatchers.IO) {
             val metadata = ChapterManager(access).readMetadata(ready.folder) ?: return@withContext null
             // 目录缓存命中：直接复用（切换章节秒开目录）。
-            val cachedCatalog = EditorCache.catalog
+            val cachedCatalog = EditorCache.catalogFor(projectId)
             if (cachedCatalog != null && cachedCatalog.isNotEmpty() &&
                 EditorCache.isFor(projectId)
             ) {

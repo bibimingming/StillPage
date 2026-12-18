@@ -17,7 +17,12 @@ object EditorCache {
     fun isFor(projectId: String): Boolean = this.projectId == projectId && metadata != null
 
     fun remember(projectId: String, folder: String, metadata: ProjectMetadata) {
-        if (this.projectId != projectId) chapterTexts.clear()
+        if (this.projectId != projectId) {
+            chapterTexts.clear()
+            // 切换项目必须清空另一个项目的目录缓存，避免被误用。
+            catalog = null
+            catalogProjectId = null
+        }
         this.projectId = projectId
         this.folder = folder
         this.metadata = metadata
@@ -31,11 +36,16 @@ object EditorCache {
 
     /** 目录缓存（切换章节时直接复用，免逐章读正文）。 */
     var catalog: List<CatalogCacheItem>? = null
+    private var catalogProjectId: String? = null
 
     fun rememberCatalog(projectId: String, items: List<CatalogCacheItem>) {
-        if (this.projectId != projectId) catalog = null
-        this.catalog = items
+        catalog = items
+        catalogProjectId = projectId
     }
+
+    /** 仅当目录缓存属于该项目时返回（避免读到其他书的目录）。 */
+    fun catalogFor(projectId: String): List<CatalogCacheItem>? =
+        if (catalogProjectId == projectId) catalog else null
 }
 
 /** 目录缓存项（与界面 CatalogItem 对应）。 */
