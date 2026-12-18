@@ -85,6 +85,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -178,6 +179,9 @@ fun EditorScreenV2(
     var catalogWords by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var catalogExcerpts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var catalogEdited by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    // 拖拽排序：写盘串行化（避免并发读改写导致回退），序号用于防止旧结果覆盖新状态。
+    val reorderMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    var reorderSeq by remember { mutableStateOf(0) }
     var showChapterMeta by remember { mutableStateOf(true) }
     var showEditedTime by remember { mutableStateOf(true) }
     var numberingMode by remember {
@@ -1926,10 +1930,6 @@ fun EditorScreenV2(
                             // 1) 立即本地重排（视觉即时落位，不等 IO）。
                             val moved = catalogItems.firstOrNull { it.chapterId == chapterId }
                             if (moved != null) {
-                                val sameVolume = catalogItems
-                                    .filter { it.volumeId == moved.volumeId }
-                                    .sortedBy { it.words }
-                                // 用现有顺序重排：该组内把 moved 移到目标位置。
                                 val group = catalogItems.filter { it.volumeId == moved.volumeId }
                                 val idx = group.indexOfFirst { it.chapterId == chapterId }
                                 if (idx >= 0) {
@@ -1938,7 +1938,6 @@ fun EditorScreenV2(
                                         removeAt(idx)
                                         add(target, moved)
                                     }
-                                    // 更新元数据章节顺序 → 派生目录自动重排并重算编号。
                                     val baseMeta = catalogMeta
                                     if (baseMeta != null) {
                                         val newOrder = reordered.mapIndexed { index, item ->
@@ -1956,41 +1955,87 @@ fun EditorScreenV2(
                                     }
                                 }
                             }
+                            // 2) 写盘：串行 + 一次 moveChapter 到位（不再循环 steps 次读写）。
+                            val mySeq = ++reorderSeq
                             scope.launch {
-                                val access = rootRepository.openFileAccess() ?: return@launch
-                                withContext(Dispatchers.IO) {
-                                    repeat(kotlin.math.abs(steps)) {
-                                        val result = if (steps > 0) {
-                                            ChapterManager(access)
-                                                .moveChapterDown(current.folder, chapterId)
-                                        } else {
-                                            ChapterManager(access)
-                                                .moveChapterUp(current.folder, chapterId)
-                                        }
+                                reorderMutex.withLock {
+                                    val access = rootRepository.openFileAccess()
+                                        ?: return@withLock
+                                    val newMeta = withContext(Dispatchers.IO) {
+                                        val manager = ChapterManager(access)
+                                        val meta = manager.readMetadata(current.folder)
+                                            ?: return@withContext null
+                                        val chapter = meta.chapters.firstOrNull {
+                                            it.id == chapterId
+                                        } ?: return@withContext null
+                                        val siblings = meta.chapters
+                                            .filter { it.volumeId == chapter.volumeId }
+                                            .sortedBy { it.order }
+                                        val idx = siblings.indexOfFirst { it.id == chapterId }
+                                        if (idx < 0) return@withContext null
+                                        val target = (idx + steps)
+                                            .coerceIn(0, siblings.size - 1)
+                                        val result = manager.moveChapter(
+                                            current.folder,
+                                            chapterId,
+                                            chapter.volumeId,
+                                            target,
+                                        )
                                         android.util.Log.d(
                                             "StillpagePerf",
-                                            "moveChapter ${if (steps > 0) "down" else "up"} " +
-                                                "chapter=${chapterId.take(8)} ok=${result.isSuccess} " +
+                                            "moveChapter once chapter=${chapterId.take(8)} " +
+                                                "target=$target ok=${result.isSuccess} " +
                                                 "err=${result.exceptionOrNull()?.message}",
                                         )
+                                        if (result.isSuccess) {
+                                            manager.readMetadata(current.folder)
+                                        } else {
+                                            null
+                                        }
                                     }
-                                }
-                                val metadata = withContext(Dispatchers.IO) {
-                                    ChapterManager(access).readMetadata(current.folder)
-                                }
-                                if (metadata != null) {
-                                    catalogMeta = metadata
-                                    EditorCache.remember(projectId, current.folder, metadata)
-                                    // 保留本地重排结果（含摘要），只同步目录缓存。
-                                    EditorCache.rememberCatalog(
-                                        projectId,
-                                        catalogItems.map { i ->
+                                    if (newMeta != null) {
+                                        EditorCache.remember(projectId, current.folder, newMeta)
+                                        // 仅当期间没有新的拖拽时用磁盘结果更新状态（避免回退）。
+                                        if (reorderSeq == mySeq) {
+                                            catalogMeta = newMeta
+                                        }
+                                        // 目录缓存按最新状态重建（顺序与磁盘一致）。
+                                        val latestItems = buildCatalogFromSources(
+                                            meta = catalogMeta,
+                                            words = catalogWords,
+                                            excerpts = catalogExcerpts,
+                                            edited = catalogEdited,
+                                            numberingMode = numberingMode,
+                                            currentChapterId = chapterIdParam.orEmpty(),
+                                        )
+                                        val cacheItems = latestItems.map { i ->
                                             CatalogCacheItem(
                                                 i.chapterId, i.title, i.excerpt, i.words,
                                                 i.volumeId, i.numberLabel, i.editedAtMillis,
                                             )
-                                        },
-                                    )
+                                        }
+                                        EditorCache.rememberCatalog(projectId, cacheItems)
+                                        runCatching {
+                                            AppPreferences.setCatalogCache(
+                                                context,
+                                                projectId,
+                                                kotlinx.serialization.json.Json
+                                                    .encodeToString(cacheItems),
+                                            )
+                                        }
+                                    } else if (reorderSeq == mySeq) {
+                                        // 写盘失败：从磁盘恢复本地状态（保持一致）。
+                                        val fallbackMeta = withContext(Dispatchers.IO) {
+                                            ChapterManager(access).readMetadata(current.folder)
+                                        }
+                                        if (fallbackMeta != null) {
+                                            catalogMeta = fallbackMeta
+                                        }
+                                        android.util.Log.w(
+                                            "StillpagePerf",
+                                            "moveChapter 失败，已回读元数据",
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -2532,9 +2577,12 @@ private fun CatalogOverlay(
     var dragChapterId by remember { mutableStateOf<String?>(null) }
     var dragStartIndex by remember { mutableStateOf(-1) }
     var dragOffsetPx by remember { mutableStateOf(0f) }
-    val dragRowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+    // 实际行高（首次测量后使用；兜底 96dp）。行高不准会导致拖拽目标错位。
+    val fallbackRowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) {
         96.dp.toPx()
     }
+    var measuredRowHeightPx by remember { mutableStateOf(0f) }
+    val dragRowHeightPx = if (measuredRowHeightPx > 0f) measuredRowHeightPx else fallbackRowHeightPx
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -2684,7 +2732,10 @@ private fun CatalogOverlay(
                         }
                     }
                     if (!isCollapsed) {
-                        itemsIndexed(volumeChapters) { index, chapter ->
+                        itemsIndexed(
+                            items = volumeChapters,
+                            key = { _, chapter -> chapter.chapterId },
+                        ) { index, chapter ->
                             val isDragItem = dragChapterId == chapter.chapterId
                             val targetIndex = if (isDragItem) {
                                 (dragStartIndex + kotlin.math.round(
@@ -2710,7 +2761,15 @@ private fun CatalogOverlay(
                                 showMeta = showMeta,
                                 showEditedTime = showEditedTime,
                                 onSelect = onSelect,
-                                modifier = Modifier.graphicsLayer { translationY = shift },
+                                modifier = Modifier
+                                    .onSizeChanged { size ->
+                                        if (size.height > 0 &&
+                                            measuredRowHeightPx == 0f
+                                        ) {
+                                            measuredRowHeightPx = size.height.toFloat()
+                                        }
+                                    }
+                                    .graphicsLayer { translationY = shift },
                                 onDragStart = {
                                     dragChapterId = chapter.chapterId
                                     dragStartIndex = index
@@ -2780,7 +2839,10 @@ private fun CatalogOverlay(
                         }
                     }
                     if (collapsed["__loose__"] != true) {
-                        itemsIndexed(looseChapters) { index, chapter ->
+                        itemsIndexed(
+                            items = looseChapters,
+                            key = { _, chapter -> chapter.chapterId },
+                        ) { index, chapter ->
                             val isDragItem = dragChapterId == chapter.chapterId
                             val targetIndex = if (isDragItem) {
                                 (dragStartIndex + kotlin.math.round(
@@ -2805,7 +2867,15 @@ private fun CatalogOverlay(
                                 showMeta = showMeta,
                                 showEditedTime = showEditedTime,
                                 onSelect = onSelect,
-                                modifier = Modifier.graphicsLayer { translationY = shift },
+                                modifier = Modifier
+                                    .onSizeChanged { size ->
+                                        if (size.height > 0 &&
+                                            measuredRowHeightPx == 0f
+                                        ) {
+                                            measuredRowHeightPx = size.height.toFloat()
+                                        }
+                                    }
+                                    .graphicsLayer { translationY = shift },
                                 onDragStart = {
                                     dragChapterId = chapter.chapterId
                                     dragStartIndex = index
