@@ -25,6 +25,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import kotlinx.coroutines.flow.collectLatest
@@ -44,6 +45,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -2009,7 +2011,7 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 工具菜单（占位原型）：悬浮长方形工具列表
+                // 工具菜单（概念图网格）：3 列 × 2 行方格，可横向滑动以便日后扩展；暂不接功能。
                 AnimatedVisibility(
                     visible = showToolMenu,
                     enter = fadeIn(tween(160)),
@@ -2025,47 +2027,52 @@ fun EditorScreenV2(
                                 indication = null,
                             ) { showToolMenu = false },
                     )
-                    Column(
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(start = 20.dp, top = 80.dp)
-                            .width(180.dp)
-                            .softShadow(cornerRadius = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .widthIn(max = 320.dp)
+                            .softShadow(cornerRadius = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surface)
-                            .padding(vertical = 6.dp),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        listOf("查找与替换", "字数统计", "专注模式", "导出文本").forEach { label ->
-                            Text(
-                                text = label,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        interactionSource = remember {
-                                            androidx.compose.foundation.interaction
-                                                .MutableInteractionSource()
-                                        },
-                                        indication = null,
+                        // 每列 2 个方格（列优先，便于横向滑动扩展列）。
+                        listOf(
+                            listOf("搜索", null),
+                            listOf("替换", null),
+                            listOf(null, null),
+                        ).forEach { gridColumn ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                gridColumn.forEach { label ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(88.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF2A2A2A))
+                                            .clickable(
+                                                interactionSource = remember {
+                                                    androidx.compose.foundation.interaction
+                                                        .MutableInteractionSource()
+                                                },
+                                                indication = null,
+                                            ) {
+                                                // 占位方格：暂不接功能。
+                                            },
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        showToolMenu = false
-                                        if (label == "导出文本") {
-                                            val ready = state as? EditorV2State.Ready
-                                            if (ready != null) {
-                                                currentFolderForExport = ready.folder
-                                                showExportDialog = true
-                                            }
-                                        } else {
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                "「$label」即将接入",
-                                                android.widget.Toast.LENGTH_SHORT,
-                                            ).show()
+                                        if (label != null) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 20.sp,
+                                                color = Color(0xFF9A9A9A),
+                                            )
                                         }
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
+                                }
+                            }
                         }
                     }
                 }
