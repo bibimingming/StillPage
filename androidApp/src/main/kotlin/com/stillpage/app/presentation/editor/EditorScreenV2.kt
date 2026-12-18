@@ -1933,7 +1933,12 @@ fun EditorScreenV2(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clickable { menuExpanded = false },
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { menuExpanded = false },
                     )
                 }
 
