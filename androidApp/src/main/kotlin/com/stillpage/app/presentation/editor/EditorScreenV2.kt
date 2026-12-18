@@ -291,6 +291,8 @@ fun EditorScreenV2(
     }
     LaunchedEffect(showSearch) {
         if (!showSearch) {
+            // 等淡出动画（120ms）结束再清空，避免淡出时面板内容突变。
+            kotlinx.coroutines.delay(200)
             searchQuery = ""
             searchGroups = emptyList()
             expandedSearchChapters = emptySet()
@@ -2751,12 +2753,16 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 全书搜索面板（工具菜单「搜索」打开）。
-                if (showSearch) {
+                // 全书搜索面板（工具菜单「搜索」打开）：淡入淡出（与工具菜单一致）。
+                AnimatedVisibility(
+                    visible = showSearch,
+                    modifier = Modifier.fillMaxSize().zIndex(40f),
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120)),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .zIndex(40f)
                             .clickable(
                                 interactionSource = remember {
                                     androidx.compose.foundation.interaction.MutableInteractionSource()
@@ -2803,11 +2809,8 @@ fun EditorScreenV2(
                                 ) {
                                     searchGroups.forEach { group ->
                                         val expanded = group.chapterId in expandedSearchChapters
-                                        val shown = if (expanded) {
-                                            group.hits
-                                        } else {
-                                            group.hits.take(2)
-                                        }
+                                        val firstTwo = group.hits.take(2)
+                                        val restHits = group.hits.drop(2)
                                         val canCollapse = group.totalCount > 2
                                         Row(
                                             modifier = Modifier
@@ -2857,7 +2860,7 @@ fun EditorScreenV2(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
-                                        shown.forEach { hit ->
+                                        firstTwo.forEach { hit ->
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -2885,6 +2888,50 @@ fun EditorScreenV2(
                                                     maxLines = 2,
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                 )
+                                            }
+                                        }
+                                        AnimatedVisibility(
+                                            visible = expanded,
+                                            enter = androidx.compose.animation.expandVertically(
+                                                animationSpec = androidx.compose.animation.core
+                                                    .tween(220),
+                                            ) + fadeIn(tween(200)),
+                                            exit = androidx.compose.animation.shrinkVertically(
+                                                animationSpec = androidx.compose.animation.core
+                                                    .tween(200),
+                                            ) + fadeOut(tween(150)),
+                                        ) {
+                                            Column {
+                                                restHits.forEach { hit ->
+                                                    Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable(
+                                                            interactionSource = remember {
+                                                                androidx.compose.foundation.interaction
+                                                                    .MutableInteractionSource()
+                                                            },
+                                                            indication = null,
+                                                        ) {
+                                                            showSearch = false
+                                                            onOpenChapterAt(
+                                                                hit.chapterId, hit.offset,
+                                                                searchQuery.trim(),
+                                                            )
+                                                        }
+                                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                ) {
+                                                    Text(
+                                                        text = highlightSearchContext(
+                                                            hit.context, searchQuery.trim(),
+                                                        ),
+                                                        fontSize = 12.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                }
                                             }
                                         }
                                     }
