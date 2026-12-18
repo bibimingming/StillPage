@@ -44,6 +44,7 @@ object AppPreferences {
     private val SHOW_EDITED_TIME = booleanPreferencesKey("show_edited_time")
     private val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
     private val CUSTOM_SECTION_DIVIDER = stringPreferencesKey("custom_section_divider")
+    private val CUSTOM_DIVIDERS = stringPreferencesKey("custom_dividers")
 
     suspend fun setLastChapterId(context: Context, projectId: String, chapterId: String) {
         context.stillpagePrefs.edit { preferences ->
@@ -248,13 +249,23 @@ object AppPreferences {
     fun dynamicColorEnabledFlow(context: Context): kotlinx.coroutines.flow.Flow<Boolean> =
         context.stillpagePrefs.data.map { it[DYNAMIC_COLOR_ENABLED] ?: DYNAMIC_COLOR_DEFAULT }
 
-    /** 自定义场景分隔线（上次使用的自定义文本）。 */
-    suspend fun getCustomSectionDivider(context: Context): String =
-        context.stillpagePrefs.data.first()[CUSTOM_SECTION_DIVIDER].orEmpty()
+    /** 自定义场景分隔线列表（每项单行，按换行分隔存储）。 */
+    suspend fun getCustomDividers(context: Context): List<String> =
+        context.stillpagePrefs.data.first()[CUSTOM_DIVIDERS]
+            ?.split('\n')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            .orEmpty()
 
-    suspend fun setCustomSectionDivider(context: Context, value: String) {
+    suspend fun setCustomDividers(context: Context, values: List<String>) {
         context.stillpagePrefs.edit { preferences ->
-            preferences[CUSTOM_SECTION_DIVIDER] = value
+            val cleaned = values.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (cleaned.isEmpty()) {
+                preferences.remove(CUSTOM_DIVIDERS)
+            } else {
+                preferences[CUSTOM_DIVIDERS] = cleaned.joinToString("\n")
+            }
         }
     }
 

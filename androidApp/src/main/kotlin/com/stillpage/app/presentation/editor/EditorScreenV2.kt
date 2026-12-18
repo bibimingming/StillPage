@@ -198,6 +198,7 @@ fun EditorScreenV2(
     var showSettingsOverlay by remember { mutableStateOf(false) }
     var showDividerPanel by remember { mutableStateOf(false) }
     var customDividerInput by remember { mutableStateOf("") }
+    var customDividers by remember { mutableStateOf<List<String>>(emptyList()) }
     var scratchpadText by remember { mutableStateOf("") }
     var scratchpadLoaded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -296,12 +297,13 @@ fun EditorScreenV2(
             }
         }
     }
-    // 分隔线面板：打开时回填上次自定义分隔线。
+    // 分隔线面板：打开时读取自定义分隔线列表。
     LaunchedEffect(showDividerPanel) {
         if (showDividerPanel) {
-            customDividerInput = runCatching {
-                AppPreferences.getCustomSectionDivider(context)
-            }.getOrDefault("")
+            customDividers = runCatching {
+                AppPreferences.getCustomDividers(context)
+            }.getOrDefault(emptyList())
+            customDividerInput = ""
         }
     }
     // 当前章节 id（替换面板选「本章」时搜索结果只显示本章）。
@@ -3063,10 +3065,9 @@ fun EditorScreenV2(
                     }
                 }
 
-                // 场景分隔线：预设或自定义，插入到光标处（前后各留空行）。
-                fun insertSectionDivider(rawText: String, saveAsCustom: Boolean) {
+                // 场景分隔线：预设或自定义（自定义加入列表），插入到光标处（前后各留空行）。
+                fun insertSectionDivider(rawText: String) {
                     val content = rawText.trim()
-                    if (saveAsCustom && content.isEmpty()) return
                     val insert = if (content.isEmpty()) "\n\n" else "\n\n$content\n\n"
                     textState.edit {
                         val start = selection.start.coerceIn(0, length)
@@ -3076,15 +3077,27 @@ fun EditorScreenV2(
                             (start + insert.length).coerceIn(0, length),
                         )
                     }
-                    if (saveAsCustom) {
-                        scope.launch {
-                            runCatching {
-                                AppPreferences.setCustomSectionDivider(context, content)
-                            }
-                        }
-                    }
                     showDividerPanel = false
                     editorFocusRequester.requestFocus()
+                }
+                fun addCustomDivider() {
+                    val content = customDividerInput.trim()
+                    if (content.isEmpty()) return
+                    if (content !in customDividers) {
+                        val updated = customDividers + content
+                        customDividers = updated
+                        scope.launch {
+                            runCatching { AppPreferences.setCustomDividers(context, updated) }
+                        }
+                    }
+                    customDividerInput = ""
+                }
+                fun removeCustomDivider(value: String) {
+                    val updated = customDividers - value
+                    customDividers = updated
+                    scope.launch {
+                        runCatching { AppPreferences.setCustomDividers(context, updated) }
+                    }
                 }
                 AnimatedVisibility(
                     visible = showDividerPanel,
@@ -3117,47 +3130,80 @@ fun EditorScreenV2(
                                     },
                                     indication = null,
                                 ) { }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             Text(
                                 text = "分隔线",
                                 fontFamily =
                                     com.stillpage.app.presentation.theme.StillpageSerif,
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(bottom = 2.dp),
                             )
-                            listOf(
-                                "＊ ＊ ＊",
-                                "— — —",
-                                "※ ※ ※",
-                                "◇ ◇ ◇",
-                                "……",
-                                "──────",
-                                "",
-                            ).forEach { preset ->
-                                Text(
-                                    text = if (preset.isEmpty()) "（空行）" else preset,
-                                    fontFamily =
-                                        com.stillpage.app.presentation.theme.StillpageSerif,
-                                    fontSize = 16.sp,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(
-                                            interactionSource = remember {
-                                                androidx.compose.foundation.interaction
-                                                    .MutableInteractionSource()
-                                            },
-                                            indication = null,
-                                        ) {
-                                            insertSectionDivider(preset, saveAsCustom = false)
-                                        }
-                                        .padding(vertical = 7.dp),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 340.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                val presets = listOf(
+                                    "＊ ＊ ＊ ＊ ＊",
+                                    "— — — — —",
+                                    "※ ※ ※ ※ ※",
+                                    "◇ ◇ ◇ ◇ ◇",
+                                    "…… …… ……",
+                                    "────────────",
+                                    "",
                                 )
+                                (presets + customDividers).forEach { preset ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = if (preset.isEmpty()) "（空行）" else preset,
+                                            fontFamily = com.stillpage.app.presentation.theme
+                                                .StillpageSerif,
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable(
+                                                    interactionSource = remember {
+                                                        androidx.compose.foundation.interaction
+                                                            .MutableInteractionSource()
+                                                    },
+                                                    indication = null,
+                                                ) { insertSectionDivider(preset) }
+                                                .padding(vertical = 3.dp),
+                                        )
+                                        if (preset in customDividers) {
+                                            Text(
+                                                text = "×",
+                                                fontFamily = com.stillpage.app.presentation.theme
+                                                    .StillpageSerif,
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme
+                                                    .onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .clickable(
+                                                        interactionSource = remember {
+                                                            androidx.compose.foundation
+                                                                .interaction
+                                                                .MutableInteractionSource()
+                                                        },
+                                                        indication = null,
+                                                    ) { removeCustomDivider(preset) }
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 androidx.compose.material3.OutlinedTextField(
@@ -3168,7 +3214,7 @@ fun EditorScreenV2(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = "插入",
+                                    text = "添加",
                                     fontFamily =
                                         com.stillpage.app.presentation.theme.StillpageSerif,
                                     fontSize = 14.sp,
@@ -3180,12 +3226,7 @@ fun EditorScreenV2(
                                                     .MutableInteractionSource()
                                             },
                                             indication = null,
-                                        ) {
-                                            insertSectionDivider(
-                                                customDividerInput,
-                                                saveAsCustom = true,
-                                            )
-                                        }
+                                        ) { addCustomDivider() }
                                         .padding(horizontal = 10.dp, vertical = 10.dp),
                                 )
                             }
