@@ -2794,8 +2794,12 @@ fun EditorScreenV2(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             )
                             if (searchGroups.isNotEmpty()) {
-                                androidx.compose.foundation.lazy.LazyColumn(
-                                    modifier = Modifier.heightIn(max = 400.dp),
+                                // 普通 Column + 滚动：分组展开状态的读取在组合中可观察（LazyColumn DSL
+                                // 内读取状态不会触发 item 列表更新）。
+                                Column(
+                                    modifier = Modifier
+                                        .heightIn(max = 400.dp)
+                                        .verticalScroll(rememberScrollState()),
                                 ) {
                                     searchGroups.forEach { group ->
                                         val expanded = group.chapterId in expandedSearchChapters
@@ -2804,63 +2808,56 @@ fun EditorScreenV2(
                                         } else {
                                             group.hits.take(2)
                                         }
-                                        item(key = "group:${group.chapterId}") {
-                                            val canCollapse = group.totalCount > 2
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable(
-                                                        interactionSource = remember {
-                                                            androidx.compose.foundation.interaction
-                                                                .MutableInteractionSource()
-                                                        },
-                                                        indication = null,
-                                                    ) {
-                                                        if (canCollapse) {
-                                                            expandedSearchChapters =
-                                                                if (expanded) {
-                                                                    expandedSearchChapters -
-                                                                        group.chapterId
-                                                                } else {
-                                                                    expandedSearchChapters +
-                                                                        group.chapterId
-                                                                }
-                                                        }
-                                                    }
-                                                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = if (canCollapse) {
-                                                        if (expanded) "▾" else "▸"
-                                                    } else {
-                                                        ""
+                                        val canCollapse = group.totalCount > 2
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(
+                                                    interactionSource = remember {
+                                                        androidx.compose.foundation.interaction
+                                                            .MutableInteractionSource()
                                                     },
-                                                    fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                                Text(
-                                                    text = stripChapterNumber(
-                                                        group.chapterTitle,
-                                                    ),
-                                                    fontFamily = FontFamily.Serif,
-                                                    fontSize = 14.sp,
-                                                    color = MaterialTheme.colorScheme.onBackground,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .padding(start = 6.dp),
-                                                )
-                                                Text(
-                                                    text = "${group.totalCount} 处",
-                                                    fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
+                                                    indication = null,
+                                                ) {
+                                                    if (canCollapse) {
+                                                        expandedSearchChapters =
+                                                            if (expanded) {
+                                                                expandedSearchChapters -
+                                                                    group.chapterId
+                                                            } else {
+                                                                expandedSearchChapters +
+                                                                    group.chapterId
+                                                            }
+                                                    }
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = if (canCollapse) {
+                                                    if (expanded) "▾" else "▸"
+                                                } else {
+                                                    ""
+                                                },
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                text = stripChapterNumber(group.chapterTitle),
+                                                fontFamily = FontFamily.Serif,
+                                                fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(start = 6.dp),
+                                            )
+                                            Text(
+                                                text = "${group.totalCount} 处",
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
-                                        items(
-                                            items = shown,
-                                            key = { "${it.chapterId}:${it.offset}" },
-                                        ) { hit ->
+                                        shown.forEach { hit ->
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -2890,7 +2887,6 @@ fun EditorScreenV2(
                                                 )
                                             }
                                         }
-
                                     }
                                 }
                             }
