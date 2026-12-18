@@ -518,6 +518,10 @@ fun EditorScreenV2(
                     projectId,
                     kotlinx.serialization.json.Json.encodeToString(cacheItems),
                 )
+            }.onSuccess {
+                android.util.Log.d("Stillpage", "目录缓存写盘成功 size=${cacheItems.size}")
+            }.onFailure {
+                android.util.Log.w("Stillpage", "目录缓存写盘失败", it)
             }
             android.util.Log.d(
                 "Stillpage",
