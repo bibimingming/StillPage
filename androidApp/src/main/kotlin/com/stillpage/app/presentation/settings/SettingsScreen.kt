@@ -40,6 +40,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stillpage.app.data.library.BookDataStatus
+import com.stillpage.app.data.library.BookDataStatusCache
 import com.stillpage.app.data.library.BookDataStatusScanner
 import com.stillpage.app.data.library.LibraryDataStatus
 import com.stillpage.app.data.prefs.AppPreferences
@@ -317,13 +318,16 @@ private fun AppearanceSettings(
 @Composable
 private fun StorageSettings() {
     val context = LocalContext.current
-    var status by remember { mutableStateOf<LibraryDataStatus?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    // 首次进入直接显示缓存（进程内）；点「重新扫描」才重扫。
+    var status by remember { mutableStateOf(BookDataStatusCache.status) }
+    var loading by remember { mutableStateOf(status == null) }
     var refreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(refreshKey) {
-        loading = true
-        status = runCatching { BookDataStatusScanner(context).scan() }.getOrNull()
+        if (refreshKey > 0) loading = true
+        status = runCatching {
+            BookDataStatusScanner(context).scan(force = refreshKey > 0)
+        }.getOrNull()
         loading = false
     }
 
@@ -363,7 +367,7 @@ private fun StorageSettings() {
         if (loading) {
             Text(
                 fontFamily = SettingsSerif,
-                text = "正在扫描书库…",
+                text = "扫描中…",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -388,9 +392,9 @@ private fun StorageSettings() {
                 if (data.books.isNotEmpty()) {
                     Text(
                         fontFamily = SettingsSerif,
-                        text = "共 ${data.books.size} 本 · 章节 " +
-                            "${data.books.sumOf { it.chapterCount }} · 字数 " +
-                            "${data.books.sumOf { it.wordCount }}",
+                        text = "共 ${data.books.size} 本 · " +
+                            "章节 ${data.books.sumOf { it.chapterCount }} · " +
+                            "字数 ${data.books.sumOf { it.wordCount }}",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -405,27 +409,18 @@ private fun StorageSettings() {
                 }
             }
         }
-
-        Text(
-            fontFamily = SettingsSerif,
-            text = "只读扫描：正文在 chapters/*.txt，快照与自动备份在 backups/ 下；" +
-                "此页不会修改任何文件。应用私有目录只保存偏好、目录缓存与稿纸。",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-        )
     }
 }
 
 @Composable
 private fun BookStatusCard(book: BookDataStatus) {
-    val recentSnapshot = book.recentSnapshotAt?.let { formatInstant(it) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             fontFamily = SettingsSerif,
@@ -435,35 +430,14 @@ private fun BookStatusCard(book: BookDataStatus) {
         )
         Text(
             fontFamily = SettingsSerif,
-            text = "${book.chapterCount} 章 · ${book.wordCount} 字 · " +
-                "正文文件 ${book.chapterFileCount}/${book.chapterCount} 个" +
-                "（${formatBytes(book.chapterBytes)}）",
+            text = "${book.chapterCount} 章 · ${book.wordCount} 字",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             fontFamily = SettingsSerif,
-            text = "手动快照 ${book.snapshotCount} 个" +
-                (recentSnapshot?.let { "（最近 $it）" } ?: "") +
-                if (book.corruptedSnapshotCount > 0) {
-                    " · 其中损坏 ${book.corruptedSnapshotCount} 个"
-                } else {
-                    ""
-                },
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            fontFamily = SettingsSerif,
-            text = "自动备份 ${book.autoBackupFiles} 个" +
-                "（${book.autoBackupChapters} 章）" +
-                (book.recentAutoBackupLabel?.let { "（最近 $it）" } ?: ""),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            fontFamily = SettingsSerif,
-            text = "最后更新 ${formatInstant(book.updatedAt)}",
+            text = "快照 ${book.snapshotCount} · 自动备份 ${book.autoBackupFiles} · " +
+                "更新 ${formatInstant(book.updatedAt)}",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -478,12 +452,6 @@ private fun BookStatusCard(book: BookDataStatus) {
             },
         )
     }
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
-    bytes >= 1024L -> "%.1f KB".format(bytes / 1024.0)
-    else -> "$bytes B"
 }
 
 private fun formatInstant(instant: Instant?): String =
