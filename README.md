@@ -13,7 +13,7 @@
 
 > **灵感来源**：静页的界面风格与写作体验灵感来源于 **[纯纯写作（Pure Writer）](https://writer.drakeet.com/)**，感谢它带来的启发。静页是独立实现的开源项目，未使用纯纯写作的代码或素材，与纯纯写作无关联。
 
-**详细介绍、功能说明与全套界面截图：[docs/INTRODUCTION.md](docs/INTRODUCTION.md)　·　完整功能清单：[docs/FEATURES.md](docs/FEATURES.md)**
+**详细介绍、功能说明与全套界面截图：[docs/INTRODUCTION.md](docs/INTRODUCTION.md)**
 
 ## 截图
 
@@ -102,7 +102,6 @@ stillpage/
 | 文档 | 内容 |
 |---|---|
 | [docs/INTRODUCTION.md](docs/INTRODUCTION.md) | **详细介绍**：功能详解、截图、快速上手、数据隐私、路线图 |
-| [docs/FEATURES.md](docs/FEATURES.md) | **功能清单**：全部已实现功能的完整清单（含快捷操作、限制、未实现项） |
 | [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md) | 产品定位、功能范围、数据格式原则 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层与技术架构 |
 | [docs/DATA_FORMAT_SPEC.md](docs/DATA_FORMAT_SPEC.md) | 项目文件格式 v1（`format_version`、目录结构、迁移规则） |
