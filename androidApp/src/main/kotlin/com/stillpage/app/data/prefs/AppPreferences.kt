@@ -129,6 +129,16 @@ object AppPreferences {
     suspend fun getCatalogCache(context: Context, projectId: String): String? =
         context.stillpagePrefs.data.first()[stringPreferencesKey("catalog_cache_$projectId")]
 
+    /** 稿纸（工具菜单的空白文本区）：按项目持久化。 */
+    suspend fun getScratchpad(context: Context, projectId: String): String =
+        context.stillpagePrefs.data.first()[stringPreferencesKey("scratchpad_$projectId")].orEmpty()
+
+    suspend fun setScratchpad(context: Context, projectId: String, text: String) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[stringPreferencesKey("scratchpad_$projectId")] = text
+        }
+    }
+
     /** 目录中折叠的卷 ID 集合（按项目持久化，跨重启保持）。 */
     suspend fun getCollapsedVolumes(context: Context, projectId: String): Set<String> =
         context.stillpagePrefs.data.first()[stringPreferencesKey("catalog_collapsed_$projectId")]
@@ -324,6 +334,7 @@ object AppPreferences {
         if (projectId.isBlank()) return
         // 项目级派生缓存（按项目 ID 精确匹配）。
         val projectKeys = mutableSetOf(
+            "scratchpad_$projectId",
             "catalog_collapsed_$projectId",
             "catalog_cache_$projectId",
             "last_chapter_$projectId",

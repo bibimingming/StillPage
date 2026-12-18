@@ -192,6 +192,9 @@ fun EditorScreenV2(
     var showCatalog by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showReplace by remember { mutableStateOf(false) }
+    var showScratchpad by remember { mutableStateOf(false) }
+    var scratchpadText by remember { mutableStateOf("") }
+    var scratchpadLoaded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchGroups by remember {
         mutableStateOf<List<com.stillpage.core.domain.SearchChapterGroup>>(emptyList())
@@ -256,6 +259,28 @@ fun EditorScreenV2(
         showChapterMeta = AppPreferences.getShowChapterMeta(context)
         showEditedTime = AppPreferences.getShowEditedTime(context)
         numberingMode = AppPreferences.getNumberingMode(context)
+    }
+    // 稿纸：打开时读取（按项目），内容变化时自动保存；关闭时立即保存一次。
+    LaunchedEffect(showScratchpad) {
+        if (showScratchpad) {
+            scratchpadText = runCatching {
+                AppPreferences.getScratchpad(context, projectId)
+            }.getOrDefault("")
+            scratchpadLoaded = true
+        } else if (scratchpadLoaded) {
+            runCatching {
+                AppPreferences.setScratchpad(context, projectId, scratchpadText)
+            }
+            scratchpadLoaded = false
+        }
+    }
+    LaunchedEffect(showScratchpad, scratchpadText) {
+        if (showScratchpad && scratchpadLoaded) {
+            kotlinx.coroutines.delay(400)
+            runCatching {
+                AppPreferences.setScratchpad(context, projectId, scratchpadText)
+            }
+        }
     }
     // 当前章节 id（替换面板选「本章」时搜索结果只显示本章）。
     val searchScopeChapterId = (state as? EditorV2State.Ready)?.chapterId.orEmpty()
@@ -1264,6 +1289,8 @@ fun EditorScreenV2(
                     }
                 }
                 BackHandler { navigateAfterSave { onBack() } }
+                // 稿纸打开时，返回键只关闭稿纸。
+                BackHandler(enabled = showScratchpad) { showScratchpad = false }
                 // 快速保存（在 IO 协程中调用）：读盘校验 + 单次覆盖写，尽快落盘。
                 // 注意：不在主线程调用（SAF 读写不可在主线程/onPause 中阻塞）。
                 suspend fun flushPendingFast() {
@@ -2508,7 +2535,7 @@ fun EditorScreenV2(
                             listOf(
                                 listOf("搜索", null),
                                 listOf("替换", null),
-                                listOf(null, null),
+                                listOf("稿纸", null),
                             ).forEach { gridColumn ->
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     gridColumn.forEach { label ->
@@ -2530,6 +2557,9 @@ fun EditorScreenV2(
                                                     } else if (label == "替换") {
                                                         showToolMenu = false
                                                         showReplace = true
+                                                    } else if (label == "稿纸") {
+                                                        showToolMenu = false
+                                                        showScratchpad = true
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center,
@@ -2988,6 +3018,81 @@ fun EditorScreenV2(
                         },
                         onClose = { showCatalog = false },
                     )
+                }
+
+                // 稿纸：一个可输入文本的空白区域（自动保存，按项目持久化）。
+                AnimatedVisibility(
+                    visible = showScratchpad,
+                    modifier = Modifier.fillMaxSize().zIndex(50f),
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120)),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .statusBarsPadding(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                                .height(52.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "稿纸",
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 18.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = "关闭",
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clickable(
+                                        interactionSource = remember {
+                                            androidx.compose.foundation.interaction
+                                                .MutableInteractionSource()
+                                        },
+                                        indication = null,
+                                    ) { showScratchpad = false }
+                                    .padding(8.dp),
+                            )
+                        }
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = scratchpadText,
+                            onValueChange = { scratchpadText = it },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 24.dp, vertical = 8.dp),
+                            textStyle = androidx.compose.ui.text.TextStyle(
+                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
+                                fontSize = editorPrefs.fontSizeSp.sp,
+                                lineHeight = (editorPrefs.fontSizeSp *
+                                    editorPrefs.lineSpacingMultiplier).sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            ),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(
+                                MaterialTheme.colorScheme.onBackground,
+                            ),
+                            decorationBox = { inner ->
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (scratchpadText.isEmpty()) {
+                                        Text(
+                                            text = "在此记录灵感…",
+                                            fontFamily = FontFamily.Serif,
+                                            fontSize = editorPrefs.fontSizeSp.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                    }
                 }
 
                 // 搜索 / 替换面板（工具菜单「搜索」「替换」打开）：淡入淡出（与工具菜单一致）。
