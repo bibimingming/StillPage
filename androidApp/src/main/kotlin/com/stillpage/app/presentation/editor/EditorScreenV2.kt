@@ -351,8 +351,12 @@ fun EditorScreenV2(
 
         // 后台预加载：一次遍历所有章节，产出目录数据与全书字数（不阻塞打开）。
         val ready = state as? EditorV2State.Ready ?: return@LaunchedEffect
+        val loadStartAt = System.currentTimeMillis()
         val loaded = withContext(Dispatchers.IO) {
-            val metadata = ChapterManager(access).readMetadata(ready.folder) ?: return@withContext null
+            // 优先复用加载阶段已读到的 metadata，避免重复读 project.json。
+            val metadata = EditorCache.metadata?.takeIf { EditorCache.isFor(projectId) }
+                ?: ChapterManager(access).readMetadata(ready.folder)
+                ?: return@withContext null
             // 目录缓存命中：直接复用（切换章节秒开目录）。
             val cachedCatalog = EditorCache.catalogFor(projectId)
             if (cachedCatalog != null && cachedCatalog.isNotEmpty() &&
@@ -385,15 +389,17 @@ fun EditorScreenV2(
                     "Stillpage",
                     "目录来源=内存缓存 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }}",
                 )
-                // 内存缓存命中：同时把磁盘缓存补齐（冷启动可用）。
+                // 内存缓存命中：仅当磁盘缓存缺失时才补齐（避免每次加载都写盘）。
                 runCatching {
-                    AppPreferences.setCatalogCache(
-                        context,
-                        projectId,
-                        kotlinx.serialization.json.Json.encodeToString(
-                            cachedCatalog,
-                        ),
-                    )
+                    if (AppPreferences.getCatalogCache(context, projectId).isNullOrEmpty()) {
+                        AppPreferences.setCatalogCache(
+                            context,
+                            projectId,
+                            kotlinx.serialization.json.Json.encodeToString(
+                                cachedCatalog,
+                            ),
+                        )
+                    }
                 }
                 return@withContext items to ready.totalWords
             }
@@ -507,8 +513,16 @@ fun EditorScreenV2(
                 val migrateAccess = rootRepository.openFileAccess()
                 if (migrateAccess != null && ready.folder.isNotBlank()) {
                     val manager = ChapterManager(migrateAccess)
-                    manager.ensureDefaultVolume(ready.folder)
-                    manager.readMetadata(ready.folder)
+                    val currentMeta = EditorCache.metadata
+                    val needsMigration = currentMeta == null ||
+                        currentMeta.volumes.isEmpty() ||
+                        currentMeta.chapters.any { it.volumeId == null }
+                    if (needsMigration) {
+                        manager.ensureDefaultVolume(ready.folder)
+                        manager.readMetadata(ready.folder)
+                    } else {
+                        currentMeta
+                    }
                 } else {
                     null
                 }
@@ -520,7 +534,8 @@ fun EditorScreenV2(
             catalogWords = loaded.first.associate { it.chapterId to it.words }
             android.util.Log.d(
                 "Stillpage",
-                "目录已加载: chapters=${loaded.first.size} wordsSum=${loaded.first.sumOf { it.words }}",
+                "目录已加载: chapters=${loaded.first.size} wordsSum=${loaded.first.sumOf { it.words }} " +
+                    "耗时=${System.currentTimeMillis() - loadStartAt}ms",
             )
             catalogExcerpts = loaded.first.associate { it.chapterId to it.excerpt }
             catalogEdited = loaded.first.associate { it.chapterId to it.editedAtMillis }
