@@ -191,6 +191,7 @@ fun EditorScreenV2(
     var menuExpanded by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var showReplace by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchGroups by remember {
         mutableStateOf<List<com.stillpage.core.domain.SearchChapterGroup>>(emptyList())
@@ -255,8 +256,8 @@ fun EditorScreenV2(
         numberingMode = AppPreferences.getNumberingMode(context)
     }
     // 全书搜索：输入防抖 300ms；IO 线程；优先内存缓存文本。
-    LaunchedEffect(showSearch, searchQuery, searchRefreshToken) {
-        if (!showSearch) return@LaunchedEffect
+    LaunchedEffect(showSearch || showReplace, searchQuery, searchRefreshToken) {
+        if (!showSearch && !showReplace) return@LaunchedEffect
         val q = searchQuery.trim()
         if (q.isEmpty()) {
             searchGroups = emptyList()
@@ -294,8 +295,8 @@ fun EditorScreenV2(
         expandedSearchChapters = emptySet()
         searchRunning = false
     }
-    LaunchedEffect(showSearch) {
-        if (!showSearch) {
+    LaunchedEffect(showSearch || showReplace) {
+        if (!showSearch && !showReplace) {
             // 等淡出动画（120ms）结束再清空，避免淡出时面板内容突变。
             kotlinx.coroutines.delay(200)
             searchQuery = ""
@@ -1373,7 +1374,16 @@ fun EditorScreenV2(
                                             snapshotFailed = true
                                         }
                                     }
-                                    for (ref in orderedChapters(meta)) {
+                                    if (snapshotFailed) {
+                                        android.util.Log.w(
+                                            "Stillpage", "替换前快照创建失败，已取消全书替换",
+                                        )
+                                    }
+                                    for (ref in if (snapshotFailed) {
+                                        emptyList()
+                                    } else {
+                                        orderedChapters(meta)
+                                    }) {
                                         if (ref.id == current.chapterId) {
                                             // 当前章：用内存编辑文本替换。
                                             val text = textState.text.toString()
@@ -1434,10 +1444,13 @@ fun EditorScreenV2(
                         } finally {
                             replaceRunning = false
                         }
-                        val message = buildString {
-                            append("已替换 $total 处")
-                            if (failedChapters > 0) append("（失败 $failedChapters 章）")
-                            if (wholeBook && snapshotFailed) append("，替换前快照创建失败")
+                        val message = if (wholeBook && snapshotFailed) {
+                            "替换前保护快照创建失败，已取消替换"
+                        } else {
+                            buildString {
+                                append("已替换 $total 处")
+                                if (failedChapters > 0) append("（失败 $failedChapters 章）")
+                            }
                         }
                         android.widget.Toast.makeText(
                             context, message, android.widget.Toast.LENGTH_SHORT,
@@ -2479,6 +2492,9 @@ fun EditorScreenV2(
                                                     if (label == "搜索") {
                                                         showToolMenu = false
                                                         showSearch = true
+                                                    } else if (label == "替换") {
+                                                        showToolMenu = false
+                                                        showReplace = true
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center,
@@ -2939,13 +2955,14 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 全书搜索面板（工具菜单「搜索」打开）：淡入淡出（与工具菜单一致）。
+                // 搜索 / 替换面板（工具菜单「搜索」「替换」打开）：淡入淡出（与工具菜单一致）。
                 AnimatedVisibility(
-                    visible = showSearch,
+                    visible = showSearch || showReplace,
                     modifier = Modifier.fillMaxSize().zIndex(40f),
                     enter = fadeIn(tween(160)),
                     exit = fadeOut(tween(120)),
                 ) {
+                    val replaceMode = showReplace
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -2954,7 +2971,10 @@ fun EditorScreenV2(
                                     androidx.compose.foundation.interaction.MutableInteractionSource()
                                 },
                                 indication = null,
-                            ) { showSearch = false },
+                            ) {
+                                showSearch = false
+                                showReplace = false
+                            },
                     ) {
                         Column(
                             modifier = Modifier
@@ -2973,6 +2993,7 @@ fun EditorScreenV2(
                                 placeholder = { Text("搜索全书关键词") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            if (replaceMode) {
                             androidx.compose.material3.OutlinedTextField(
                                 value = replaceQuery,
                                 onValueChange = { replaceQuery = it },
@@ -3054,6 +3075,7 @@ fun EditorScreenV2(
                                         }
                                         .padding(6.dp),
                                 )
+                            }
                             }
                             Text(
                                 text = when {
@@ -3158,6 +3180,7 @@ fun EditorScreenV2(
                                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f),
                                                     )
+                                                    if (replaceMode) {
                                                     Text(
                                                         text = "替换",
                                                         fontSize = 12.sp,
@@ -3172,6 +3195,7 @@ fun EditorScreenV2(
                                                             ) { replaceOneHit(hit) }
                                                             .padding(6.dp),
                                                     )
+                                                    }
                                                 }
                                             }
                                         }
@@ -3217,20 +3241,22 @@ fun EditorScreenV2(
                                                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f),
                                                         )
-                                                        Text(
-                                                            text = "替换",
-                                                            fontSize = 12.sp,
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier
-                                                                .clickable(
-                                                                    interactionSource = remember {
-                                                                        androidx.compose.foundation.interaction
-                                                                            .MutableInteractionSource()
-                                                                    },
-                                                                    indication = null,
-                                                                ) { replaceOneHit(hit) }
-                                                                .padding(6.dp),
-                                                        )
+                                                        if (replaceMode) {
+                                                            Text(
+                                                                text = "替换",
+                                                                fontSize = 12.sp,
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier
+                                                                    .clickable(
+                                                                        interactionSource = remember {
+                                                                            androidx.compose.foundation.interaction
+                                                                                .MutableInteractionSource()
+                                                                        },
+                                                                        indication = null,
+                                                                    ) { replaceOneHit(hit) }
+                                                                    .padding(6.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                                 }
