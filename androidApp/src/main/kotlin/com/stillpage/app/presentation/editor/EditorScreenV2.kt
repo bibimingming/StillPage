@@ -99,12 +99,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -948,8 +951,11 @@ fun EditorScreenV2(
                 val textSelectionColors = androidx.compose.foundation.text.selection.TextSelectionColors(
                     // 系统选择柄是独立 Popup 窗口（无法被工具栏/目录覆盖），改为透明并由自绘手柄替代。
                     handleColor = androidx.compose.ui.graphics.Color.Transparent,
-                    backgroundColor = LocalStillpageAccent.current.selection.copy(alpha = 0.25f),
+                    // 系统选区底色透明：改由屏幕级覆盖层自绘可见行，避免选区导致文本层每帧重绘。
+                    backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
                 )
+                // 正文文本 Box 在屏幕中的位置（选择高亮覆盖层用于坐标换算）。
+                var textBoxPosInRoot by remember { mutableStateOf(Offset.Zero) }
                 val textState = remember(current.chapterId) {
                     androidx.compose.foundation.text.input.TextFieldState(
                         initialText = current.text,
@@ -2138,7 +2144,11 @@ fun EditorScreenV2(
                             color = bodyTextColor,
                         )
                     }
-                    Box {
+                    Box(
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            textBoxPosInRoot = coords.positionInRoot()
+                        },
+                    ) {
                     BasicTextField(
                         state = textState,
                         textStyle = bodyTextStyle,
@@ -2239,14 +2249,13 @@ fun EditorScreenV2(
                             }
                         }
                     }
-                    }
-                    // 自绘手柄拖动热区：独立子组件读取布局/选区，
-                    // 避免每次文本布局变化都重组整个编辑器。
+                    // 手柄圆点 + 拖动热区：位于文本 Box 内（与正文同坐标系）。
                     if (!showCatalog) {
                         SelectionHandleLayer(
                             textState = textState,
                             layoutProvider = { layoutResult },
                         )
+                    }
                     }
                     }
                     // 底部色块：永久预留的键盘空间，点击可呼出输入法（无按压反馈）。
@@ -2265,6 +2274,14 @@ fun EditorScreenV2(
                             },
                     )
                 }
+                // 选择高亮覆盖层：系统选区底色透明，这里只画屏幕内可见行；
+                // 滚动/拖动时只重绘屏幕大小的层，不牵动文本层与整个编辑器。
+                SelectionHighlightOverlay(
+                    textState = textState,
+                    layoutProvider = { layoutResult },
+                    textBoxPosProvider = { textBoxPosInRoot },
+                    color = LocalStillpageAccent.current.selection.copy(alpha = 0.25f),
+                )
 
                 // 侧边滚动条（纯纯写作风格小块）：滚动时淡入、停止 0.1s 淡出。
                 var showScrollBar by remember { mutableStateOf(false) }
@@ -5273,5 +5290,49 @@ private fun HandleDot(
             radius = r,
             center = androidx.compose.ui.geometry.Offset(r, gap + r),
         )
+    }
+}
+
+
+/** 选择高亮覆盖层：屏幕级绘制，仅画可见行选区（选区滚出屏幕不绘制）。 */
+@Composable
+private fun SelectionHighlightOverlay(
+    textState: androidx.compose.foundation.text.input.TextFieldState,
+    layoutProvider: () -> androidx.compose.ui.text.TextLayoutResult?,
+    textBoxPosProvider: () -> Offset,
+    color: Color,
+) {
+    var overlayPos by remember { mutableStateOf(Offset.Zero) }
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords -> overlayPos = coords.positionInRoot() },
+    ) {
+        val sel = textState.selection
+        val s = minOf(sel.start, sel.end)
+        val e = maxOf(sel.start, sel.end)
+        if (e <= s) return@Canvas
+        val layout = layoutProvider() ?: return@Canvas
+        val textPos = textBoxPosProvider()
+        val relLeft = textPos.x - overlayPos.x
+        val relTop = textPos.y - overlayPos.y
+        val textLen = layout.layoutInput.text.length
+        val ss = s.coerceIn(0, textLen)
+        val ee = e.coerceIn(0, textLen)
+        if (ee <= ss) return@Canvas
+        val maxLine = (layout.lineCount - 1).coerceAtLeast(0)
+        val firstLine = layout.getLineForVerticalPosition(
+            (-relTop).coerceAtLeast(0f),
+        ).coerceIn(0, maxLine)
+        val lastLine = layout.getLineForVerticalPosition(
+            size.height - relTop,
+        ).coerceIn(firstLine, maxLine)
+        val visStart = maxOf(ss, layout.getLineStart(firstLine))
+        val visEnd = minOf(ee, layout.getLineEnd(lastLine))
+        if (visEnd <= visStart) return@Canvas
+        val path = layout.getPathForRange(visStart, visEnd)
+        translate(left = relLeft, top = relTop) {
+            drawPath(path = path, color = color)
+        }
     }
 }
