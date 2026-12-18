@@ -430,6 +430,11 @@ private fun EditorSettings(
     onNumberingChange: (Boolean) -> Unit,
 ) {
     SettingsPage {
+        SettingSwitch(
+            label = "回车自动缩进",
+            checked = autoIndent,
+            onChange = onAutoIndentChange,
+        )
         SettingSlider(
             label = "字号",
             valueLabel = "${current.fontSizeSp.toInt()} sp",
@@ -453,11 +458,6 @@ private fun EditorSettings(
             range = EditorPreferences.MIN_PADDING_DP.toFloat()..EditorPreferences.MAX_PADDING_DP.toFloat(),
             onChange = { onUpdate(current.withHorizontalPadding(it.toInt())) },
             onDragging = onSliderDragging,
-        )
-        SettingSwitch(
-            label = "回车自动缩进",
-            checked = autoIndent,
-            onChange = onAutoIndentChange,
         )
         SettingSwitch(
             label = if (numberingWholeBook) {
