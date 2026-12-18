@@ -601,3 +601,8 @@
   - 涉及文件：`StillpageTheme.kt`、`EditorScreenV2.kt`、`HomeScreen.kt`、`LibraryScreenV2.kt`、`SettingsScreen.kt`、`WriteHeatmap.kt`。
 - 验证：真机（Android 13）关闭动态取色（DataStore `dynamic_color_enabled=false`）后：背景 `#2A2A2A`、顶栏 `#1F1F1F`、顶栏图标灰白、加号白色（截图 `/tmp/now.png`，像素采样确认）；动态开启时 MD3 动态色保持（`/tmp/md3-editor.png`、`/tmp/md3-menu.png`）。
 - 提交：`514e181`；待用户验收后合并 master。
+
+### 2026-12-18 · 动态取色主题合并 master
+- 合并：`feature/dynamic-color-theme` 已合并回 `master`（fast-forward 至 `b06ed43`），包含 B 方案→完整 MD3 动态取色→关闭回退经典固定配色→去掉外观说明文字。
+- 合并后提交：`b06ed43 chore(settings): 去掉外观设置里动态取色的文字说明`。
+- 验证：`./gradlew :androidApp:assembleDebug` 通过；真机验证动态开（MD3 动态色）与动态关（经典固定配色）两种模式。
