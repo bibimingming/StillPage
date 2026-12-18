@@ -684,3 +684,19 @@
 - 脱敏与通用化：本机路径（JDK/SDK）、设备型号、临时截图路径引用批量通用化/改为「本地截图」；数据事故记录脱敏；历史文档顶部加注。
 - 任务状态：P09 更新为进行中（SP-0901 IN_PROGRESS、SP-0902 REVIEW、SP-0905 IN_PROGRESS）；删除已合并分支 `feature/dynamic-color-theme`。
 - 验证：`./gradlew :core:domain:test`（256 通过）；`./gradlew :androidApp:assembleDebug`、`:androidApp:assembleRelease`（无正式签名时回退 debug 签名）成功；从干净 clone（`git clone` 后仅补 `local.properties`）运行 `:core:domain:test :androidApp:assembleDebug` 成功，256 测试 0 失败，clone 中无 keystore/签名/正文/research 文件。
+
+### 2026-12-19 · 流畅度专项排查与优化（第一轮）
+- 排查发现的主要性能热点（代码分析）：
+  1. 输入路径每字符执行重活：全文 `WordCount`、目录摘要（全文 replace/trim）、目录列表重建、`EditorCache.rememberCatalog`；光标字数每次光标变化扫描全文；这些状态更新还会触发巨大的 `EditorScreenV2` 整函数重组。
+  2. 选择手柄拖动热区在组合中读取 `layoutResult` → 每次文本布局变化（每字符输入）重组整个编辑器。
+  3. 滚动条在组合中读取 `scrollBarX.value` / `scrollState.value`（条件与比例计算）→ 滚动/滑动动画每帧重组整个编辑器。
+  4. 搜索结果列表用 `Column + verticalScroll` 全量渲染所有章节与片段 → 结果多时卡顿。
+  5. 后续待办：IME inset 在组合中读取（键盘动画每帧重组）、自绘 Canvas 整层每帧重绘（光标呼吸动画/搜索高亮路径）、巨型 composable 拆分、长文本 Compose `BasicTextField` 重排开销（与原生 EditText 的根本差距评估）。
+- 第一轮已优化：
+  1. 输入节流：字数/目录摘要/目录缓存更新延后到输入停止 150ms（`collectLatest + delay`）；光标字数 120ms；摘要只取前 200 字符；目录缓存改用 `buildCatalogFromSources` 直接由最新 maps 构建。
+  2. 正文 `TextStyle` 用 `remember`（字体/字号/行距/颜色变化才重建）。
+  3. 滚动条抽为独立子组件 `EditorScrollBar`：滚动位置在 `offset {}` 布局阶段读取；显隐动画只重组该子组件。
+  4. 选择手柄热区抽为 `SelectionHandleLayer`（布局/选区在子组件读取），消除每次布局变化重组整个编辑器。
+  5. 搜索结果改 `LazyColumn`（每组一个 item，组内保留展开/收起动画与折叠状态）。
+- 验证：`./gradlew :androidApp:assembleDebug` 成功；`./gradlew :core:domain:test` 256 通过；已安装；流畅度效果待负责人在真机对比验收（建议场景：长章连续输入、滚动、目录滚动、搜索结果多、键盘弹出/收起、朗读滚动）。
+- 提交：`2802e44`（第一轮优化）；图标改为「页」：`42607b4`。
