@@ -3020,78 +3020,95 @@ fun EditorScreenV2(
                     )
                 }
 
-                // 稿纸：一个可输入文本的空白区域（自动保存，按项目持久化）。
+                // 稿纸：与搜索/替换相同的悬浮面板（自动保存，按项目持久化）。
                 AnimatedVisibility(
                     visible = showScratchpad,
                     modifier = Modifier.fillMaxSize().zIndex(50f),
                     enter = fadeIn(tween(160)),
                     exit = fadeOut(tween(120)),
                 ) {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .statusBarsPadding(),
+                            .clickable(
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { showScratchpad = false },
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 20.dp, end = 20.dp, top = 80.dp)
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 10.dp)
-                                .height(52.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                                .softShadow(cornerRadius = 14.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(8.dp),
                         ) {
-                            Text(
-                                text = "稿纸",
-                                fontFamily = FontFamily.Serif,
-                                fontSize = 18.sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                text = "关闭",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Row(
                                 modifier = Modifier
-                                    .clickable(
-                                        interactionSource = remember {
-                                            androidx.compose.foundation.interaction
-                                                .MutableInteractionSource()
-                                        },
-                                        indication = null,
-                                    ) { showScratchpad = false }
-                                    .padding(8.dp),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "稿纸",
+                                    fontFamily = FontFamily.Serif,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Text(
+                                    text = "关闭",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) { showScratchpad = false }
+                                        .padding(6.dp),
+                                )
+                            }
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = scratchpadText,
+                                onValueChange = { scratchpadText = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 200.dp, max = 420.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                textStyle = androidx.compose.ui.text.TextStyle(
+                                    fontFamily =
+                                        com.stillpage.app.presentation.theme.StillpageSerif,
+                                    fontSize = editorPrefs.fontSizeSp.sp,
+                                    lineHeight = (editorPrefs.fontSizeSp *
+                                        editorPrefs.lineSpacingMultiplier).sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                ),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(
+                                    MaterialTheme.colorScheme.onBackground,
+                                ),
+                                decorationBox = { inner ->
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        if (scratchpadText.isEmpty()) {
+                                            Text(
+                                                text = "在此记录灵感…",
+                                                fontFamily = FontFamily.Serif,
+                                                fontSize = editorPrefs.fontSizeSp.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                },
                             )
                         }
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = scratchpadText,
-                            onValueChange = { scratchpadText = it },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 24.dp, vertical = 8.dp),
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
-                                fontSize = editorPrefs.fontSizeSp.sp,
-                                lineHeight = (editorPrefs.fontSizeSp *
-                                    editorPrefs.lineSpacingMultiplier).sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            ),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(
-                                MaterialTheme.colorScheme.onBackground,
-                            ),
-                            decorationBox = { inner ->
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    if (scratchpadText.isEmpty()) {
-                                        Text(
-                                            text = "在此记录灵感…",
-                                            fontFamily = FontFamily.Serif,
-                                            fontSize = editorPrefs.fontSizeSp.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    inner()
-                                }
-                            },
-                        )
                     }
                 }
 
