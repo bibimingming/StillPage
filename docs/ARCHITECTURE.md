@@ -1,6 +1,6 @@
 # 架构与包结构
 
-> 反映当前实现（v1.0.0）。历史规划见 `docs/PRODUCT_ARCHITECTURE.md` 与 `docs/TECHNICAL_DECISIONS.md`。
+> 反映当前实现（v1.0.1）。历史规划见 `docs/PRODUCT_ARCHITECTURE.md` 与 `docs/TECHNICAL_DECISIONS.md`。
 
 ## 1. 模块
 

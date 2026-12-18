@@ -880,6 +880,10 @@ fun EditorScreenV2(
                 ) {
                     FunctionMenu(
                         modifier = Modifier.softShadow(cornerRadius = 10.dp),
+                        // 编辑器专用菜单：在通用 6 项基础上增加「导出」。
+                        items = listOf(
+                            "创建新章", "设置", "书库", "统计", "快照", "导出", "创建新书",
+                        ),
                         onLongSelect = { label ->
                             if (label == "创建新章") {
                                 menuExpanded = false
@@ -2515,9 +2519,15 @@ fun EditorScreenV2(
                                 showExportDialog = false
                                 val ready = state as? EditorV2State.Ready
                                 if (ready != null) {
-                                    exportLauncher.launch(
-                                        "${stripChapterNumber(ready.projectTitle)}.txt",
-                                    )
+                                    scope.launch {
+                                        // 导出前先保存当前章节，确保导出的全书内容是最新的。
+                                        withContext(kotlinx.coroutines.NonCancellable) {
+                                            runCatching { doSave() }
+                                        }
+                                        exportLauncher.launch(
+                                            "${stripChapterNumber(ready.projectTitle)}.txt",
+                                        )
+                                    }
                                 }
                             }) { Text("导出") }
                         },
@@ -4205,6 +4215,10 @@ fun EditorScreenV2(
                                     } else {
                                         action()
                                     }
+                                }
+                                "导出" -> {
+                                    // 导出整本 TXT：先弹确认/选项框，确认时保存当前章后再合并导出。
+                                    showExportDialog = true
                                 }
                                 "创建新书" -> navigateAfterSave { onOpenLibraryWithCreate() }
                                 else -> Unit
