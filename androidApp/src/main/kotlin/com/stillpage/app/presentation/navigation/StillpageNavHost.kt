@@ -19,10 +19,8 @@ import com.stillpage.app.presentation.home.HomeScreen
 import com.stillpage.app.presentation.settings.SettingsScreen
 import com.stillpage.app.presentation.snapshots.SnapshotsScreen
 import com.stillpage.app.presentation.library.LibraryScreenV2
-import com.stillpage.app.presentation.prototype.PrototypeScreen
 import com.stillpage.app.presentation.statistics.GlobalStatisticsScreen
 import com.stillpage.app.presentation.statistics.ProjectStatisticsScreen
-import com.stillpage.app.presentation.works.WorksScreen
 
 /** 应用路由。 */
 object Routes {
@@ -32,8 +30,6 @@ object Routes {
     fun library(create: Boolean = false): String =
         if (create) "library?create=true" else "library"
     const val EDITOR = "editor"
-    const val WORKS = "works"
-    const val PROTOTYPE = "prototype"
     const val STATISTICS = "statistics"
     const val SETTINGS = "settings"
     const val SNAPSHOTS = "snapshots"
@@ -192,12 +188,6 @@ fun StillpageNavHost() {
                 onBack = { navController.popBackStack() },
             )
         }
-        composable(Routes.WORKS) {
-            WorksScreen(
-                onBack = { navController.popBackStack() },
-                onOpenGlobalStatistics = { navController.navigate(Routes.STATISTICS_ALL) },
-            )
-        }
         composable(Routes.STATISTICS_ALL) {
             GlobalStatisticsScreen(onBack = { navController.popBackStack() })
         }
@@ -206,9 +196,6 @@ fun StillpageNavHost() {
         }
         composable(Routes.SNAPSHOTS) {
             SnapshotsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Routes.PROTOTYPE) {
-            PrototypeScreen(onBack = { navController.popBackStack() })
         }
     }
 }

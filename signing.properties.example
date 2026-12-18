@@ -1,0 +1,7 @@
+# 正式发布签名配置模板。
+# 复制为仓库根目录的 signing.properties（.gitignore 已忽略，切勿提交）并填写真实值。
+# storeFile 相对于仓库根目录，或填写绝对路径。
+storeFile=release.keystore
+storePassword=your-store-password
+keyAlias=stillpage
+keyPassword=your-key-password
