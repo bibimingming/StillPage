@@ -1728,13 +1728,14 @@ fun EditorScreenV2(
                         }
                     }
                 }
-                // 光标位置字数（光标前累计字数，实时）。
+                // 光标位置字数（光标前累计字数）：防抖 120ms，避免每次光标移动/输入都扫描全文。
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow {
-                        val cursor = textState.selection.start
-                            .coerceIn(0, textState.text.toString().length)
-                        textState.text.toString().substring(0, cursor) to cursor
-                    }.collect { (before, _) ->
+                        val text = textState.text.toString()
+                        val cursor = textState.selection.start.coerceIn(0, text.length)
+                        text.substring(0, cursor)
+                    }.collectLatest { before ->
+                        kotlinx.coroutines.delay(120)
                         cursorWords = WordCount.count(before)
                     }
                 }
@@ -1773,22 +1774,35 @@ fun EditorScreenV2(
                                     return@collect
                                 }
                             }
+                        }
+                }
+
+                // 字数与目录摘要：输入停止 150ms 后再计算（避免每字符扫描全文、重建目录与缓存）。
+                LaunchedEffect(textState) {
+                    androidx.compose.runtime.snapshotFlow { textState.text.toString() }
+                        .collectLatest { value ->
+                            kotlinx.coroutines.delay(150)
                             val words = WordCount.count(value)
                             currentWords = words
+                            val excerpt = value.take(200).replace('\n', ' ').trim().take(60)
                             catalogWords = catalogWords + (current.chapterId to words)
-                            catalogExcerpts = catalogExcerpts + (
-                                current.chapterId to value.replace("\n", " ").trim().take(60)
-                            )
+                            catalogExcerpts = catalogExcerpts + (current.chapterId to excerpt)
                             // 仅在元数据已加载时同步目录缓存；否则会把初始空目录写进缓存。
-                            if (catalogMeta != null) {
-                                EditorCache.rememberCatalog(
-                                    projectId,
-                                    catalogItems.map { i ->
-                                        CatalogCacheItem(i.chapterId, i.title, i.excerpt, i.words,
-                                            i.volumeId, i.numberLabel, i.editedAtMillis)
-                                    },
-                                )
-                            }
+                            val meta = catalogMeta ?: return@collectLatest
+                            EditorCache.rememberCatalog(
+                                projectId,
+                                buildCatalogFromSources(
+                                    meta = meta,
+                                    words = catalogWords,
+                                    excerpts = catalogExcerpts,
+                                    edited = catalogEdited,
+                                    numberingMode = numberingMode,
+                                    currentChapterId = chapterIdParam.orEmpty(),
+                                ).map { i ->
+                                    CatalogCacheItem(i.chapterId, i.title, i.excerpt, i.words,
+                                        i.volumeId, i.numberLabel, i.editedAtMillis)
+                                },
+                            )
                         }
                 }
 
@@ -2089,15 +2103,24 @@ fun EditorScreenV2(
                     val bodyFontFamily = remember(editorPrefs.customFontFile, editorPrefs.fontFamily) {
                         resolveEditorFontFamily(context, editorPrefs)
                     }
-                    Box {
-                    BasicTextField(
-                        state = textState,
-                        textStyle = androidx.compose.ui.text.TextStyle(
+                    val bodyTextColor = MaterialTheme.colorScheme.onBackground
+                    val bodyTextStyle = remember(
+                        bodyFontFamily,
+                        editorPrefs.fontSizeSp,
+                        editorPrefs.lineSpacingMultiplier,
+                        bodyTextColor,
+                    ) {
+                        androidx.compose.ui.text.TextStyle(
                             fontFamily = bodyFontFamily,
                             fontSize = editorPrefs.fontSizeSp.sp,
                             lineHeight = (editorPrefs.fontSizeSp * editorPrefs.lineSpacingMultiplier).sp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        ),
+                            color = bodyTextColor,
+                        )
+                    }
+                    Box {
+                    BasicTextField(
+                        state = textState,
+                        textStyle = bodyTextStyle,
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(editorFocusRequester)
@@ -2236,55 +2259,13 @@ fun EditorScreenV2(
                         }
                     }
                     }
-                    // 自绘手柄拖动热区（仅手柄附近可交互，不拦截正文点击）。
+                    // 自绘手柄拖动热区：独立子组件读取布局/选区，
+                    // 避免每次文本布局变化都重组整个编辑器。
                     if (!showCatalog) {
-                        val layoutNow = layoutResult
-                        if (layoutNow != null) {
-                            val selNow = textState.selection
-                            val textLenNow = textState.text.toString().length
-                            val sStartNow = minOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
-                            val sEndNow = maxOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
-                            if (sEndNow > sStartNow) {
-                                val r = with(density) { 8.dp.toPx() }
-                                val gap = with(density) { 2.dp.toPx() }
-                                val sr = layoutNow.getCursorRect(sStartNow)
-                                val er = layoutNow.getCursorRect(sEndNow)
-                                val startCenter = androidx.compose.ui.geometry.Offset(
-                                    sr.left, sr.bottom + gap + r,
-                                )
-                                val endCenter = androidx.compose.ui.geometry.Offset(
-                                    er.left, er.bottom + gap + r,
-                                )
-                                SelectionHandleDragBox(
-                                    center = startCenter,
-                                    layout = layoutNow,
-                                    isStart = true,
-                                    selectionStart = sStartNow,
-                                    selectionEnd = sEndNow,
-                                    textLength = textLenNow,
-                                    onSelection = { a, b ->
-                                        textState.edit {
-                                            this.selection =
-                                                androidx.compose.ui.text.TextRange(a, b)
-                                        }
-                                    },
-                                )
-                                SelectionHandleDragBox(
-                                    center = endCenter,
-                                    layout = layoutNow,
-                                    isStart = false,
-                                    selectionStart = sStartNow,
-                                    selectionEnd = sEndNow,
-                                    textLength = textLenNow,
-                                    onSelection = { a, b ->
-                                        textState.edit {
-                                            this.selection =
-                                                androidx.compose.ui.text.TextRange(a, b)
-                                        }
-                                    },
-                                )
-                            }
-                        }
+                        SelectionHandleLayer(
+                            textState = textState,
+                            layoutProvider = { layoutResult },
+                        )
                     }
                     }
                     // 底部色块：永久预留的键盘空间，点击可呼出输入法（无按压反馈）。
@@ -2347,87 +2328,15 @@ fun EditorScreenV2(
                         )
                     }
                 }
-                if (showScrollBar || scrollBarX.value < 319f) {
-                    val max = scrollState.maxValue
-                    val containerH = screenHeightPx.toFloat()
-                    val blockH = 56.dp
-                    val blockHPx = with(density) { blockH.toPx() }
-                    val ratio = if (max > 0) {
-                        (scrollState.value / max.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    val blockOffsetPx = ratio * (containerH - blockHPx).coerceAtLeast(0f)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset { IntOffset(scrollBarX.value.dp.roundToPx(), blockOffsetPx.toInt()) }
-                            .padding(end = 2.dp)
-                            .width(28.dp)
-                            .height(blockH)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(LocalStillpageAccent.current.scrollbarTrack)
-                            .pointerInput(max) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        dragAccum = 0f
-                                        scrollBarDragging = true
-                                        showScrollBar = true
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragAccum += amount.y
-                                        if (max > 0) {
-                                            val trackH = (containerH - blockHPx)
-                                                .coerceAtLeast(1f)
-                                            val delta = (dragAccum / trackH * max).toInt()
-                                            scope.launch {
-                                                scrollState.scrollTo(
-                                                    (scrollState.value + delta)
-                                                        .coerceIn(0, max),
-                                                )
-                                            }
-                                            dragAccum = 0f
-                                        }
-                                    },
-                                    onDragEnd = { scrollBarDragging = false },
-                                    onDragCancel = { scrollBarDragging = false },
-                                )
-                            },
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = "\u25B2",
-                                fontSize = 10.sp,
-                                color = LocalStillpageAccent.current.cursor,
-                                modifier = Modifier.clickable {
-                                    scope.launch {
-                                        scrollState.animateScrollTo(
-                                            (scrollState.value - 600).coerceAtLeast(0),
-                                        )
-                                    }
-                                },
-                            )
-                            Text(
-                                text = "\u25BC",
-                                fontSize = 10.sp,
-                                color = LocalStillpageAccent.current.cursor,
-                                modifier = Modifier.clickable {
-                                    scope.launch {
-                                        scrollState.animateScrollTo(
-                                            (scrollState.value + 600)
-                                                .coerceAtMost(scrollState.maxValue),
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
+                EditorScrollBar(
+                    scrollState = scrollState,
+                    showScrollBar = showScrollBar,
+                    onShowScrollBar = { showScrollBar = it },
+                    onDraggingChange = { scrollBarDragging = it },
+                    scrollBarX = scrollBarX,
+                    screenHeightPx = screenHeightPx,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
 
                 // 底部工具栏：全宽、高度减半；仅键盘弹出时显示，随键盘同步出现/消失。
                 AnimatedVisibility(
@@ -3906,14 +3815,15 @@ fun EditorScreenV2(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             )
                             if (searchGroups.isNotEmpty()) {
-                                // 普通 Column + 滚动：分组展开状态的读取在组合中可观察（LazyColumn DSL
-                                // 内读取状态不会触发 item 列表更新）。
-                                Column(
-                                    modifier = Modifier
-                                        .heightIn(max = 400.dp)
-                                        .verticalScroll(rememberScrollState()),
+                                // LazyColumn：结果多时只组合可见项；每组折叠状态在 item 内读取
+                                //（可观察，保留展开/收起动画）。
+                                androidx.compose.foundation.lazy.LazyColumn(
+                                    modifier = Modifier.heightIn(max = 400.dp),
                                 ) {
-                                    searchGroups.forEach { group ->
+                                    items(
+                                        items = searchGroups,
+                                        key = { it.chapterId },
+                                    ) { group ->
                                         val expanded = group.chapterId in expandedSearchChapters
                                         val firstTwo = group.hits.take(2)
                                         val restHits = group.hits.drop(2)
@@ -5180,4 +5090,154 @@ private fun highlightSearchContext(
             start = i + needle.length.coerceAtLeast(1)
         }
     }
+}
+
+
+/** 侧边滚动条（独立子组件）：滚动/动画时只重组本组件，避免牵动整个编辑器。 */
+@Composable
+private fun EditorScrollBar(
+    scrollState: androidx.compose.foundation.ScrollState,
+    showScrollBar: Boolean,
+    onShowScrollBar: (Boolean) -> Unit,
+    onDraggingChange: (Boolean) -> Unit,
+    scrollBarX: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    screenHeightPx: Int,
+    modifier: Modifier = Modifier,
+) {
+    if (!(showScrollBar || scrollBarX.value < 319f)) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scope = rememberCoroutineScope()
+    var dragAccum by remember { mutableStateOf(0f) }
+    val containerH = screenHeightPx.toFloat()
+    val blockH = 56.dp
+    val blockHPx = with(density) { blockH.toPx() }
+    Box(
+        modifier = modifier
+            .offset {
+                val max = scrollState.maxValue
+                val ratio = if (max > 0) {
+                    (scrollState.value / max.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                IntOffset(
+                    scrollBarX.value.dp.roundToPx(),
+                    (ratio * (containerH - blockHPx).coerceAtLeast(0f)).toInt(),
+                )
+            }
+            .padding(end = 2.dp)
+            .width(28.dp)
+            .height(blockH)
+            .clip(RoundedCornerShape(10.dp))
+            .background(LocalStillpageAccent.current.scrollbarTrack)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = {
+                        dragAccum = 0f
+                        onDraggingChange(true)
+                        onShowScrollBar(true)
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        dragAccum += amount.y
+                        val max = scrollState.maxValue
+                        if (max > 0) {
+                            val trackH = (containerH - blockHPx).coerceAtLeast(1f)
+                            val delta = (dragAccum / trackH * max).toInt()
+                            scope.launch {
+                                scrollState.scrollTo(
+                                    (scrollState.value + delta).coerceIn(0, max),
+                                )
+                            }
+                            dragAccum = 0f
+                        }
+                    },
+                    onDragEnd = { onDraggingChange(false) },
+                    onDragCancel = { onDraggingChange(false) },
+                )
+            },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "\u25B2",
+                fontSize = 10.sp,
+                color = LocalStillpageAccent.current.cursor,
+                modifier = Modifier.clickable {
+                    scope.launch {
+                        scrollState.animateScrollTo(
+                            (scrollState.value - 600).coerceAtLeast(0),
+                        )
+                    }
+                },
+            )
+            Text(
+                text = "\u25BC",
+                fontSize = 10.sp,
+                color = LocalStillpageAccent.current.cursor,
+                modifier = Modifier.clickable {
+                    scope.launch {
+                        scrollState.animateScrollTo(
+                            (scrollState.value + 600).coerceAtMost(scrollState.maxValue),
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+
+
+/** 自绘选择手柄拖动热区：独立读取布局与选区状态，避免牵动整个编辑器重组。 */
+@Composable
+private fun SelectionHandleLayer(
+    textState: androidx.compose.foundation.text.input.TextFieldState,
+    layoutProvider: () -> androidx.compose.ui.text.TextLayoutResult?,
+) {
+    val layoutNow = layoutProvider() ?: return
+    val selNow = textState.selection
+    val textLenNow = textState.text.toString().length
+    val sStartNow = minOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
+    val sEndNow = maxOf(selNow.start, selNow.end).coerceIn(0, textLenNow)
+    if (sEndNow <= sStartNow) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val r = with(density) { 8.dp.toPx() }
+    val gap = with(density) { 2.dp.toPx() }
+    val sr = layoutNow.getCursorRect(sStartNow)
+    val er = layoutNow.getCursorRect(sEndNow)
+    val startCenter = androidx.compose.ui.geometry.Offset(
+        sr.left, sr.bottom + gap + r,
+    )
+    val endCenter = androidx.compose.ui.geometry.Offset(
+        er.left, er.bottom + gap + r,
+    )
+    SelectionHandleDragBox(
+        center = startCenter,
+        layout = layoutNow,
+        isStart = true,
+        selectionStart = sStartNow,
+        selectionEnd = sEndNow,
+        textLength = textLenNow,
+        onSelection = { a, b ->
+            textState.edit {
+                this.selection = androidx.compose.ui.text.TextRange(a, b)
+            }
+        },
+    )
+    SelectionHandleDragBox(
+        center = endCenter,
+        layout = layoutNow,
+        isStart = false,
+        selectionStart = sStartNow,
+        selectionEnd = sEndNow,
+        textLength = textLenNow,
+        onSelection = { a, b ->
+            textState.edit {
+                this.selection = androidx.compose.ui.text.TextRange(a, b)
+            }
+        },
+    )
 }
