@@ -730,3 +730,11 @@
 - 真机安装（HONOR 真机 / Android 13）：旧 debug 版与发布签名不一致无法覆盖，已卸载旧版后安装正式包成功；`versionName=1.0.0`；启动 `MainActivity` 正常，无崩溃日志。
 - 卸载影响：应用私有数据（DataStore 设置、导入字体、目录选择记忆、稿纸/自定义分隔、缓存）重置；小说库文件在 SAF 外部目录不受影响，需在书库重新选择小说库目录；旧 debug 数据已备份到本机（不入库，仅本地参考）。
 - 后续：关于页「项目地址」待上传 GitHub 后回填；打 tag `v1.0.0` 发布 Release 并附签名 APK；后续版本升级必须沿用同一 keystore。
+
+### 2026-12-19 · 1.0.0 发布版默认值修复（默认暗色 + 默认宋体）
+- 问题：首次打开为动态取色（应为固定暗色经典主题）；编辑器默认正文字体为系统字体（应为宋体）。
+- 修复：
+  1. `DYNAMIC_COLOR_DEFAULT` 由 `true` 改为 `false`：首次打开默认固定暗色经典主题；设置→外观仍可开启动态取色（Android 12+；用户手动开启过的偏好保留）。
+  2. `getEditorPreferences` 字体缺省逻辑由 `else -> SANS` 改为默认 `SERIF`（宋体）；新增一次性迁移 `editor_font_default_migrated`：旧版本默认值写入的 SANS 视为默认值迁移回宋体，之后用户主动选择黑体/系统字体照常保存生效。
+- 重新构建 release（同一正式签名）：覆盖安装到真机成功（保留数据，versionName 1.0.0，启动正常无崩溃）；APK SHA-256 `001320e631e2227fcf1c33c65ec7d9ac94f2eb3637ec2f04b4be014727143859`。
+- 验证：`./gradlew :core:domain:test` 256 通过；`assembleDebug`、`assembleRelease` 成功；已覆盖安装；真机效果待负责人确认。

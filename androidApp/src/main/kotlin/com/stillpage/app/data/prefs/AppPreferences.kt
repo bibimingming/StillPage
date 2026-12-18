@@ -35,6 +35,7 @@ object AppPreferences {
     private val EDITOR_LINE_SPACING = floatPreferencesKey("editor_line_spacing")
     private val EDITOR_PADDING = intPreferencesKey("editor_padding_dp")
     private val EDITOR_FONT_FAMILY = stringPreferencesKey("editor_font_family")
+    private val EDITOR_FONT_DEFAULT_MIGRATED = booleanPreferencesKey("editor_font_default_migrated")
     private val EDITOR_CUSTOM_FONT = stringPreferencesKey("editor_custom_font")
     private val TYPEWRITER_MODE = booleanPreferencesKey("editor_typewriter_mode")
     private val EDITOR_FULLSCREEN = booleanPreferencesKey("editor_fullscreen")
@@ -233,8 +234,8 @@ object AppPreferences {
             preferences[SHOW_CHAPTER_META] = show
         }
     }
-    /** 动态取色默认值：开（Android 12+ 跟随系统主题色；低版本自动回退固定配色）。 */
-    const val DYNAMIC_COLOR_DEFAULT = true
+    /** 动态取色默认值：关（默认使用固定暗色经典主题；用户可在设置→外观中开启，Android 12+ 才生效）。 */
+    const val DYNAMIC_COLOR_DEFAULT = false
 
     /** 是否启用动态取色（控件/强调色跟随系统主题色，正文保持中性深灰）。 */
     suspend fun getDynamicColorEnabled(context: Context): Boolean =
@@ -435,12 +436,38 @@ object AppPreferences {
                 ?: EditorPreferences.DEFAULT_LINE_SPACING,
             horizontalPaddingDp = preferences[EDITOR_PADDING]
                 ?: EditorPreferences.DEFAULT_PADDING_DP,
-            fontFamily = when (preferences[EDITOR_FONT_FAMILY]) {
-                EditorFontFamily.SERIF.name -> EditorFontFamily.SERIF
-                else -> EditorFontFamily.SANS
-            },
+            fontFamily = resolveFontFamily(context, preferences),
             customFontFile = preferences[EDITOR_CUSTOM_FONT]?.takeIf { it.isNotBlank() },
         )
+    }
+
+    /**
+     * 正文字体默认值：宋体（SERIF）。
+     * 旧版本把「系统字体（SANS）」当作默认值写进偏好；这里做一次性迁移，把旧默认值改回宋体，
+     * 之后用户主动选择的字体（宋体/黑体/系统）照常保存生效。
+     */
+    private suspend fun resolveFontFamily(
+        context: Context,
+        preferences: androidx.datastore.preferences.core.Preferences,
+    ): EditorFontFamily {
+        val raw = preferences[EDITOR_FONT_FAMILY]
+        val migrated = preferences[EDITOR_FONT_DEFAULT_MIGRATED] ?: false
+        if (migrated) {
+            return if (raw == EditorFontFamily.SANS.name) {
+                EditorFontFamily.SANS
+            } else {
+                EditorFontFamily.SERIF
+            }
+        }
+        // 未迁移：旧默认（未写入或写入 SANS）统一回宋体；宋体保持。
+        val family = EditorFontFamily.SERIF
+        runCatching {
+            context.stillpagePrefs.edit { store ->
+                store[EDITOR_FONT_FAMILY] = family.name
+                store[EDITOR_FONT_DEFAULT_MIGRATED] = true
+            }
+        }
+        return family
     }
 
     suspend fun getEditorPosition(context: Context, chapterId: String): EditorPosition? {
