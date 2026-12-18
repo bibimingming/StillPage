@@ -210,10 +210,6 @@ private fun StatisticsContent(state: StatisticsState.Loaded) {
     var yearMenuExpanded by remember { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(state.project.projectId.value) {
         val counts = AppPreferences.getDailyWordCounts(context, state.project.projectId.value)
-        android.util.Log.d(
-            "StillpagePerf",
-            "heatmap counts=${counts.size} keys=${counts.keys} today=${java.time.LocalDate.now()}",
-        )
         dayCounts.clear()
         dayCounts.putAll(counts)
     }

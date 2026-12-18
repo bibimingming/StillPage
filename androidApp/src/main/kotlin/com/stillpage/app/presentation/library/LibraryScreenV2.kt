@@ -107,7 +107,6 @@ fun LibraryScreenV2(
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        android.util.Log.d("Stillpage", "导入: launcher 回调 uri=$uri")
         if (uri == null) {
             android.widget.Toast.makeText(
                 context, "未选择文件", android.widget.Toast.LENGTH_SHORT,
@@ -129,14 +128,12 @@ fun LibraryScreenV2(
                     ).show()
                     return@launch
                 }
-                android.util.Log.d("Stillpage", "导入: 读取 ${text.length} 字符")
                 val chapters = withContext(Dispatchers.IO) {
                     com.stillpage.core.domain.TxtChapterParser.parse(text)
                 }
                 importTotal = chapters.size
                 importDone = 0
                 importing = true
-                android.util.Log.d("Stillpage", "导入: 解析 ${chapters.size} 章")
                 if (chapters.isEmpty()) {
                     android.widget.Toast.makeText(
                         context, "未识别到章节内容", android.widget.Toast.LENGTH_SHORT,
@@ -286,7 +283,6 @@ fun LibraryScreenV2(
                     }
                 }
                 importing = false
-                android.util.Log.d("Stillpage", "导入: 完成 folder=${created.folder}")
                 cards = loadCards(context, rootRepository)
                 android.widget.Toast.makeText(
                     context,
@@ -331,7 +327,6 @@ fun LibraryScreenV2(
                 com.stillpage.app.data.prefs.AppPreferences.getChapterWordsMap(context)
             }.getOrDefault(emptyMap<kotlin.String, kotlin.Int>())
         }
-        android.util.Log.d("Stillpage", "书库加载: cards=${cards.size}")
         // 快照当前列表：后台填充期间列表可能被删除/重排，更新时按项目 ID 匹配。
         val initialCards = cards
         for (card in initialCards) {
@@ -480,10 +475,6 @@ fun LibraryScreenV2(
                                             now,
                                         )
                                     }
-                                    android.util.Log.d(
-                                        "Stillpage",
-                                        "书库点击: title=${card.project.title} id=${card.project.projectId.value}",
-                                    )
                                     onOpenEditor(card.project.projectId.value)
                                 },
                                 onLongClick = { actionCard = card },
@@ -697,10 +688,6 @@ fun LibraryScreenV2(
                                 }.onFailure {
                                     android.util.Log.w("Stillpage", "删除后清理项目缓存失败", it)
                                 }
-                                android.util.Log.d(
-                                    "Stillpage",
-                                    "书库删除: 本地移除后 cards=${cards.size} 字数=${cards.map { it.wordCount }}",
-                                )
                                 android.widget.Toast.makeText(
                                     context, "已删除", android.widget.Toast.LENGTH_SHORT,
                                 ).show()
@@ -780,7 +767,6 @@ fun LibraryScreenV2(
                     androidx.compose.material3.TextButton(
                         onClick = {
                             showCreateDialog = false
-                            android.util.Log.d("Stillpage", "导入: 打开文件选择器")
                             importLauncher.launch(arrayOf("text/plain"))
                         },
                     ) { Text("导入 TXT") }

@@ -230,15 +230,10 @@ fun EditorScreenV2(
     // 打开目录时刷新章节编辑时间。
     LaunchedEffect(showCatalog) {
         if (showCatalog) {
-            android.util.Log.d(
-                "Stillpage",
-                "目录面板打开: items=${catalogItems.size} volumes=${catalogVolumes.size}",
-            )
             if (catalogItems.isNotEmpty()) {
                 val editedMap = withContext(Dispatchers.IO) {
                     AppPreferences.getChapterEditedMap(context)
                 }
-                android.util.Log.d("StillpagePerf", "editedMap size=${editedMap.size} keys=${editedMap.keys}")
                 catalogEdited = editedMap
             }
         }
@@ -247,10 +242,6 @@ fun EditorScreenV2(
         // 切换项目时先重置状态（避免显示上一个项目内容）。
         val loadStartMs = System.currentTimeMillis()
         state = EditorV2State.Loading
-        android.util.Log.d(
-            "Stillpage",
-            "编辑器加载: projectId=$projectId chapterId=$chapterIdParam",
-        )
         val id = runCatching { com.stillpage.core.domain.ProjectId.fromPersisted(projectId) }.getOrNull()
         if (id == null) {
             state = EditorV2State.Failed("项目标识非法")
@@ -391,10 +382,6 @@ fun EditorScreenV2(
             )
         }
         currentWords = (state as? EditorV2State.Ready)?.let { WordCount.count(it.text) } ?: 0
-        android.util.Log.d(
-            "Stillpage",
-            "加载阶段完成: 耗时=${System.currentTimeMillis() - loadStartMs}ms",
-        )
         // 记录最后编辑章节（下次启动/从书库打开时恢复）。
         (state as? EditorV2State.Ready)?.let { readyState ->
             runCatching {
@@ -438,10 +425,6 @@ fun EditorScreenV2(
                         editedAtMillis = c.editedAtMillis,
                     )
                 }
-                android.util.Log.d(
-                    "Stillpage",
-                    "目录来源=内存缓存 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }}",
-                )
                 // 内存缓存命中：仅当磁盘缓存缺失时才补齐（避免每次加载都写盘）。
                 runCatching {
                     if (AppPreferences.getCatalogCache(context, projectId).isNullOrEmpty()) {
@@ -479,10 +462,6 @@ fun EditorScreenV2(
                             editedAtMillis = c.editedAtMillis,
                         )
                     }
-                    android.util.Log.d(
-                        "Stillpage",
-                        "目录来源=磁盘缓存 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }}",
-                    )
                     EditorCache.rememberCatalog(projectId, diskItems)
                     return@withContext items to ready.totalWords
                 }
@@ -549,14 +528,9 @@ fun EditorScreenV2(
                     kotlinx.serialization.json.Json.encodeToString(cacheItems),
                 )
             }.onSuccess {
-                android.util.Log.d("Stillpage", "目录缓存写盘成功 size=${cacheItems.size}")
             }.onFailure {
                 android.util.Log.w("Stillpage", "目录缓存写盘失败", it)
             }
-            android.util.Log.d(
-                "Stillpage",
-                "目录来源=扫描 count=${items.size} wordsSum=${items.sumOf { it.words }} zero=${items.count { it.words == 0 }} wordsMap=${wordsMap.size}",
-            )
             items to items.sumOf { it.words }
         }
         // 数据健康检测：孤儿章节文件 / 残留 .bak（仅记录日志，不自动删除）。
@@ -607,11 +581,6 @@ fun EditorScreenV2(
             }
             catalogMeta = freshMeta ?: EditorCache.metadata
             catalogWords = loaded.first.associate { it.chapterId to it.words }
-            android.util.Log.d(
-                "Stillpage",
-                "目录已加载: chapters=${loaded.first.size} wordsSum=${loaded.first.sumOf { it.words }} " +
-                    "耗时=${System.currentTimeMillis() - loadStartAt}ms",
-            )
             catalogExcerpts = loaded.first.associate { it.chapterId to it.excerpt }
             catalogEdited = loaded.first.associate { it.chapterId to it.editedAtMillis }
             state = ready.copy(totalWords = loaded.second)
@@ -973,10 +942,6 @@ fun EditorScreenV2(
                 suspend fun doSave(force: Boolean = false) {
                     // 正在删除的当前章节：跳过保存，避免把内容写回已删文件。
                     if (suppressSaveChapterId == current.chapterId) return
-                    android.util.Log.d(
-                        "Stillpage",
-                        "doSave start len=${textState.text.toString().length} force=$force",
-                    )
                     val t0 = System.currentTimeMillis()
                     var saveFailed = false
                     saveMutex.withLock {
@@ -1026,7 +991,6 @@ fun EditorScreenV2(
                         val result = withContext(Dispatchers.IO) {
                             contentRepository.write(current.folder, chapterIdValue, snapshot)
                         }
-                        android.util.Log.d("StillpagePerf", "save done in ${System.currentTimeMillis() - t0}ms")
                         if (result is ChapterTextResult.Success) {
                             saveRetryCount = 0
                         }
@@ -1190,11 +1154,6 @@ fun EditorScreenV2(
                             .chapterPath(current.folder, cid)
                         val disk = (access.readText(chapterPath)
                             as? FileAccessResult.Success)?.value
-                        android.util.Log.d(
-                            "Stillpage",
-                            "flushFast: diskLen=${disk?.length} savedLen=${lastSavedText.length} " +
-                                "newLen=${snapshot.length}",
-                        )
                         // 磁盘与上次保存基线不同 → 外部修改，跳过（交给冲突流程）。
                         if (disk != null && disk != lastSavedText) return@withLock
                         if (!disk.isNullOrEmpty()) {
@@ -1204,10 +1163,6 @@ fun EditorScreenV2(
                             is FileAccessResult.Success -> {
                                 lastSavedText = snapshot
                                 EditorCache.putText(current.chapterId, snapshot)
-                                android.util.Log.d(
-                                    "Stillpage",
-                                    "flushFast: write success len=${snapshot.length}",
-                                )
                             }
                             is FileAccessResult.Failure -> {
                                 android.util.Log.w(
@@ -1228,11 +1183,6 @@ fun EditorScreenV2(
                             event == Lifecycle.Event.ON_STOP
                         ) {
                             val pending = textState.text.toString()
-                            android.util.Log.d(
-                                "Stillpage",
-                                "生命周期保存: event=$event pending=${pending.length} " +
-                                    "saved=${lastSavedText.length}",
-                            )
                             if (pending != lastSavedText) {
                                 // 异步快速保存（不阻塞主线程；SAF 在 onPause 主线程阻塞会卡死）。
                                 scope.launch(Dispatchers.IO) {
@@ -1298,10 +1248,6 @@ fun EditorScreenV2(
                         textState.text.toString().substring(0, cursor) to cursor
                     }.collect { (before, _) ->
                         cursorWords = WordCount.count(before)
-                        android.util.Log.d(
-                            "StillpagePerf",
-                            "cursorWords=$cursorWords textTail=${before.takeLast(10)}",
-                        )
                     }
                 }
 
@@ -1344,10 +1290,6 @@ fun EditorScreenV2(
                             val largeChange =
                                 kotlin.math.abs(value.length - lastSavedText.length) > 200
                             if (largeChange) {
-                                android.util.Log.d(
-                                    "Stillpage",
-                                    "大段变化立即保存 len=${value.length}",
-                                )
                             } else {
                                 kotlinx.coroutines.delay(150)
                             }
@@ -1926,10 +1868,6 @@ fun EditorScreenV2(
                         title = current.projectTitle,
                         onLeftMenu = { showToolMenu = true },
                         onChapterMenu = {
-                            android.util.Log.d(
-                                "Stillpage",
-                                "打开目录点击: items=${catalogItems.size} state=${state::class.simpleName}",
-                            )
                             showCatalog = true
                         },
                     )
@@ -2263,10 +2201,6 @@ fun EditorScreenV2(
                             }
                         },
                         onDragChapter = { chapterId, steps ->
-                            android.util.Log.d(
-                                "StillpagePerf",
-                                "onDragChapter chapter=${chapterId.take(8)} steps=$steps",
-                            )
                             // 1) 立即本地重排（用最新状态现算，避免快速连续拖拽用到过期目录）。
                             val latestCatalog = buildCatalogFromSources(
                                 meta = catalogMeta,
@@ -2286,11 +2220,6 @@ fun EditorScreenV2(
                                         removeAt(idx)
                                         add(target, moved)
                                     }
-                                    android.util.Log.d(
-                                        "StillpagePerf",
-                                        "本地重排: from=$idx to=$target 组内顺序=" +
-                                            reordered.map { it.chapterId.take(6) },
-                                    )
                                     val baseMeta = catalogMeta
                                     if (baseMeta != null) {
                                         val newOrder = reordered.mapIndexed { index, item ->
@@ -2334,12 +2263,6 @@ fun EditorScreenV2(
                                             chapter.volumeId,
                                             target,
                                         )
-                                        android.util.Log.d(
-                                            "StillpagePerf",
-                                            "moveChapter once chapter=${chapterId.take(8)} " +
-                                                "target=$target ok=${result.isSuccess} " +
-                                                "err=${result.exceptionOrNull()?.message}",
-                                        )
                                         if (result.isSuccess) {
                                             manager.readMetadata(current.folder)
                                         } else {
@@ -2352,11 +2275,6 @@ fun EditorScreenV2(
                                         if (reorderSeq == mySeq) {
                                             catalogMeta = newMeta
                                         }
-                                        android.util.Log.d(
-                                            "StillpagePerf",
-                                            "拖拽写盘完成: seq=$mySeq/$reorderSeq " +
-                                                "应用=${reorderSeq == mySeq}",
-                                        )
                                         // 目录缓存按最新状态重建（顺序与磁盘一致）。
                                         val latestItems = buildCatalogFromSources(
                                             meta = catalogMeta,
@@ -3007,7 +2925,6 @@ private fun CatalogOverlay(
             }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(Unit) {
-                android.util.Log.d("Stillpage", "目录界面首帧: items=${items.size}")
                 // 打开目录时定位到当前章节。
                 var targetIndex = 0
                 var found = false
@@ -3151,12 +3068,6 @@ private fun CatalogOverlay(
                                     val target = (dragStartIndex + kotlin.math.round(
                                         dragOffsetPx / dragRowHeightPx,
                                     ).toInt()).coerceIn(0, volumeChapters.size - 1)
-                                    android.util.Log.d(
-                                        "StillpagePerf",
-                                        "rowDragEnd id=${chapter.chapterId.take(8)} " +
-                                            "start=$dragStartIndex target=$target " +
-                                            "offset=$dragOffsetPx",
-                                    )
                                     if (target != dragStartIndex) {
                                         onDragChapter(chapter.chapterId, target - dragStartIndex)
                                     }
