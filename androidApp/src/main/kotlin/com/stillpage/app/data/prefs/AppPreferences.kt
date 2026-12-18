@@ -129,6 +129,21 @@ object AppPreferences {
     suspend fun getCatalogCache(context: Context, projectId: String): String? =
         context.stillpagePrefs.data.first()[stringPreferencesKey("catalog_cache_$projectId")]
 
+    /** 目录中折叠的卷 ID 集合（按项目持久化，跨重启保持）。 */
+    suspend fun getCollapsedVolumes(context: Context, projectId: String): Set<String> =
+        context.stillpagePrefs.data.first()[stringPreferencesKey("catalog_collapsed_$projectId")]
+            .orEmpty()
+            .split(",")
+            .filter { it.isNotBlank() }
+            .toSet()
+
+    suspend fun setCollapsedVolumes(context: Context, projectId: String, volumeIds: Set<String>) {
+        context.stillpagePrefs.edit { preferences ->
+            preferences[stringPreferencesKey("catalog_collapsed_$projectId")] =
+                volumeIds.joinToString(",")
+        }
+    }
+
     /** 项目统计缓存（字数/章节数/今日写作秒数，逗号分隔）。 */
     suspend fun setProjectStatsCache(
         context: Context,
@@ -309,6 +324,7 @@ object AppPreferences {
         if (projectId.isBlank()) return
         // 项目级派生缓存（按项目 ID 精确匹配）。
         val projectKeys = mutableSetOf(
+            "catalog_collapsed_$projectId",
             "catalog_cache_$projectId",
             "last_chapter_$projectId",
             "last_volume_$projectId",

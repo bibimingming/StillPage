@@ -806,6 +806,25 @@ fun EditorScreenV2(
                 val catalogCollapsed = remember(projectId) {
                     mutableStateMapOf<String, Boolean>()
                 }
+                // 折叠状态持久化：恢复上次状态，变化时写盘（跨应用重启保持）。
+                LaunchedEffect(projectId) {
+                    val saved = runCatching {
+                        AppPreferences.getCollapsedVolumes(context, projectId)
+                    }.getOrNull().orEmpty()
+                    if (saved.isNotEmpty()) {
+                        saved.forEach { catalogCollapsed[it] = true }
+                    }
+                    androidx.compose.runtime.snapshotFlow {
+                        catalogCollapsed.entries
+                            .filter { it.value }
+                            .map { it.key }
+                            .toSet()
+                    }.collect { ids ->
+                        runCatching {
+                            AppPreferences.setCollapsedVolumes(context, projectId, ids)
+                        }
+                    }
+                }
                 // 正在被删除的当前章节：跳过保存，避免内容写回已删文件。
                 var suppressSaveChapterId by remember { mutableStateOf<String?>(null) }
                 // 目录打开时折叠文本选择（隐藏系统选择柄，避免穿透目录显示）。
