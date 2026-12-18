@@ -606,3 +606,10 @@
 - 合并：`feature/dynamic-color-theme` 已合并回 `master`（fast-forward 至 `b06ed43`），包含 B 方案→完整 MD3 动态取色→关闭回退经典固定配色→去掉外观说明文字。
 - 合并后提交：`b06ed43 chore(settings): 去掉外观设置里动态取色的文字说明`。
 - 验证：`./gradlew :androidApp:assembleDebug` 通过；真机验证动态开（MD3 动态色）与动态关（经典固定配色）两种模式。
+
+### 2026-12-18 · 字体导入与系统宋体评估
+- 系统宋体评估：真机存在 `/system/fonts/NotoSerifCJK-Regular.ttc`，但此前用 `FontFamily.Serif` 时中文实际显示非宋体（回退无衬线），且不同设备字体文件/回退策略不一致、无可靠检测方式；结论：**继续使用内置宋体**（约 4.2MB 子集），不自动改用系统宋体。
+- 新功能：设置 → 字体，支持导入自定义字体（`.ttf/.otf/.ttc`，≤30MB，魔数校验，复制到应用私有 `files/fonts/`，原文件不动，可删除）；导入后自动应用到编辑器正文；已导入字体列表可切换；删除当前字体回退内置宋体；字体缺失/损坏自动回退。
+- 数据：`EditorPreferences.customFontFile` + DataStore key `editor_custom_font`；仅影响正文显示（不改正文文件），界面/标题仍使用内置宋体。
+- 验证（真机 Android 13）：导入 `NotoSansCJK-Regular.ttc`（19.5MB）→ 字体页显示已导入并应用 → 正文变为无衬线黑体；重启/重装应用后仍保持；删除字体 → 自动回退宋体；清理测试字体后私有 `files/fonts/` 为空、偏好无 `editor_custom_font`、设备测试文件已删除。
+- 提交：`a05a5ca`（导入字体功能 + 单测）、`36da898`（偏好写入加固：NonCancellable + 导入/删除后立即落盘）。

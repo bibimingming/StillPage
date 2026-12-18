@@ -28,15 +28,15 @@
 
 ## 2. 字体 Token
 
-当前直接使用 Material3 默认 `Typography`，未自定义字体族。
-
 | 用途 | 当前实现 | 状态 |
 |---|---|---|
-| 占位页标题 | `MaterialTheme.typography.headlineMedium` | 实验占位 |
-| 正文 | 尚未使用 | 待设计（规范 5.3 建议支持字体、字号、字重、行距、段距、首行缩进、边距、正文宽度） |
-| 字体族 | 系统默认（中文为系统 sans） | 待确认是否内置字体；纯纯写作有内置霞鹜文楷，但静页不照搬 |
+| 界面 / 标题 | 打包思源宋体 SC 子集（`res/font/noto_serif_sc.otf`，约 4.2MB，`StillpageSerif`）；Material3 Typography 全部样式映射到该字体 | 现行（2026-12-18） |
+| 编辑器正文 | 默认内置宋体；可选「黑体」= 系统无衬线；可选**导入字体**（用户选择的 `.ttf / .otf / .ttc`，存应用私有 `files/fonts/`，仅正文使用） | 现行（2026-12-18 新增导入） |
+| 系统宋体 | 不使用：真机虽有 `/system/fonts/NotoSerifCJK-Regular.ttc`，但 `FontFamily.Serif` 中文实测回退为无衬线，且各厂商系统字体不一致、无可靠检测方式 → 保留内置宋体，避免排版变化 | 决策（2026-12-18） |
 
-字体在不同系统缩放下的表现已验证（见第 4 节），但正文排版参数尚未定义。
+- 字体偏好：`EditorPreferences.fontFamily`（内置宋体/黑体）+ `customFontFile`（导入字体文件名，DataStore key `editor_custom_font`）。
+- 导入字体：单文件上限 30MB、按魔数校验 TTF/OTF/TTC；失败不留半成品；原文件不被修改；可删除；导入字体缺失/损坏时自动回退内置字体。
+- 导入字体保存在应用私有目录，卸载应用会丢失，需要重新导入；正文文件不受影响。
 
 ## 3. 深色模式策略
 
