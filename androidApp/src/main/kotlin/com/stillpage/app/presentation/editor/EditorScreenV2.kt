@@ -1173,7 +1173,13 @@ fun EditorScreenV2(
                 // 生命周期离开前同步保存（阻塞到写完；走快速路径：读盘校验 + 单次覆盖写）。
                 fun flushPendingBlocking() {
                     if (suppressSaveChapterId == current.chapterId) return
-                    if (textState.text.toString() == lastSavedText) return
+                    val snapshotNow = textState.text.toString()
+                    android.util.Log.d(
+                        "Stillpage",
+                        "flushPending start textLen=${snapshotNow.length} " +
+                            "savedLen=${lastSavedText.length} equal=${snapshotNow == lastSavedText}",
+                    )
+                    if (snapshotNow == lastSavedText) return
                     kotlinx.coroutines.runBlocking {
                         kotlinx.coroutines.withTimeoutOrNull(2500) {
                             saveMutex.withLock {
@@ -1242,6 +1248,11 @@ fun EditorScreenV2(
                             )
                             if (pending != lastSavedText) {
                                 // 同步保存（阻塞到写盘完成；后台被划掉/杀进程时不依赖协程调度）。
+                                flushPendingBlocking()
+                            }
+                            // 粘贴/输入可能还在主线程队列中未进入 textState：
+                            // onPause 返回后让队列先处理完，再补一次保存。
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 flushPendingBlocking()
                             }
                         }
@@ -1319,7 +1330,16 @@ fun EditorScreenV2(
                             if (value == lastSavedText) return@collectLatest
                             val largeChange =
                                 kotlin.math.abs(value.length - lastSavedText.length) > 200
-                            if (!largeChange) kotlinx.coroutines.delay(800)
+                            if (largeChange) {
+                                // 大段粘贴：立即快速落盘（快速路径），再走完整安全保存。
+                                android.util.Log.d(
+                                    "Stillpage",
+                                    "大段变化立即保存 len=${value.length}",
+                                )
+                                withContext(Dispatchers.IO) { flushPendingBlocking() }
+                            } else {
+                                kotlinx.coroutines.delay(800)
+                            }
                             withContext(kotlinx.coroutines.NonCancellable) { doSave() }
                         }
                 }
