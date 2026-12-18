@@ -316,7 +316,10 @@ fun LibraryScreenV2(
                 com.stillpage.app.data.prefs.AppPreferences.getChapterWordsMap(context)
             }.getOrDefault(emptyMap<kotlin.String, kotlin.Int>())
         }
-        for ((index, card) in cards.withIndex()) {
+        android.util.Log.d("Stillpage", "书库加载: cards=${cards.size}")
+        // 快照当前列表：后台填充期间列表可能被删除/重排，更新时按项目 ID 匹配。
+        val initialCards = cards
+        for (card in initialCards) {
             val computed = withContext(Dispatchers.IO) {
                 val metadata = ChapterManager(access).readMetadata(card.project.folder)
                     ?: return@withContext 0
@@ -336,8 +339,13 @@ fun LibraryScreenV2(
                     counted.total
                 }
             }
-            cards = cards.toMutableList().also {
-                it[index] = card.copy(wordCount = computed)
+            val targetId = card.project.projectId.value
+            cards = cards.map { item ->
+                if (item.project.projectId.value == targetId) {
+                    item.copy(wordCount = computed)
+                } else {
+                    item
+                }
             }
         }
     }
@@ -633,6 +641,10 @@ fun LibraryScreenV2(
                                 // 本地移除（不重新加载：保留其他作品字数、避免列表动画重播）。
                                 val deletedId = card.project.projectId.value
                                 cards = cards.filterNot { it.project.projectId.value == deletedId }
+                                android.util.Log.d(
+                                    "Stillpage",
+                                    "书库删除: 本地移除后 cards=${cards.size} 字数=${cards.map { it.wordCount }}",
+                                )
                                 android.widget.Toast.makeText(
                                     context, "已删除", android.widget.Toast.LENGTH_SHORT,
                                 ).show()
@@ -839,10 +851,13 @@ private suspend fun loadCards(
     rootRepository: LibraryRootRepository,
 ): List<LibraryCard> {
     val access = rootRepository.openFileAccess() ?: return emptyList()
+    // 字数缓存预先读取：命中则直接显示，避免列表加载瞬间字数为 0。
+    val wordsCache = runCatching {
+        com.stillpage.app.data.prefs.AppPreferences.getChapterWordsMap(context)
+    }.getOrDefault(emptyMap<kotlin.String, kotlin.Int>())
     return withContext(Dispatchers.IO) {
         val scan = LibraryScanner(access).scan()
         val now = Instant.now()
-        // 快速路径：只读 metadata（章节数、创建时间），字数先置 0，由界面后台填充。
         val deferred = scan.projects.map { project ->
             async {
                 val metadata = ChapterManager(access).readMetadata(project.folder)
@@ -850,10 +865,18 @@ private suspend fun loadCards(
                     ?.let { runCatching { Instant.parse(it) }.getOrNull() }
                     ?.let { Duration.between(it, now).toDays() }
                     ?: 0L
+                val chapters = metadata?.chapters.orEmpty()
+                val cachedWords = if (chapters.isNotEmpty() &&
+                    chapters.all { wordsCache.containsKey(it.id) }
+                ) {
+                    chapters.sumOf { wordsCache[it.id] ?: 0 }
+                } else {
+                    0
+                }
                 LibraryCard(
                     project = project,
-                    wordCount = 0,
-                    chapterCount = metadata?.chapters?.size ?: 0,
+                    wordCount = cachedWords,
+                    chapterCount = chapters.size,
                     createdDays = createdDays,
                 )
             }
