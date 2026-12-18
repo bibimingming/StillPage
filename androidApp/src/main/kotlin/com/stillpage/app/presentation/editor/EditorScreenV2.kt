@@ -197,6 +197,11 @@ fun EditorScreenV2(
     }
     var expandedSearchChapters by remember { mutableStateOf<Set<String>>(emptySet()) }
     var searchRunning by remember { mutableStateOf(false) }
+    var replaceQuery by remember { mutableStateOf("") }
+    var replaceWholeBook by remember { mutableStateOf(false) }
+    var showReplaceConfirm by remember { mutableStateOf(false) }
+    var replaceRunning by remember { mutableStateOf(false) }
+    var searchRefreshToken by remember { mutableStateOf(0) }
     // 目录源数据：目录项（编号/顺序/字数/摘要/时间）全部由它们派生，任何变化立即重绘。
     var catalogMeta by remember {
         mutableStateOf<com.stillpage.core.domain.ProjectMetadata?>(null)
@@ -250,7 +255,7 @@ fun EditorScreenV2(
         numberingMode = AppPreferences.getNumberingMode(context)
     }
     // 全书搜索：输入防抖 300ms；IO 线程；优先内存缓存文本。
-    LaunchedEffect(showSearch, searchQuery) {
+    LaunchedEffect(showSearch, searchQuery, searchRefreshToken) {
         if (!showSearch) return@LaunchedEffect
         val q = searchQuery.trim()
         if (q.isEmpty()) {
@@ -294,6 +299,7 @@ fun EditorScreenV2(
             // 等淡出动画（120ms）结束再清空，避免淡出时面板内容突变。
             kotlinx.coroutines.delay(200)
             searchQuery = ""
+            replaceQuery = ""
             searchGroups = emptyList()
             expandedSearchChapters = emptySet()
             searchRunning = false
@@ -1326,6 +1332,186 @@ fun EditorScreenV2(
                     saveLifecycle.addObserver(observer)
                     onDispose { saveLifecycle.removeObserver(observer) }
                 }
+                // 替换：本章或全书（确认弹窗后调用）。
+                fun performReplace(wholeBook: Boolean, old: String, new: String) {
+                    if (old.isEmpty()) return
+                    replaceRunning = true
+                    scope.launch {
+                        var total = 0
+                        var failedChapters = 0
+                        var snapshotFailed = false
+                        try {
+                            if (!wholeBook) {
+                                // 本章：直接在当前编辑文本上替换。
+                                val text = textState.text.toString()
+                                val res = com.stillpage.core.domain.TextReplacement
+                                    .replaceAll(text, old, new)
+                                if (res.count > 0) {
+                                    textState.edit {
+                                        replace(0, length, res.text)
+                                        selection = androidx.compose.ui.text.TextRange(
+                                            res.text.length,
+                                        )
+                                    }
+                                    total = res.count
+                                }
+                            } else {
+                                // 先保存当前章节，保证全书替换基于最新内容。
+                                withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                                val access = rootRepository.openFileAccess()
+                                val meta = EditorCache.metadata
+                                    ?.takeIf { EditorCache.isFor(projectId) } ?: catalogMeta
+                                if (access != null && meta != null) {
+                                    val folder = current.folder
+                                    // 替换前创建保护快照（与快照页一致的手动快照）。
+                                    withContext(Dispatchers.IO) {
+                                        val r = runCatching {
+                                            com.stillpage.core.domain.SnapshotRepository(access)
+                                                .create(folder, "替换前保护")
+                                        }.getOrNull()
+                                        if (r !is com.stillpage.core.domain.SnapshotResult.Created) {
+                                            snapshotFailed = true
+                                        }
+                                    }
+                                    for (ref in orderedChapters(meta)) {
+                                        if (ref.id == current.chapterId) {
+                                            // 当前章：用内存编辑文本替换。
+                                            val text = textState.text.toString()
+                                            val res = com.stillpage.core.domain.TextReplacement
+                                                .replaceAll(text, old, new)
+                                            if (res.count > 0) {
+                                                textState.edit {
+                                                    replace(0, length, res.text)
+                                                    selection =
+                                                        androidx.compose.ui.text.TextRange(
+                                                            res.text.length,
+                                                        )
+                                                }
+                                                total += res.count
+                                            }
+                                            continue
+                                        }
+                                        // 其他章：读盘 → 替换 → 安全写盘。
+                                        val cid = runCatching {
+                                            ChapterId.fromPersisted(ref.id)
+                                        }.getOrNull() ?: continue
+                                        val read = withContext(Dispatchers.IO) {
+                                            ChapterContentRepository(access).read(folder, cid)
+                                        }
+                                        if (read !is ChapterTextResult.Success) {
+                                            failedChapters++
+                                            continue
+                                        }
+                                        val res = com.stillpage.core.domain.TextReplacement
+                                            .replaceAll(read.text, old, new)
+                                        if (res.count == 0) continue
+                                        val write = withContext(Dispatchers.IO) {
+                                            ChapterContentRepository(access)
+                                                .write(folder, cid, res.text)
+                                        }
+                                        if (write is ChapterTextResult.Success) {
+                                            total += res.count
+                                            val words = WordCount.count(res.text)
+                                            EditorCache.putText(ref.id, res.text)
+                                            catalogWords = catalogWords + (ref.id to words)
+                                            catalogExcerpts = catalogExcerpts + (
+                                                ref.id to
+                                                    res.text.replace("\n", " ").trim().take(60)
+                                            )
+                                            runCatching {
+                                                AppPreferences.setChapterWords(context, ref.id, words)
+                                            }
+                                        } else {
+                                            failedChapters++
+                                        }
+                                    }
+                                    // 当前章替换后立即保存。
+                                    if (total > 0) {
+                                        withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                                    }
+                                }
+                            }
+                        } finally {
+                            replaceRunning = false
+                        }
+                        val message = buildString {
+                            append("已替换 $total 处")
+                            if (failedChapters > 0) append("（失败 $failedChapters 章）")
+                            if (wholeBook && snapshotFailed) append("，替换前快照创建失败")
+                        }
+                        android.widget.Toast.makeText(
+                            context, message, android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        searchRefreshToken += 1
+                    }
+                }
+
+                // 单条替换（搜索结果片段右侧「替换」按钮）。
+                fun replaceOneHit(hit: SearchHit) {
+                    val old = searchQuery.trim()
+                    val new = replaceQuery
+                    if (old.isEmpty()) return
+                    scope.launch {
+                        var ok = false
+                        if (hit.chapterId == current.chapterId) {
+                            val text = textState.text.toString()
+                            val res = com.stillpage.core.domain.TextReplacement
+                                .replaceAt(text, old, new, hit.offset)
+                            if (res != null) {
+                                textState.edit {
+                                    replace(0, length, res.text)
+                                    selection = androidx.compose.ui.text.TextRange(
+                                        res.text.length,
+                                    )
+                                }
+                                ok = true
+                            }
+                        } else {
+                            val access = rootRepository.openFileAccess()
+                            val cid = runCatching {
+                                ChapterId.fromPersisted(hit.chapterId)
+                            }.getOrNull()
+                            if (access != null && cid != null) {
+                                val folder = current.folder
+                                val read = withContext(Dispatchers.IO) {
+                                    ChapterContentRepository(access).read(folder, cid)
+                                }
+                                if (read is ChapterTextResult.Success) {
+                                    val res = com.stillpage.core.domain.TextReplacement
+                                        .replaceAt(read.text, old, new, hit.offset)
+                                    if (res != null) {
+                                        val write = withContext(Dispatchers.IO) {
+                                            ChapterContentRepository(access)
+                                                .write(folder, cid, res.text)
+                                        }
+                                        if (write is ChapterTextResult.Success) {
+                                            ok = true
+                                            val words = WordCount.count(res.text)
+                                            EditorCache.putText(hit.chapterId, res.text)
+                                            catalogWords = catalogWords + (hit.chapterId to words)
+                                            catalogExcerpts = catalogExcerpts + (
+                                                hit.chapterId to
+                                                    res.text.replace("\n", " ").trim().take(60)
+                                            )
+                                            runCatching {
+                                                AppPreferences.setChapterWords(
+                                                    context, hit.chapterId, words,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        android.widget.Toast.makeText(
+                            context,
+                            if (ok) "已替换 1 处" else "替换失败：内容可能已变化，请重新搜索",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        if (ok) searchRefreshToken += 1
+                    }
+                }
+
                 // 章节标题自动保存（600ms 防抖；标题是章节元数据，必须持久化到 project.json）。
                 LaunchedEffect(chapterTitle, current.chapterId) {
                     val title = chapterTitle.trim()
@@ -2787,6 +2973,88 @@ fun EditorScreenV2(
                                 placeholder = { Text("搜索全书关键词") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = replaceQuery,
+                                onValueChange = { replaceQuery = it },
+                                singleLine = true,
+                                placeholder = { Text("替换为") },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // 范围选择：本章 / 全书
+                                Text(
+                                    text = "本章",
+                                    fontSize = 13.sp,
+                                    color = if (!replaceWholeBook) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) { replaceWholeBook = false }
+                                        .padding(6.dp),
+                                )
+                                Text(
+                                    text = "全书",
+                                    fontSize = 13.sp,
+                                    color = if (replaceWholeBook) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) { replaceWholeBook = true }
+                                        .padding(6.dp),
+                                )
+                                Box(modifier = Modifier.weight(1f))
+                                // 全部替换（按所选范围，弹确认框）
+                                Text(
+                                    text = if (replaceRunning) "替换中…" else "全部替换",
+                                    fontSize = 14.sp,
+                                    color = if (searchQuery.isNotBlank() &&
+                                        searchGroups.isNotEmpty() && !replaceRunning
+                                    ) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                            .copy(alpha = 0.5f)
+                                    },
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember {
+                                                androidx.compose.foundation.interaction
+                                                    .MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                        ) {
+                                            if (searchQuery.isNotBlank() &&
+                                                searchGroups.isNotEmpty() && !replaceRunning
+                                            ) {
+                                                showReplaceConfirm = true
+                                            }
+                                        }
+                                        .padding(6.dp),
+                                )
+                            }
                             Text(
                                 text = when {
                                     searchRunning -> "搜索中…"
@@ -2879,15 +3147,32 @@ fun EditorScreenV2(
                                                     }
                                                     .padding(horizontal = 4.dp, vertical = 6.dp),
                                             ) {
-                                                Text(
-                                                    text = highlightSearchContext(
-                                                        hit.context, searchQuery.trim(),
-                                                    ),
-                                                    fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 2,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = highlightSearchContext(
+                                                            hit.context, searchQuery.trim(),
+                                                        ),
+                                                        fontSize = 12.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Text(
+                                                        text = "替换",
+                                                        fontSize = 12.sp,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier
+                                                            .clickable(
+                                                                interactionSource = remember {
+                                                                    androidx.compose.foundation.interaction
+                                                                        .MutableInteractionSource()
+                                                                },
+                                                                indication = null,
+                                                            ) { replaceOneHit(hit) }
+                                                            .padding(6.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                         AnimatedVisibility(
@@ -2921,15 +3206,32 @@ fun EditorScreenV2(
                                                         }
                                                         .padding(horizontal = 4.dp, vertical = 6.dp),
                                                 ) {
-                                                    Text(
-                                                        text = highlightSearchContext(
-                                                            hit.context, searchQuery.trim(),
-                                                        ),
-                                                        fontSize = 12.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 2,
-                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                    )
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            text = highlightSearchContext(
+                                                                hit.context, searchQuery.trim(),
+                                                            ),
+                                                            fontSize = 12.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 2,
+                                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                        Text(
+                                                            text = "替换",
+                                                            fontSize = 12.sp,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier
+                                                                .clickable(
+                                                                    interactionSource = remember {
+                                                                        androidx.compose.foundation.interaction
+                                                                            .MutableInteractionSource()
+                                                                    },
+                                                                    indication = null,
+                                                                ) { replaceOneHit(hit) }
+                                                                .padding(6.dp),
+                                                        )
+                                                    }
                                                 }
                                                 }
                                             }
@@ -2939,6 +3241,59 @@ fun EditorScreenV2(
                             }
                         }
                     }
+                }
+
+                // 替换确认弹窗（范围：本章/全书）。
+                if (showReplaceConfirm) {
+                    val oldWord = searchQuery.trim()
+                    val newWord = replaceQuery
+                    val targetGroups = if (replaceWholeBook) {
+                        searchGroups
+                    } else {
+                        searchGroups.filter { it.chapterId == current.chapterId }
+                    }
+                    val totalCount = targetGroups.sumOf { it.totalCount }
+                    androidx.compose.material3.AlertDialog(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onDismissRequest = { showReplaceConfirm = false },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showReplaceConfirm = false
+                                performReplace(replaceWholeBook, oldWord, newWord)
+                            }) { Text("替换") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showReplaceConfirm = false }) {
+                                Text("取消")
+                            }
+                        },
+                        title = {
+                            Text(if (replaceWholeBook) "确认全书替换" else "确认本章替换")
+                        },
+                        text = {
+                            Text(
+                                buildString {
+                                    append("范围：")
+                                    append(if (replaceWholeBook) "全书" else "本章")
+                                    append("\n查找：「")
+                                    append(oldWord)
+                                    append("」\n替换为：「")
+                                    append(if (newWord.isEmpty()) "（删除）" else newWord)
+                                    append("」\n预计 ")
+                                    append(totalCount)
+                                    append(" 处")
+                                    if (replaceWholeBook) {
+                                        append("（")
+                                        append(targetGroups.size)
+                                        append(" 章）\n替换前会自动创建保护快照。")
+                                    }
+                                },
+                            )
+                        },
+                    )
                 }
 
                 if (conflictExternal) {
