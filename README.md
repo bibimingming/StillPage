@@ -1,11 +1,33 @@
 # 静页（Stillpage）
 
+<p>
+  <img src="docs/assets/icon.png" width="88" align="right" alt="静页图标" />
+</p>
+
 > 极简、沉浸式长小说写作软件，你所想的，在这里实现。
 
 本地优先、专注长篇小说创作：正文以普通 UTF-8 TXT 文件保存在你选择的小说库目录中，
 核心写作功能离线可用，不依赖账号、云服务或联网激活。深色、极简、低干扰，正文始终是界面中心。
 
 当前版本：**1.0.0**（Android，minSdk 26 / targetSdk 36）
+
+**详细介绍、功能说明与全套界面截图：[docs/INTRODUCTION.md](docs/INTRODUCTION.md)**
+
+## 截图
+
+| 编辑器 | 工具菜单 | 目录 |
+|---|---|---|
+| ![编辑器](docs/screenshots/editor.png) | ![工具菜单](docs/screenshots/tools.png) | ![目录](docs/screenshots/catalog.png) |
+
+| 整理 | 朗读 | 设置 |
+|---|---|---|
+| ![整理](docs/screenshots/format.png) | ![朗读](docs/screenshots/read.png) | ![设置](docs/screenshots/settings.png) |
+
+| 外观 | 字体 | 关于 |
+|---|---|---|
+| ![外观](docs/screenshots/appearance.png) | ![字体](docs/screenshots/font.png) | ![关于](docs/screenshots/about.png) |
+
+> 截图来自测试书「星海之下」的示例章节（虚构演示文字），不是任何真实作品。
 
 ## 功能
 
@@ -57,6 +79,9 @@ stillpage/
 ├── androidApp/                  Android 应用（Jetpack Compose + Material 3）
 │   └── src/main/...             SAF 文件访问、DataStore 偏好、编辑器/书库/设置/统计/快照
 ├── docs/
+│   ├── INTRODUCTION.md          详细介绍（功能/截图/上手/隐私/路线图）
+│   ├── screenshots/             界面截图
+│   ├── assets/icon.png          应用图标
 │   ├── PRODUCT_ARCHITECTURE.md  产品与工程规范（含早期规划）
 │   ├── ARCHITECTURE.md          技术架构与包结构
 │   ├── DATA_FORMAT_SPEC.md      项目文件格式规范
@@ -73,6 +98,7 @@ stillpage/
 
 | 文档 | 内容 |
 |---|---|
+| [docs/INTRODUCTION.md](docs/INTRODUCTION.md) | **详细介绍**：功能详解、截图、快速上手、数据隐私、路线图 |
 | [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md) | 产品定位、功能范围、数据格式原则 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层与技术架构 |
 | [docs/DATA_FORMAT_SPEC.md](docs/DATA_FORMAT_SPEC.md) | 项目文件格式 v1（`format_version`、目录结构、迁移规则） |
