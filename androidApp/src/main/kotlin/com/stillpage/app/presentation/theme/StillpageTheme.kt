@@ -107,20 +107,22 @@ object StillpageSpacing {
 }
 
 /**
- * 动态取色（B 方案）：仅从系统主题取强调色（primary/secondary/tertiary），
- * 中性色（背景、surface、正文/面板文字）保持固定深灰，正文不被壁纸染色。
- * Android 12（API 31）以下或开关关闭时回退固定配色。
+ * MD3 动态取色：整套颜色（背景、面板、顶栏、文字、强调色）跟随系统主题色。
+ *
+ * - 背景/正文用动态 background / onBackground；
+ * - 顶栏、面板、加号底、菜单、工具栏用动态 surfaceContainerHigh（与背景分层）；
+ * - 菜单格等填充用动态 surfaceContainerHighest；
+ * - 强调色、错误色、描边等均取动态色。
+ * Android 12（API 31）以下或开关关闭时回退固定深灰配色。
  */
 private fun dynamicColorScheme(context: android.content.Context, enabled: Boolean): ColorScheme? {
     if (!enabled || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
         return null
     }
     val dynamic = dynamicDarkColorScheme(context)
-    return StillpageDarkColors.copy(
-        primary = dynamic.primary,
-        secondary = dynamic.secondary,
-        tertiary = dynamic.tertiary,
-        onPrimary = dynamic.onPrimary,
+    return dynamic.copy(
+        surface = dynamic.surfaceContainerHigh,
+        surfaceVariant = dynamic.surfaceContainerHighest,
     )
 }
 

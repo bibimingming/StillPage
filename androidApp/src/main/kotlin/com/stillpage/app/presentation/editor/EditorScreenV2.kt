@@ -2213,7 +2213,7 @@ fun EditorScreenV2(
                             .width(28.dp)
                             .height(blockH)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF1F1F1F))
+                            .background(MaterialTheme.colorScheme.surface)
                             .pointerInput(max) {
                                 detectDragGestures(
                                     onDragStart = {
@@ -2291,7 +2291,7 @@ fun EditorScreenV2(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF1A1A1A))
+                            .background(MaterialTheme.colorScheme.surface)
                             .zIndex(10f)
                             .pointerInput(Unit) {
                                 // 工具栏拦截点击，避免穿透到下方输入区。
@@ -2555,7 +2555,7 @@ fun EditorScreenV2(
                                             modifier = Modifier
                                                 .size(width = cellWidth, height = 88.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF2A2A2A))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                                 .clickable(
                                                     interactionSource = remember {
                                                         androidx.compose.foundation.interaction
@@ -2580,7 +2580,7 @@ fun EditorScreenV2(
                                                 Text(
                                                     text = label,
                                                     fontSize = 20.sp,
-                                                    color = Color(0xFF9A9A9A),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
                                         }
@@ -3921,7 +3921,7 @@ private fun CatalogOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.35f))
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f))
                 .clickable(
                     interactionSource = remember {
                         androidx.compose.foundation.interaction.MutableInteractionSource()
@@ -4416,7 +4416,7 @@ private fun CatalogRow(
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Medium,
                 // 标题完整显示（自动换行，不省略）。
-                color = Color(0xFFE2E2E2),
+                color = MaterialTheme.colorScheme.onBackground,
             )
             if (item.excerpt.isNotBlank()) {
                 Text(

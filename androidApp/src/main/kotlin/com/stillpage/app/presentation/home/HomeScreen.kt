@@ -203,7 +203,7 @@ fun StillpageTopBar(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 fontFamily = com.stillpage.app.presentation.theme.StillpageSerif,
                 fontSize = 16.sp,
-                color = Color(0xFFC8C8C8),
+                color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
