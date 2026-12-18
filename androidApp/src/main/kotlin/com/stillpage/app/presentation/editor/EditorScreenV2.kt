@@ -1415,10 +1415,14 @@ fun EditorScreenV2(
                     }
                 }
                 LaunchedEffect(textState) {
+                    var highlightFirstEmission = true
                     androidx.compose.runtime.snapshotFlow {
                         textState.text.toString()
                     }.collect {
-                        if (!initialSearchQuery.isNullOrBlank() &&
+                        if (highlightFirstEmission) {
+                            // 初始发射不算"用户操作"（否则高亮一出现就消失）。
+                            highlightFirstEmission = false
+                        } else if (!initialSearchQuery.isNullOrBlank() &&
                             searchHighlightAlpha.value > 0f
                         ) {
                             searchHighlightDismissed = true
