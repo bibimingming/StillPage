@@ -698,15 +698,9 @@ private fun AboutSettings() {
                 lineHeight = 22.sp,
                 color = MaterialTheme.colorScheme.onBackground,
             )
+            val projectUrl = "https://github.com/bibimingming/StillPage"
             Text(
-                text = "项目地址：暂无",
-                fontFamily = SettingsSerif,
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = "检查更新",
+                text = "项目地址：$projectUrl",
                 fontFamily = SettingsSerif,
                 fontSize = 15.sp,
                 lineHeight = 22.sp,
@@ -716,11 +710,20 @@ private fun AboutSettings() {
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) {
-                        android.widget.Toast.makeText(
-                            context,
-                            "暂未接入在线更新",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(projectUrl),
+                                ),
+                            )
+                        }.onFailure {
+                            android.widget.Toast.makeText(
+                                context,
+                                "无法打开链接",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }
                     .padding(vertical = 2.dp),
             )
