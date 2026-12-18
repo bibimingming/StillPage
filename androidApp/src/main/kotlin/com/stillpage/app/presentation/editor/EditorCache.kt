@@ -34,6 +34,18 @@ object EditorCache {
 
     fun getText(chapterId: String): String? = chapterTexts[chapterId]
 
+    /** 删除作品 / 恢复快照后清空内存缓存（否则会命中旧内容）。 */
+    fun invalidate(projectId: String? = null) {
+        if (projectId == null || this.projectId == projectId) {
+            chapterTexts.clear()
+            catalog = null
+            catalogProjectId = null
+            this.projectId = null
+            folder = null
+            metadata = null
+        }
+    }
+
     /** 目录缓存（切换章节时直接复用，免逐章读正文）。 */
     var catalog: List<CatalogCacheItem>? = null
     private var catalogProjectId: String? = null

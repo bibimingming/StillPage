@@ -7,6 +7,9 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.animation.AnimatedVisibility
@@ -827,6 +830,8 @@ fun EditorScreenV2(
                 var layoutResult by remember {
                     mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
+                // 正在被删除的当前章节：跳过保存，避免内容写回已删文件。
+                var suppressSaveChapterId by remember { mutableStateOf<String?>(null) }
                 // 目录打开时折叠文本选择（隐藏系统选择柄，避免穿透目录显示）。
                 LaunchedEffect(showCatalog) {
                     if (showCatalog) {
@@ -966,30 +971,51 @@ fun EditorScreenV2(
                 var conflictExternal by remember { mutableStateOf(false) }
 
                 suspend fun doSave(force: Boolean = false) {
+                    // 正在删除的当前章节：跳过保存，避免把内容写回已删文件。
+                    if (suppressSaveChapterId == current.chapterId) return
                     val t0 = System.currentTimeMillis()
                     var saveFailed = false
                     saveMutex.withLock {
-                        val access = rootRepository.openFileAccess() ?: return
+                        val access = rootRepository.openFileAccess()
+                        if (access == null) {
+                            saveFailed = true
+                            return@withLock
+                        }
                         val contentRepository = ChapterContentRepository(access)
                         val chapterIdValue = runCatching {
                             ChapterId.fromPersisted(current.chapterId)
                         }.getOrNull() ?: return
                         val snapshot = textState.text.toString()
                         if (!force) {
-                            val onDisk = (
-                                withContext(Dispatchers.IO) {
-                                    contentRepository.read(current.folder, chapterIdValue)
-                                } as? ChapterTextResult.Success
-                                )?.text
-                            if (onDisk != null) {
-                                if (onDisk == snapshot) {
-                                    // 磁盘已与当前编辑内容一致（并发保存的中间态），直接更新基线。
-                                    lastSavedText = snapshot
-                                    return
+                            val diskRead = withContext(Dispatchers.IO) {
+                                contentRepository.read(current.folder, chapterIdValue)
+                            }
+                            when (diskRead) {
+                                is ChapterTextResult.Success -> {
+                                    val onDisk = diskRead.text
+                                    if (onDisk == snapshot) {
+                                        // 磁盘已与当前编辑内容一致（并发保存的中间态），直接更新基线。
+                                        lastSavedText = snapshot
+                                        return
+                                    }
+                                    if (onDisk != lastSavedText) {
+                                        conflictExternal = true
+                                        return
+                                    }
                                 }
-                                if (onDisk != lastSavedText) {
-                                    conflictExternal = true
-                                    return
+                                is ChapterTextResult.Failure -> {
+                                    // 只有「文件不存在」允许按新文件继续写；
+                                    // 其他读取失败必须中止保存（否则会覆盖磁盘上读不到的原文件）。
+                                    if (diskRead.error !is
+                                        com.stillpage.core.domain.ChapterTextError.NotFound
+                                    ) {
+                                        android.util.Log.w(
+                                            "Stillpage",
+                                            "保存中止：读取磁盘章节失败 $diskRead",
+                                        )
+                                        saveFailed = true
+                                        return@withLock
+                                    }
                                 }
                             }
                         }
@@ -1006,6 +1032,8 @@ fun EditorScreenV2(
                         }
                         if (result is ChapterTextResult.Success) {
                             lastSavedText = snapshot
+                            // 同步内存正文缓存（否则切章回来会读到旧文本、与磁盘不一致）。
+                            EditorCache.putText(current.chapterId, snapshot)
                             // 记录章节最后编辑时间。
                             runCatching {
                                 AppPreferences.setChapterEditedAt(
@@ -1071,7 +1099,7 @@ fun EditorScreenV2(
                             )
                             // 自动备份：每 5 次保存备份一次（减少频繁写盘）。
                             saveCount += 1
-                            if (saveCount % 5 == 0) {
+                            if (saveCount % 2 == 0) {
                                 runCatching {
                                     AutoBackupService(access).backup(
                                         current.folder, chapterIdValue, snapshot,
@@ -1105,7 +1133,8 @@ fun EditorScreenV2(
                         if (saveRetryCount < 3) {
                             saveRetryCount += 1
                             kotlinx.coroutines.delay(2000)
-                            doSave(force = true)
+                            // 重试保留冲突检测（不要把 force 用在这里）。
+                            doSave(force = false)
                         } else {
                             withContext(Dispatchers.Main) {
                                 android.widget.Toast.makeText(
@@ -1118,6 +1147,60 @@ fun EditorScreenV2(
                     }
                 }
 
+                // 导航/退出前先保存（避免 800ms 防抖窗口内丢字）。
+                fun navigateAfterSave(action: () -> Unit) {
+                    if (textState.text.toString() != lastSavedText) {
+                        scope.launch {
+                            withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                            // 冲突或保存失败时留在当前章节（冲突对话框会引导用户选择）。
+                            if (!conflictExternal &&
+                                textState.text.toString() == lastSavedText
+                            ) {
+                                action()
+                            } else if (!conflictExternal) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "保存失败，已留在当前章节",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    } else {
+                        action()
+                    }
+                }
+                BackHandler { navigateAfterSave { onBack() } }
+                val lifecycleOwnerForSave = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwnerForSave, textState, current.chapterId) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_STOP &&
+                            textState.text.toString() != lastSavedText
+                        ) {
+                            scope.launch {
+                                withContext(kotlinx.coroutines.NonCancellable) { doSave() }
+                            }
+                        }
+                    }
+                    lifecycleOwnerForSave.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwnerForSave.lifecycle.removeObserver(observer) }
+                }
+                // 章节标题自动保存（600ms 防抖；标题是章节元数据，必须持久化到 project.json）。
+                LaunchedEffect(chapterTitle, current.chapterId) {
+                    val title = chapterTitle.trim()
+                    if (title.isEmpty()) return@LaunchedEffect
+                    if (title == stripChapterNumber(current.chapterTitle)) return@LaunchedEffect
+                    kotlinx.coroutines.delay(600)
+                    val a = rootRepository.openFileAccess() ?: return@LaunchedEffect
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            ChapterManager(a).renameChapter(
+                                current.folder, current.chapterId, title,
+                            )
+                        }.onFailure {
+                            android.util.Log.w("Stillpage", "章节标题保存失败", it)
+                        }
+                    }
+                }
                 // 光标位置字数（光标前累计字数，实时）。
                 LaunchedEffect(textState) {
                     androidx.compose.runtime.snapshotFlow {
@@ -1192,12 +1275,16 @@ fun EditorScreenV2(
                         }
                     }
                 }
-                // 离开章节/退出时立即保存一次位置（避免 500ms 内的操作丢失）。
+                // 离开章节/退出时立即保存位置 + 兜底保存正文/标题（避免防抖窗口丢字）。
                 DisposableEffect(current.chapterId) {
                     onDispose {
                         val savedScrollY = scrollState.value
                         val savedCursor = textState.selection.start
                         val savedChapter = current.chapterId
+                        val savedText = textState.text.toString()
+                        val savedTitle = chapterTitle.trim()
+                        val savedFolder = current.folder
+                        val initialTitle = stripChapterNumber(current.chapterTitle)
                         kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
                             runCatching {
                                 AppPreferences.setEditorPosition(
@@ -1208,6 +1295,31 @@ fun EditorScreenV2(
                                         scrollY = savedScrollY,
                                     ),
                                 )
+                            }
+                            val a = runCatching { rootRepository.openFileAccess() }.getOrNull()
+                            val cid = runCatching {
+                                com.stillpage.core.domain.ChapterId.fromPersisted(savedChapter)
+                            }.getOrNull()
+                            if (a != null && cid != null) {
+                                // 正文兜底保存（仅当磁盘与上次保存基线一致，避免覆盖外部修改）。
+                                val repo = ChapterContentRepository(a)
+                                val onDiskNow = runCatching {
+                                    (repo.read(savedFolder, cid)
+                                        as? ChapterTextResult.Success)?.text
+                                }.getOrNull()
+                                if (savedText != lastSavedText &&
+                                    (onDiskNow == null || onDiskNow == lastSavedText)
+                                ) {
+                                    runCatching { repo.write(savedFolder, cid, savedText) }
+                                }
+                                // 标题兜底保存。
+                                if (savedTitle.isNotEmpty() && savedTitle != initialTitle) {
+                                    runCatching {
+                                        ChapterManager(a).renameChapter(
+                                            savedFolder, savedChapter, savedTitle,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1972,7 +2084,7 @@ fun EditorScreenV2(
                                                                 },
                                                             )
                                                         }
-                                                        if (newId != null) onOpenChapter(newId)
+                                                        if (newId != null) navigateAfterSave { onOpenChapter(newId) }
                                                     }
                                                 }
                                             }
@@ -2188,6 +2300,7 @@ fun EditorScreenV2(
                             val beforeExcerpts = catalogExcerpts
                             val beforeEdited = catalogEdited
                             val wasCurrent = chapterId == current.chapterId
+                            if (wasCurrent) suppressSaveChapterId = chapterId
                             if (beforeMeta != null) {
                                 catalogMeta = beforeMeta.copy(
                                     chapters = beforeMeta.chapters.filterNot { it.id == chapterId },
@@ -2276,7 +2389,7 @@ fun EditorScreenV2(
                                     if (wasCurrent) {
                                         val first = remaining?.chapters?.firstOrNull()
                                         if (first != null) {
-                                            onOpenChapter(first.id)
+                                            navigateAfterSave { onOpenChapter(first.id) }
                                         } else {
                                             onBack()
                                         }
@@ -2353,7 +2466,7 @@ fun EditorScreenV2(
                         },
                         onSelect = { chapterId ->
                             showCatalog = false
-                            onOpenChapter(chapterId)
+                            navigateAfterSave { onOpenChapter(chapterId) }
                         },
                         onClose = { showCatalog = false },
                     )
@@ -2402,6 +2515,15 @@ fun EditorScreenV2(
                                                 selection = androidx.compose.ui.text.TextRange(onDisk.text.length)
                                             }
                                             lastSavedText = onDisk.text
+                                            // 重新加载后同步目录字数/摘要与文本缓存。
+                                            catalogWords = catalogWords + (
+                                                current.chapterId to WordCount.count(onDisk.text)
+                                            )
+                                            catalogExcerpts = catalogExcerpts + (
+                                                current.chapterId to
+                                                    onDisk.text.replace("\n", " ").trim().take(60)
+                                            )
+                                            EditorCache.putText(current.chapterId, onDisk.text)
                                         }
                                     }
                                     conflictExternal = false
@@ -2476,7 +2598,7 @@ fun EditorScreenV2(
                                                 },
                                             )
                                         }
-                                        if (newId != null) onOpenChapter(newId)
+                                        if (newId != null) navigateAfterSave { onOpenChapter(newId) }
                                     } else {
                                         android.widget.Toast.makeText(
                                             context,
@@ -2501,7 +2623,7 @@ fun EditorScreenV2(
                                         action()
                                     }
                                 }
-                                "创建新书" -> onOpenLibraryWithCreate()
+                                "创建新书" -> navigateAfterSave { onOpenLibraryWithCreate() }
                                 else -> Unit
                             }
                         },

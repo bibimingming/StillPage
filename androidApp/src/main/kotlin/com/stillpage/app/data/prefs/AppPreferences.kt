@@ -287,6 +287,76 @@ object AppPreferences {
     suspend fun getRecentOpenedAt(context: Context): String? =
         context.stillpagePrefs.data.first()[RECENT_OPENED_AT]
 
+    /**
+     * 清理某项目的派生缓存（正文文件是权威，缓存均可重建）。
+     *
+     * 用于作品删除后（默认参数：全部清理）与快照恢复后（传 keepHistory = true、
+     * clearRecent = false：保留不可重建的历史统计与最近打开记录）。
+     * 不触碰库根目录、编辑器设置等全局偏好。
+     *
+     * @param chapterIds 章节 ID 列表，用于清理章节级缓存；未知时传空列表（项目级缓存仍会清理）。
+     * @param keepHistory 是否保留历史统计（今日字数、写作时长、上次打开时间）：这些记录不能
+     *   从正文文件重建，删除作品时应清理，恢复快照时应保留。
+     * @param clearRecent 最近打开的项目正好是 [projectId] 时，是否一并清除最近打开记录。
+     */
+    suspend fun clearProjectCaches(
+        context: Context,
+        projectId: String,
+        chapterIds: List<String> = emptyList(),
+        keepHistory: Boolean = false,
+        clearRecent: Boolean = true,
+    ) {
+        if (projectId.isBlank()) return
+        // 项目级派生缓存（按项目 ID 精确匹配）。
+        val projectKeys = mutableSetOf(
+            "catalog_cache_$projectId",
+            "last_chapter_$projectId",
+            "last_volume_$projectId",
+            "stats_$projectId",
+        )
+        // 带日期后缀的项目级历史记录：today_words_<projectId>_<date>、writing_seconds_<projectId>_<date>。
+        val projectPrefixes = mutableListOf<String>()
+        if (!keepHistory) {
+            projectKeys += "opened_$projectId"
+            projectPrefixes += "today_words_${projectId}_"
+            projectPrefixes += "writing_seconds_${projectId}_"
+        }
+        // 章节级派生缓存（按章节 ID 精确匹配）。
+        val chapterKeys = chapterIds
+            .filter { it.isNotBlank() }
+            .flatMap { chapterId ->
+                listOf(
+                    "chapter_words_$chapterId",
+                    "chapter_edited_$chapterId",
+                    "editor_position_$chapterId",
+                )
+            }
+            .toSet()
+
+        context.stillpagePrefs.edit { preferences ->
+            val keyNames = mutableSetOf<String>()
+            for (key in preferences.asMap().keys) {
+                val name = key.name
+                if (name in projectKeys ||
+                    name in chapterKeys ||
+                    projectPrefixes.any { name.startsWith(it) }
+                ) {
+                    keyNames += name
+                }
+            }
+            // 仅当最近打开的正是该项目时才清除最近打开记录，避免指向已被删除的目录。
+            if (clearRecent && preferences[RECENT_PROJECT_ID] == projectId) {
+                keyNames += RECENT_PROJECT_ID.name
+                keyNames += RECENT_PROJECT_FOLDER.name
+                keyNames += RECENT_OPENED_AT.name
+            }
+            // DataStore 的 Key 按 name 判等，类型不同的同名键也能用 stringPreferencesKey 移除。
+            keyNames.forEach { name ->
+                preferences.remove(stringPreferencesKey(name))
+            }
+        }
+    }
+
     suspend fun getEditorPreferences(context: Context): EditorPreferences {
         val preferences = context.stillpagePrefs.data.first()
         return EditorPreferences(

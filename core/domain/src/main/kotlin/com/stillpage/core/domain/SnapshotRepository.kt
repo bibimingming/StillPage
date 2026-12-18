@@ -56,7 +56,18 @@ class SnapshotRepository(private val access: ProjectFileAccess) {
 
             val chapters = when (val listed = access.list("$folder/chapters")) {
                 is FileAccessResult.Success -> listed.value.filter { !it.isDirectory }
-                is FileAccessResult.Failure -> emptyList()
+                is FileAccessResult.Failure -> {
+                    if (listed.error is FileAccessError.NotFound) {
+                        // 新项目可能尚未创建 chapters 目录：视为没有章节，快照仍然完整。
+                        emptyList()
+                    } else {
+                        // 列出章节目录失败时无法确认章节是否齐全，禁止生成缺章节的快照。
+                        return rollbackAndFail(
+                            snapshotPath,
+                            "无法列出章节目录：${describe(listed.error)}",
+                        )
+                    }
+                }
             }
             for (entry in chapters) {
                 val content = when (val read = access.readText(entry.path)) {
@@ -84,8 +95,7 @@ class SnapshotRepository(private val access: ProjectFileAccess) {
                 SnapshotInfo(path = snapshotPath, createdAt = now, note = note, corrupted = false),
             )
         } catch (error: Exception) {
-            runCatching { access.delete(snapshotPath) }
-            SnapshotResult.Failed(error.message ?: "创建快照失败")
+            rollbackAndFail(snapshotPath, error.message ?: "创建快照失败")
         }
     }
 
@@ -138,8 +148,16 @@ class SnapshotRepository(private val access: ProjectFileAccess) {
         }
 
     private fun rollbackAndFail(snapshotPath: String, message: String): SnapshotResult {
-        runCatching { access.delete(snapshotPath) }
-        return SnapshotResult.Failed(message)
+        val cleanup = runCatching { access.delete(snapshotPath) }.getOrNull()
+        // 路径本来就不存在（NotFound）不算清理失败；其余失败或异常必须如实说明半成品残留位置。
+        val cleanupFailed = cleanup == null ||
+            (cleanup is FileAccessResult.Failure && cleanup.error !is FileAccessError.NotFound)
+        val suffix = if (cleanupFailed) {
+            "；半成品快照清理失败，可能残留：$snapshotPath"
+        } else {
+            ""
+        }
+        return SnapshotResult.Failed(message + suffix)
     }
 
     private fun describe(error: FileAccessError): String = when (error) {

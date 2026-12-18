@@ -16,7 +16,7 @@ sealed interface RestoreResult {
  * 1. 校验快照完整（snapshot.json、project.json 可解析、章节文件存在）；
  * 2. 用 [SnapshotRepository] 为当前版本创建保护副本；
  * 3. 用快照内容完整替换当前项目（project.json + chapters，含删除多余章节）；
- * 4. 失败时尽力回滚保护副本并如实报告。
+ * 4. 失败时尽力回滚保护副本，并在失败信息中说明回滚是否成功。
  */
 class RestoreUseCase(
     private val access: ProjectFileAccess,
@@ -41,8 +41,18 @@ class RestoreUseCase(
             }
             RestoreResult.Restored(protectionPath)
         } catch (error: Exception) {
-            runCatching { replaceProject(folder, protectionPath) }
-            RestoreResult.Failed("恢复失败，已尝试回滚：${error.message}")
+            // 回滚是否成功必须校验并如实报告，不能只说「已尝试回滚」。
+            val rollback = runCatching { replaceProject(folder, protectionPath) }
+            val reason = error.message ?: "未知错误"
+            if (rollback.isSuccess) {
+                RestoreResult.Failed("已回滚到保护副本，当前内容已恢复：$reason")
+            } else {
+                val rollbackReason = rollback.exceptionOrNull()?.message ?: "未知错误"
+                RestoreResult.Failed(
+                    "回滚保护副本失败，当前内容可能不完整，保护副本位于 $protectionPath：" +
+                        "$reason（回滚失败：$rollbackReason）",
+                )
+            }
         }
     }
 
@@ -73,7 +83,12 @@ class RestoreUseCase(
     private fun replaceProject(folder: String, sourcePath: String) {
         ensureDirectory("$folder/chapters")
 
-        val projectJson = (access.readText("$sourcePath/project.json") as FileAccessResult.Success).value
+        val projectJson = when (val read = access.readText("$sourcePath/project.json")) {
+            is FileAccessResult.Success -> read.value
+            is FileAccessResult.Failure -> throw IllegalStateException(
+                "读取 $sourcePath/project.json 失败：${describe(read.error)}",
+            )
+        }
         val projectWrite = SafeWriteStrategy(access).writeText("$folder/project.json", projectJson)
         if (projectWrite is FileAccessResult.Failure) {
             throw IllegalStateException("写入 project.json 失败")
@@ -83,7 +98,12 @@ class RestoreUseCase(
         val sourceNames = sourceChapters.map { it.path.substringAfterLast('/') }.toSet()
         for (entry in sourceChapters) {
             val name = entry.path.substringAfterLast('/')
-            val content = (access.readText(entry.path) as FileAccessResult.Success).value
+            val content = when (val read = access.readText(entry.path)) {
+                is FileAccessResult.Success -> read.value
+                is FileAccessResult.Failure -> throw IllegalStateException(
+                    "读取章节 $name 失败：${describe(read.error)}",
+                )
+            }
             val written = SafeWriteStrategy(access).writeText("$folder/chapters/$name", content)
             if (written is FileAccessResult.Failure) {
                 throw IllegalStateException("写入章节 $name 失败")
@@ -93,15 +113,33 @@ class RestoreUseCase(
         for (entry in listChapters(folder)) {
             val name = entry.path.substringAfterLast('/')
             if (name !in sourceNames) {
-                access.delete(entry.path)
+                // 删除失败必须上抛触发回滚，不能留下快照外的多余章节。
+                when (val deleted = access.delete(entry.path)) {
+                    is FileAccessResult.Success -> Unit
+                    is FileAccessResult.Failure -> throw IllegalStateException(
+                        "删除多余章节 $name 失败：${describe(deleted.error)}",
+                    )
+                }
             }
         }
     }
 
+    /**
+     * 列出章节目录；目录不存在视为没有章节。
+     *
+     * 其它失败必须上抛：若当成空列表，替换流程会误删当前全部章节文件，
+     * 且无法回滚到完整状态。
+     */
     private fun listChapters(folder: String): List<ProjectFileEntry> =
         when (val listed = access.list("$folder/chapters")) {
             is FileAccessResult.Success -> listed.value.filter { !it.isDirectory }
-            is FileAccessResult.Failure -> emptyList()
+            is FileAccessResult.Failure -> {
+                if (listed.error is FileAccessError.NotFound) {
+                    emptyList()
+                } else {
+                    throw IllegalStateException("列出章节目录失败：${describe(listed.error)}")
+                }
+            }
         }
 
     private fun ensureDirectory(path: String) {
@@ -114,5 +152,12 @@ class RestoreUseCase(
                 throw IllegalStateException("无法创建目录：$path")
             }
         }
+    }
+
+    private fun describe(error: FileAccessError): String = when (error) {
+        is FileAccessError.NotFound -> "路径不存在：${error.path}"
+        is FileAccessError.PermissionDenied -> "权限被拒绝：${error.message}"
+        is FileAccessError.Unsupported -> "不支持的操作：${error.operation}"
+        is FileAccessError.IoError -> "读写失败：${error.message}"
     }
 }

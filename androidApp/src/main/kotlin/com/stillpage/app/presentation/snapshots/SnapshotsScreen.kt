@@ -269,7 +269,33 @@ fun SnapshotsScreen(onBack: () -> Unit) {
                                 .restore(f, target.path)
                         }
                         message = when (result) {
-                            is RestoreResult.Restored -> "已恢复（当前版本已保护为快照）"
+                            is RestoreResult.Restored -> {
+                                // 恢复成功：清理派生缓存（正文文件是权威，缓存按恢复后的文件重建）。
+                                // 保留历史统计与最近打开记录：它们不能从正文重建，恢复快照不应丢失。
+                                runCatching {
+                                    val metadata = withContext(Dispatchers.IO) {
+                                        com.stillpage.core.domain.ChapterManager(access)
+                                            .readMetadata(f)
+                                    }
+                                    val restoredProjectId = metadata?.projectId
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: AppPreferences.getRecentProjectId(context)
+                                    if (restoredProjectId != null) {
+                                        AppPreferences.clearProjectCaches(
+                                            context,
+                                            restoredProjectId,
+                                            metadata?.chapters?.map { it.id }.orEmpty(),
+                                            keepHistory = true,
+                                            clearRecent = false,
+                                        )
+                                    }
+                                }.onFailure {
+                                    android.util.Log.w("Stillpage", "恢复后清理项目缓存失败", it)
+                                }
+                                // 恢复后内存缓存一律作废（否则会继续显示恢复前内容）。
+                                com.stillpage.app.presentation.editor.EditorCache.invalidate()
+                                "已恢复（当前版本已保护为快照）"
+                            }
                             is RestoreResult.Failed -> "恢复失败：${result.message}"
                         }
                         refresh()

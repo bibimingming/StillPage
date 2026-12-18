@@ -19,8 +19,9 @@ class BatchChapterUseCase(private val access: ProjectFileAccess) {
 
     private val safeWrite = SafeWriteStrategy(access)
 
-    fun deleteChapters(folder: String, chapterIds: List<String>): BatchResult {
-        if (chapterIds.isEmpty()) return BatchResult(emptyList(), emptyMap())
+    fun deleteChapters(folder: String, chapterIds: List<String>): BatchResult =
+        synchronized(ChapterManager.metadataLock) {
+        if (chapterIds.isEmpty()) return@synchronized BatchResult(emptyList(), emptyMap())
         val metadata = readMetadata(folder)
             ?: return BatchResult(emptyList(), chapterIds.associateWith { "无法读取 project.json" })
 
@@ -49,15 +50,15 @@ class BatchChapterUseCase(private val access: ProjectFileAccess) {
                 }
             }
         }
-        return BatchResult(succeeded, failed)
+        return@synchronized BatchResult(succeeded, failed)
     }
 
     fun moveChapters(
         folder: String,
         chapterIds: List<String>,
         targetVolumeId: String?,
-    ): BatchResult {
-        if (chapterIds.isEmpty()) return BatchResult(emptyList(), emptyMap())
+    ): BatchResult = synchronized(ChapterManager.metadataLock) {
+        if (chapterIds.isEmpty()) return@synchronized BatchResult(emptyList(), emptyMap())
         val metadata = readMetadata(folder)
             ?: return BatchResult(emptyList(), chapterIds.associateWith { "无法读取 project.json" })
         if (targetVolumeId != null && metadata.volumes.none { it.id == targetVolumeId }) {
@@ -87,7 +88,7 @@ class BatchChapterUseCase(private val access: ProjectFileAccess) {
         }
 
         val updated = metadata.copy(chapters = rest + renumberedOld + reordered)
-        return if (writeMetadata(folder, updated)) {
+        return@synchronized if (writeMetadata(folder, updated)) {
             BatchResult(existing.map { it.id }, failed)
         } else {
             existing.forEach { failed[it.id] = "写入元数据失败" }

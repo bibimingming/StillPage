@@ -1,5 +1,8 @@
 package com.stillpage.core.domain
 
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -91,7 +94,7 @@ class ChapterManagerTest {
     }
 
     @Test
-    fun `删除章节时文件删除失败返回失败`() {
+    fun `删除章节时文件删除失败返回失败并恢复章节记录`() {
         val id = "aaa"
         val fake = access(chapterJson(id, "第一章", "chapters/aaa.txt"))
         fake.writeText("$folder/chapters/aaa.txt", "正文")
@@ -107,8 +110,59 @@ class ChapterManagerTest {
         val result = ChapterManager(failing).deleteChapter(folder, id)
 
         assertTrue(result.isFailure)
-        // 元数据已移除，文件残留（诊断可发现）。
+        assertTrue(result.exceptionOrNull()?.message?.contains("已恢复章节记录") == true)
+        // 元数据已恢复章节引用，文件保留：UI 与磁盘保持一致。
+        val chapters = manager(fake).readMetadata(folder)!!.chapters
+        assertEquals(listOf(id), chapters.map { it.id })
         assertTrue(fake.exists("$folder/chapters/aaa.txt"))
+    }
+
+    @Test
+    fun `删除章节时文件删除与元数据恢复都失败则说明状态`() {
+        val id = "aaa"
+        val fake = access(chapterJson(id, "第一章", "chapters/aaa.txt"))
+        fake.writeText("$folder/chapters/aaa.txt", "正文")
+        var projectWrites = 0
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> {
+                if (path == "$folder/project.json") {
+                    projectWrites += 1
+                    if (projectWrites >= 2) {
+                        return FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                    }
+                }
+                return fake.writeText(path, content)
+            }
+
+            override fun delete(path: String): FileAccessResult<Unit> =
+                if (path.endsWith("aaa.txt")) {
+                    FileAccessResult.Failure(FileAccessError.PermissionDenied("只读"))
+                } else {
+                    fake.delete(path)
+                }
+        }
+
+        val result = ChapterManager(failing).deleteChapter(folder, id)
+
+        assertTrue(result.isFailure)
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue(message.contains("元数据已移除"))
+        assertTrue(message.contains("文件残留"))
+        // 回滚失败：章节记录已被移除、正文文件仍在，错误信息必须说明这一不一致状态。
+        assertTrue(manager(fake).readMetadata(folder)!!.chapters.isEmpty())
+        assertTrue(fake.exists("$folder/chapters/aaa.txt"))
+    }
+
+    @Test
+    fun `删除章节时正文文件已不存在按成功处理`() {
+        val id = "aaa"
+        val fake = access(chapterJson(id, "第一章", "chapters/aaa.txt"))
+        // 不创建 aaa.txt：模拟正文文件在外部已被删除。
+
+        manager(fake).deleteChapter(folder, id).getOrThrow()
+
+        assertTrue(manager(fake).readMetadata(folder)!!.chapters.isEmpty())
+        assertTrue(!fake.exists("$folder/chapters/aaa.txt"))
     }
 
     @Test
@@ -247,5 +301,252 @@ class ChapterManagerTest {
 
         assertTrue(result.isFailure)
         assertTrue(manager(fake).readMetadata(folder)!!.chapters.isEmpty())
+    }
+
+    @Test
+    fun `创建章节时正文写入失败回滚元数据`() {
+        val fake = access()
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> =
+                if (path.contains("/chapters/")) {
+                    FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                } else {
+                    fake.writeText(path, content)
+                }
+        }
+
+        val result = ChapterManager(failing).createChapter(folder, null, "新章节")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("已回滚章节记录") == true)
+        assertTrue(manager(fake).readMetadata(folder)!!.chapters.isEmpty())
+        // 回滚后 chapters 目录下不残留正文或临时文件。
+        val leftovers = (fake.list("$folder/chapters") as FileAccessResult.Success).value
+        assertTrue(leftovers.isEmpty(), "残留文件：$leftovers")
+    }
+
+    @Test
+    fun `创建章节时正文写入与元数据回滚都失败则说明状态`() {
+        val fake = access()
+        var projectWrites = 0
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> {
+                if (path.contains("/chapters/")) {
+                    return FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                }
+                if (path == "$folder/project.json") {
+                    projectWrites += 1
+                    if (projectWrites >= 2) {
+                        return FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                    }
+                }
+                return fake.writeText(path, content)
+            }
+        }
+
+        val result = ChapterManager(failing).createChapter(folder, null, "新章节")
+
+        assertTrue(result.isFailure)
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue(message.contains("回滚章节记录失败"))
+        assertTrue(message.contains("元数据中仍保留章节"))
+        // 回滚失败：章节记录仍在，正文文件缺失，错误信息已说明。
+        val chapters = manager(fake).readMetadata(folder)!!.chapters
+        assertEquals(1, chapters.size)
+        assertTrue(!fake.exists("$folder/${chapters[0].file}"))
+    }
+
+    @Test
+    fun `创建章节时章节目录无法创建则元数据不变`() {
+        val fake = FakeProjectFileAccess(
+            initialFiles = mapOf("$folder/project.json" to projectJson()),
+        )
+        val failing = object : ProjectFileAccess by fake {
+            override fun createDirectory(path: String): FileAccessResult<Unit> =
+                FileAccessResult.Failure(FileAccessError.PermissionDenied("只读"))
+        }
+
+        val result = ChapterManager(failing).createChapter(folder, null, "新章节")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("创建章节目录失败") == true)
+        assertTrue(manager(fake).readMetadata(folder)!!.chapters.isEmpty())
+    }
+
+    @Test
+    fun `创建章节时正文写入失败且清理残留失败则说明残留`() {
+        val fake = access()
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> =
+                if (path.contains("/chapters/")) {
+                    FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                } else {
+                    fake.writeText(path, content)
+                }
+
+            override fun delete(path: String): FileAccessResult<Unit> =
+                if (path.startsWith("$folder/chapters/")) {
+                    FileAccessResult.Failure(FileAccessError.PermissionDenied("只读"))
+                } else {
+                    fake.delete(path)
+                }
+        }
+
+        val result = ChapterManager(failing).createChapter(folder, null, "新章节")
+
+        assertTrue(result.isFailure)
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue(message.contains("已回滚章节记录"))
+        assertTrue(message.contains("残留不完整正文文件"))
+        // 元数据已回滚，不引用任何章节；残留文件由错误信息说明。
+        assertTrue(manager(fake).readMetadata(folder)!!.chapters.isEmpty())
+    }
+
+    @Test
+    fun `复制章节时正文写入失败不改元数据`() {
+        val id = "aaa"
+        val fake = access(chapterJson(id, "原章节", "chapters/aaa.txt"))
+        fake.writeText("$folder/chapters/aaa.txt", "原正文")
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> =
+                if (path.startsWith("$folder/chapters/") && !path.endsWith("aaa.txt")) {
+                    FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                } else {
+                    fake.writeText(path, content)
+                }
+        }
+
+        val result = ChapterManager(failing).copyChapter(folder, id, "副本")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("复制正文失败") == true)
+        assertEquals(listOf(id), manager(fake).readMetadata(folder)!!.chapters.map { it.id })
+        val files = (fake.list("$folder/chapters") as FileAccessResult.Success).value.map { it.path }
+        assertEquals(listOf("$folder/chapters/aaa.txt"), files)
+    }
+
+    @Test
+    fun `复制章节时元数据写入失败清理副本文件`() {
+        val id = "aaa"
+        val fake = access(chapterJson(id, "原章节", "chapters/aaa.txt"))
+        fake.writeText("$folder/chapters/aaa.txt", "原正文")
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> =
+                if (path == "$folder/project.json") {
+                    FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                } else {
+                    fake.writeText(path, content)
+                }
+        }
+
+        val result = ChapterManager(failing).copyChapter(folder, id, "副本")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("已清理副本文件") == true)
+        assertEquals(1, manager(fake).readMetadata(folder)!!.chapters.size)
+        val files = (fake.list("$folder/chapters") as FileAccessResult.Success).value.map { it.path }
+        assertEquals(listOf("$folder/chapters/aaa.txt"), files)
+    }
+
+    @Test
+    fun `复制章节时元数据写入失败且清理副本失败则说明残留`() {
+        val id = "aaa"
+        val fake = access(chapterJson(id, "原章节", "chapters/aaa.txt"))
+        fake.writeText("$folder/chapters/aaa.txt", "原正文")
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> =
+                if (path == "$folder/project.json") {
+                    FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                } else {
+                    fake.writeText(path, content)
+                }
+
+            override fun delete(path: String): FileAccessResult<Unit> =
+                if (path.startsWith("$folder/chapters/") && !path.endsWith("aaa.txt")) {
+                    FileAccessResult.Failure(FileAccessError.PermissionDenied("只读"))
+                } else {
+                    fake.delete(path)
+                }
+        }
+
+        val result = ChapterManager(failing).copyChapter(folder, id, "副本")
+
+        assertTrue(result.isFailure)
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue(message.contains("清理副本文件失败"))
+        assertTrue(message.contains("可能残留孤立文件"))
+        assertEquals(1, manager(fake).readMetadata(folder)!!.chapters.size)
+    }
+
+    @Test
+    fun `并发创建章节不丢失更新`() {
+        val fake = access()
+        val threads = 16
+        val start = CountDownLatch(1)
+        val done = CountDownLatch(threads)
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        val workers = (0 until threads).map { index ->
+            Thread {
+                try {
+                    start.await()
+                    // 每个线程使用独立 ChapterManager 实例，验证锁是进程级的。
+                    ChapterManager(fake).createChapter(folder, null, "并发章节$index").getOrThrow()
+                } catch (error: Throwable) {
+                    failures += error
+                } finally {
+                    done.countDown()
+                }
+            }.also { it.start() }
+        }
+
+        start.countDown()
+        assertTrue(done.await(30, TimeUnit.SECONDS), "并发创建超时")
+        workers.forEach { it.join() }
+
+        assertTrue(failures.isEmpty(), "并发创建失败：${failures.joinToString { it.message ?: it.toString() }}")
+        val chapters = ChapterManager(fake).readMetadata(folder)!!.chapters
+        assertEquals(threads, chapters.size)
+        assertEquals(threads, chapters.map { it.id }.toSet().size)
+        assertEquals((0 until threads).toList(), chapters.map { it.order }.sorted())
+    }
+
+    @Test
+    fun `并发重排与重命名不丢失章节且顺序连续`() {
+        val fake = access()
+        val manager = ChapterManager(fake)
+        val created = (0 until 6).map { manager.createChapter(folder, null, "章节$it").getOrThrow() }
+        val ids = created.map { it.id }.toSet()
+        val threads = 12
+        val start = CountDownLatch(1)
+        val done = CountDownLatch(threads)
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        val workers = (0 until threads).map { index ->
+            Thread {
+                try {
+                    start.await()
+                    val target = created[index % created.size]
+                    val worker = ChapterManager(fake)
+                    if (index % 2 == 0) {
+                        worker.moveChapterUp(folder, target.id).getOrThrow()
+                    } else {
+                        worker.moveChapterDown(folder, target.id).getOrThrow()
+                    }
+                    worker.renameChapter(folder, target.id, "改名$index").getOrThrow()
+                } catch (error: Throwable) {
+                    failures += error
+                } finally {
+                    done.countDown()
+                }
+            }.also { it.start() }
+        }
+
+        start.countDown()
+        assertTrue(done.await(30, TimeUnit.SECONDS), "并发重排超时")
+        workers.forEach { it.join() }
+
+        assertTrue(failures.isEmpty(), "并发重排失败：${failures.joinToString { it.message ?: it.toString() }}")
+        val chapters = manager.readMetadata(folder)!!.chapters
+        assertEquals(ids, chapters.map { it.id }.toSet())
+        assertEquals((0 until created.size).toList(), chapters.map { it.order }.sorted())
     }
 }

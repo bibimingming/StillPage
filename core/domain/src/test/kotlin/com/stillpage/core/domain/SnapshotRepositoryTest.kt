@@ -112,4 +112,77 @@ class SnapshotRepositoryTest {
         assertTrue(result is SnapshotResult.Failed)
         assertTrue(repository.list(folder).isEmpty())
     }
+
+    @Test
+    fun `章节目录列出失败时创建失败并清理半成品`() {
+        val fake = access()
+        val failing = object : ProjectFileAccess by fake {
+            override fun list(path: String): FileAccessResult<List<ProjectFileEntry>> =
+                if (path == "$folder/chapters") {
+                    FileAccessResult.Failure(FileAccessError.PermissionDenied("无读取权限"))
+                } else {
+                    fake.list(path)
+                }
+        }
+        val repository = SnapshotRepository(failing)
+
+        val result = repository.create(folder, "不应成功", baseTime)
+
+        assertTrue(result is SnapshotResult.Failed)
+        val message = (result as SnapshotResult.Failed).message
+        assertTrue(message.contains("无法列出章节目录"))
+        // 缺章节的快照不能留下：已写入的 project.json 与快照目录都要清理。
+        assertFalse(fake.exists("$folder/backups/snapshots/2026-12-12T10-00-00-000"))
+        assertTrue(fake.list("$folder/backups/snapshots").let { listed ->
+            listed is FileAccessResult.Success && listed.value.isEmpty()
+        })
+    }
+
+    @Test
+    fun `尚未创建章节目录的新项目也能创建快照`() {
+        // 只有 project.json、没有 chapters 目录：新项目尚未创建任何章节。
+        val fake = FakeProjectFileAccess(
+            initialFiles = mapOf("$folder/project.json" to "{\"format_version\":1}"),
+        )
+        val repository = SnapshotRepository(fake)
+
+        val result = repository.create(folder, "新书第一份快照", baseTime)
+
+        assertTrue(result is SnapshotResult.Created)
+        val info = (result as SnapshotResult.Created).info
+        assertTrue(fake.exists("${info.path}/project.json"))
+        assertTrue(fake.exists("${info.path}/snapshot.json"))
+        assertEquals(1, repository.list(folder).size)
+    }
+
+    @Test
+    fun `章节目录列出失败且清理失败时说明半成品残留`() {
+        val fake = access()
+        val failing = object : ProjectFileAccess by fake {
+            override fun list(path: String): FileAccessResult<List<ProjectFileEntry>> =
+                if (path == "$folder/chapters") {
+                    FileAccessResult.Failure(FileAccessError.IoError("读取目录失败"))
+                } else {
+                    fake.list(path)
+                }
+
+            override fun delete(path: String): FileAccessResult<Unit> =
+                if (path.startsWith("$folder/backups/snapshots/")) {
+                    FileAccessResult.Failure(FileAccessError.PermissionDenied("只读"))
+                } else {
+                    fake.delete(path)
+                }
+        }
+        val repository = SnapshotRepository(failing)
+
+        val result = repository.create(folder, "不应成功", baseTime)
+
+        assertTrue(result is SnapshotResult.Failed)
+        val message = (result as SnapshotResult.Failed).message
+        assertTrue(message.contains("无法列出章节目录"))
+        assertTrue(message.contains("半成品快照清理失败"))
+        assertTrue(message.contains("可能残留"))
+        // 半成品确实残留，错误信息已告知位置。
+        assertTrue(fake.exists("$folder/backups/snapshots/2026-12-12T10-00-00-000/project.json"))
+    }
 }

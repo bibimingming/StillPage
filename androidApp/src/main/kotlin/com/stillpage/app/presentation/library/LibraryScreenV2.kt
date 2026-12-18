@@ -219,12 +219,27 @@ fun LibraryScreenV2(
                     }
                     // 任一章节写入失败：回滚（删除半成品项目）并明确报错。
                     if (writeResults.any { !it.first }) {
-                        runCatching { access.delete(folder) }
+                        // 回滚结果必须检查：删除失败时半成品项目仍残留在书库，不能提示「已回滚」。
+                        val rollback = runCatching { access.delete(folder) }
+                        val rolledBack = when (rollback.getOrNull()) {
+                            is com.stillpage.core.domain.FileAccessResult.Success -> true
+                            else -> false
+                        }
+                        if (!rolledBack) {
+                            android.util.Log.w(
+                                "Stillpage",
+                                "导入: 回滚删除半成品项目失败 folder=$folder result=$rollback",
+                            )
+                        }
                         withContext(Dispatchers.Main) {
                             importing = false
                             android.widget.Toast.makeText(
                                 context,
-                                "导入失败：部分章节写入失败，已回滚",
+                                if (rolledBack) {
+                                    "导入失败：部分章节写入失败，已回滚"
+                                } else {
+                                    "导入失败，回滚未完成：半成品项目仍残留，请在文件管理中手动删除「$folder」"
+                                },
                                 android.widget.Toast.LENGTH_LONG,
                             ).show()
                         }
@@ -629,12 +644,37 @@ fun LibraryScreenV2(
                     androidx.compose.material3.TextButton(onClick = {
                         scope.launch {
                             val access = rootRepository.openFileAccess() ?: return@launch
-                            // 删除前先创建保护快照（误删可恢复）。
-                            withContext(Dispatchers.IO) {
+                            // 删除前读取章节 ID：删除后用于清理章节级缓存（读取失败不阻断删除，缓存可重建）。
+                            val chapterIds = withContext(Dispatchers.IO) {
                                 runCatching {
+                                    ChapterManager(access).readMetadata(card.project.folder)
+                                        ?.chapters?.map { it.id }.orEmpty()
+                                }.getOrDefault(emptyList())
+                            }
+                            // 删除前先创建保护快照（误删可恢复）；创建失败必须中止删除，不能无保护地删。
+                            val protectionError = withContext(Dispatchers.IO) {
+                                val protection = runCatching {
                                     com.stillpage.core.domain.SnapshotRepository(access)
                                         .create(card.project.folder, "删除前保护")
                                 }
+                                when (val snapshot = protection.getOrNull()) {
+                                    is com.stillpage.core.domain.SnapshotResult.Created -> null
+                                    is com.stillpage.core.domain.SnapshotResult.Failed ->
+                                        snapshot.message
+                                    null -> protection.exceptionOrNull()?.message ?: "创建快照失败"
+                                }
+                            }
+                            if (protectionError != null) {
+                                android.util.Log.w(
+                                    "Stillpage",
+                                    "删除前保护快照失败，已取消删除：$protectionError",
+                                )
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "删除前保护快照失败，已取消删除：$protectionError",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                                return@launch
                             }
                             val result = withContext(Dispatchers.IO) {
                                 com.stillpage.app.data.library.ProjectDeleter(access)
@@ -645,6 +685,18 @@ fun LibraryScreenV2(
                                 // 本地移除（不重新加载：保留其他作品字数、避免列表动画重播）。
                                 val deletedId = card.project.projectId.value
                                 cards = cards.filterNot { it.project.projectId.value == deletedId }
+                                // 清理内存缓存（避免命中已删作品的旧缓存）。
+                                com.stillpage.app.presentation.editor.EditorCache.invalidate(deletedId)
+                                // 作品已删除：清理派生缓存（正文文件是权威，缓存可重建）。
+                                runCatching {
+                                    com.stillpage.app.data.prefs.AppPreferences.clearProjectCaches(
+                                        context,
+                                        deletedId,
+                                        chapterIds,
+                                    )
+                                }.onFailure {
+                                    android.util.Log.w("Stillpage", "删除后清理项目缓存失败", it)
+                                }
                                 android.util.Log.d(
                                     "Stillpage",
                                     "书库删除: 本地移除后 cards=${cards.size} 字数=${cards.map { it.wordCount }}",

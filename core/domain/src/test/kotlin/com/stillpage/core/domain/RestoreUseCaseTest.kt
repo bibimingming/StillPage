@@ -105,26 +105,142 @@ class RestoreUseCaseTest {
     @Test
     fun `恢复中断时回滚保护副本`() {
         val fake = access()
-        var failChapterWrite = true
+        var chapterWrites = 0
         val failing = object : ProjectFileAccess by fake {
-            override fun writeText(path: String, content: String): FileAccessResult<Unit> =
-                if (failChapterWrite && path == "$folder/chapters/$chapterId.txt") {
-                    FileAccessResult.Failure(FileAccessError.IoError("写入中断"))
-                } else {
-                    fake.writeText(path, content)
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> {
+                if (path == "$folder/chapters/$chapterId.txt") {
+                    chapterWrites += 1
+                    if (chapterWrites == 1) {
+                        return FileAccessResult.Failure(FileAccessError.IoError("写入中断"))
+                    }
                 }
+                return fake.writeText(path, content)
+            }
         }
         val useCase = RestoreUseCase(failing, SnapshotRepository(failing))
 
         val result = useCase.restore(folder, snapshotPath, baseTime.plusSeconds(60))
 
         assertTrue(result is RestoreResult.Failed)
+        assertTrue((result as RestoreResult.Failed).message.contains("已回滚到保护副本"))
         // 回滚后章节恢复为当前版本内容。
-        failChapterWrite = false
         assertEquals(
             "当前正文",
             (fake.readText("$folder/chapters/$chapterId.txt") as FileAccessResult.Success).value,
         )
+    }
+
+    @Test
+    fun `删除多余章节失败时回滚保护副本并报告已回滚`() {
+        val fake = access()
+        fake.writeText("$folder/chapters/extra.txt", "多余章节")
+        val failing = object : ProjectFileAccess by fake {
+            override fun delete(path: String): FileAccessResult<Unit> =
+                if (path == "$folder/chapters/extra.txt") {
+                    FileAccessResult.Failure(FileAccessError.PermissionDenied("只读"))
+                } else {
+                    fake.delete(path)
+                }
+        }
+        val useCase = RestoreUseCase(failing, repository(fake))
+
+        val result = useCase.restore(folder, snapshotPath, baseTime.plusSeconds(60))
+
+        assertTrue(result is RestoreResult.Failed)
+        val message = (result as RestoreResult.Failed).message
+        assertTrue(message.contains("已回滚"))
+        assertTrue(message.contains("删除多余章节 extra.txt 失败"))
+        // 回滚后当前标题与正文恢复为保护副本内容，多余章节仍在。
+        assertEquals("当前标题", snapshotTitleOf(fake, folder))
+        assertEquals(
+            "当前正文",
+            (fake.readText("$folder/chapters/$chapterId.txt") as FileAccessResult.Success).value,
+        )
+        assertTrue(fake.exists("$folder/chapters/extra.txt"))
+    }
+
+    @Test
+    fun `回滚失败时失败信息说明保护副本位置`() {
+        val fake = access()
+        var projectWrites = 0
+        var chapterWrites = 0
+        val failing = object : ProjectFileAccess by fake {
+            override fun writeText(path: String, content: String): FileAccessResult<Unit> {
+                if (path == "$folder/chapters/$chapterId.txt") {
+                    chapterWrites += 1
+                    if (chapterWrites == 1) {
+                        return FileAccessResult.Failure(FileAccessError.IoError("写入中断"))
+                    }
+                }
+                if (path == "$folder/project.json") {
+                    projectWrites += 1
+                    if (projectWrites >= 2) {
+                        return FileAccessResult.Failure(FileAccessError.IoError("空间不足"))
+                    }
+                }
+                return fake.writeText(path, content)
+            }
+        }
+        val useCase = RestoreUseCase(failing, repository(fake))
+
+        val result = useCase.restore(folder, snapshotPath, baseTime.plusSeconds(60))
+
+        assertTrue(result is RestoreResult.Failed)
+        val message = (result as RestoreResult.Failed).message
+        assertTrue(message.contains("回滚保护副本失败"))
+        val protectionPath = "$folder/backups/snapshots/2026-12-12T10-01-00-000"
+        assertTrue(message.contains(protectionPath))
+        // 保护副本仍然完整存在，可作为人工恢复依据。
+        assertTrue(fake.exists("$protectionPath/project.json"))
+    }
+
+    @Test
+    fun `快照章节目录无法列出时恢复失败并回滚`() {
+        val fake = access()
+        val failing = object : ProjectFileAccess by fake {
+            override fun list(path: String): FileAccessResult<List<ProjectFileEntry>> =
+                if (path == "$snapshotPath/chapters") {
+                    FileAccessResult.Failure(FileAccessError.IoError("读取目录失败"))
+                } else {
+                    fake.list(path)
+                }
+        }
+        val useCase = RestoreUseCase(failing, repository(fake))
+
+        val result = useCase.restore(folder, snapshotPath, baseTime.plusSeconds(60))
+
+        assertTrue(result is RestoreResult.Failed)
+        val message = (result as RestoreResult.Failed).message
+        assertTrue(message.contains("已回滚"))
+        assertTrue(message.contains("列出章节目录失败"))
+        // 当前项目没有被误删或覆盖，仍保持当前版本。
+        assertEquals("当前标题", snapshotTitleOf(fake, folder))
+        assertEquals(
+            "当前正文",
+            (fake.readText("$folder/chapters/$chapterId.txt") as FileAccessResult.Success).value,
+        )
+        assertTrue(fake.exists("$folder/chapters/$chapterId.txt"))
+    }
+
+    @Test
+    fun `目标章节目录无法列出时恢复失败并说明回滚失败`() {
+        val fake = access()
+        val failing = object : ProjectFileAccess by fake {
+            override fun list(path: String): FileAccessResult<List<ProjectFileEntry>> =
+                if (path == "$folder/chapters") {
+                    FileAccessResult.Failure(FileAccessError.IoError("读取目录失败"))
+                } else {
+                    fake.list(path)
+                }
+        }
+        val useCase = RestoreUseCase(failing, repository(fake))
+
+        val result = useCase.restore(folder, snapshotPath, baseTime.plusSeconds(60))
+
+        assertTrue(result is RestoreResult.Failed)
+        val message = (result as RestoreResult.Failed).message
+        assertTrue(message.contains("回滚保护副本失败"))
+        assertTrue(message.contains("列出章节目录失败"))
     }
 
     @Test
